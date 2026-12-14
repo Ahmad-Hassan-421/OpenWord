@@ -77,7 +77,7 @@ Add these **Environment Variables** in Render Dashboard:
    - **Friendly Name:** `OpenWord API Health`
    - **URL:** `https://<your-render-service>.onrender.com/health`
    - **Monitoring Interval:** `5 minutes`
-   - **HTTP Method:** `GET` (expects `HTTP 200` and `"status":"ok"`).
+   - **HTTP Method:** `HEAD` (supported on UptimeRobot Free plan) or `GET` — both `/` and `/health` handle `HEAD` and `GET` requests.
 
 ---
 

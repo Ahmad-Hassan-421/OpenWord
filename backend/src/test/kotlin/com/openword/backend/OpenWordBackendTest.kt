@@ -4,6 +4,7 @@ import com.openword.backend.config.EnvConfig
 import com.openword.backend.security.PasswordValidator
 import com.openword.backend.services.CurriculumPlannerService
 import io.ktor.client.request.get
+import io.ktor.client.request.head
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
@@ -79,5 +80,11 @@ class OpenWordBackendTest {
         val response = client.get("/")
         assertEquals(HttpStatusCode.OK, response.status)
         assertTrue(response.bodyAsText().contains("OpenWord"))
+
+        val headRoot = client.head("/")
+        assertEquals(HttpStatusCode.OK, headRoot.status)
+
+        val headHealth = client.head("/health")
+        assertEquals(HttpStatusCode.ServiceUnavailable, headHealth.status)
     }
 }

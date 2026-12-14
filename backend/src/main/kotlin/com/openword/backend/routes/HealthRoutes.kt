@@ -6,6 +6,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.head
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -38,6 +39,10 @@ fun Route.healthRoutes(envConfig: EnvConfig) {
         )
     }
 
+    head("/") {
+        call.respond(HttpStatusCode.OK)
+    }
+
     get("/health") {
         val dbHealth = DatabaseFactory.checkHealth()
         val overallStatus = if (dbHealth.connected) "ok" else "degraded"
@@ -55,5 +60,11 @@ fun Route.healthRoutes(envConfig: EnvConfig) {
                 missingEnvKeys = envConfig.missingKeys,
             ),
         )
+    }
+
+    head("/health") {
+        val dbHealth = DatabaseFactory.checkHealth()
+        val httpStatus = if (dbHealth.connected) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable
+        call.respond(httpStatus)
     }
 }
