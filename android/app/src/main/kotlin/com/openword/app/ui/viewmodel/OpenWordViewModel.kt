@@ -115,7 +115,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     fun bootstrapSession() {
         viewModelScope.launch {
             _uiState.update { it.copy(isBootstrapping = true) }
-            val languages = runCatching { api.getLanguages() }.getOrDefault(emptyList())
+            launch { loadLanguagesIfEmpty() }
             val token = sessionStore.getToken()
             if (token.isNullOrBlank()) {
                 _uiState.update {
@@ -123,7 +123,6 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                         isBootstrapping = false,
                         isAuthenticated = false,
                         sessionDestination = SessionDestination.LOGIN,
-                        languages = languages,
                     )
                 }
                 return@launch
@@ -145,7 +144,6 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                             user = auth.user,
                             enrollments = auth.enrollments,
                             activeEnrollment = auth.activeEnrollment,
-                            languages = languages,
                         )
                     }
                     auth.activeEnrollment?.let { loadRoadmapForEnrollment(it) }
@@ -160,7 +158,6 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                             user = null,
                             enrollments = emptyList(),
                             activeEnrollment = null,
-                            languages = languages,
                         )
                     }
                 }

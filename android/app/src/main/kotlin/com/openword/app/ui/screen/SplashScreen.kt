@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -75,6 +76,8 @@ fun SplashScreen(
 ) {
     val colors = LocalOpenWordColors.current
     val density = LocalDensity.current.density
+    val latestIsAppReady by rememberUpdatedState(isAppReady)
+    val latestOnFinished by rememberUpdatedState(onFinished)
 
     // Choreographed animation states
     val emblemScale = remember { Animatable(0.35f) }
@@ -180,14 +183,16 @@ fun SplashScreen(
             progressValue.animateTo(1f, animationSpec = tween(1900, easing = FastOutSlowInEasing))
         }
         delay(2200)
-        while (!isAppReady) {
+        var waitedMs = 0
+        while (!latestIsAppReady && waitedMs < 6000) {
             delay(100)
+            waitedMs += 100
         }
         launch {
             exitScale.animateTo(1.12f, animationSpec = tween(320, easing = FastOutSlowInEasing))
         }
         exitAlpha.animateTo(0f, animationSpec = tween(300))
-        onFinished()
+        latestOnFinished()
     }
 
     Box(
