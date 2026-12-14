@@ -297,6 +297,8 @@ fun OpenWordNavGraph(
                     isCheckingUpdate = uiState.isCheckingUpdate,
                     isDownloadingUpdate = uiState.isDownloadingUpdate,
                     updateStatusMessage = uiState.updateStatusMessage,
+                    updateSignatureConflictMessage = uiState.updateSignatureConflictMessage,
+                    onDismissUpdateSignatureConflict = { viewModel.dismissUpdateSignatureConflict() },
                     onAddLanguageClick = { viewModel.openAddLanguageModal() },
                     onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
                     onOpenDifficultyRequest = {

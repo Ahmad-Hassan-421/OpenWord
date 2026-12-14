@@ -2,6 +2,7 @@ package com.openword.app.ui.screen
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -96,6 +97,8 @@ fun SettingsScreen(
     isCheckingUpdate: Boolean,
     isDownloadingUpdate: Boolean,
     updateStatusMessage: String?,
+    updateSignatureConflictMessage: String? = null,
+    onDismissUpdateSignatureConflict: () -> Unit = {},
     onAddLanguageClick: () -> Unit,
     onSwitchLanguage: (EnrollmentDto) -> Unit,
     onOpenDifficultyRequest: () -> Unit,
@@ -167,8 +170,9 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Language, contentDescription = null, tint = colors.cyan)
                         Text(
                             text = "My Languages (${enrollments.size}/10)",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -178,10 +182,10 @@ fun SettingsScreen(
                         onClick = onAddLanguageClick,
                         border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.6f)),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
                         modifier = Modifier
                             .wrapContentWidth(unbounded = false)
-                            .widthIn(min = 84.dp),
+                            .widthIn(min = 76.dp),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = "Add", tint = colors.cyan, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -564,6 +568,46 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (!updateSignatureConflictMessage.isNullOrBlank()) {
+        OpenWordAlertDialog(
+            title = "Switch to Signed Release",
+            message = updateSignatureConflictMessage,
+            confirmText = "Open App Info",
+            dismissText = "Close",
+            icon = Icons.Rounded.SystemUpdate,
+            onConfirm = {
+                onDismissUpdateSignatureConflict()
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}"),
+                        ),
+                    )
+                }
+            },
+            onDismiss = onDismissUpdateSignatureConflict,
+            extraContent = if (!appUpdateInfo?.releasePageUrl.isNullOrBlank()) {
+                {
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(appUpdateInfo!!.releasePageUrl)),
+                            )
+                        },
+                        border = BorderStroke(1.dp, colors.cyan),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Open GitHub Release Page", color = colors.cyan, softWrap = false, maxLines = 1)
+                    }
+                }
+            } else {
+                null
+            },
+        )
     }
 
     if (showSoftDeleteDialog) {

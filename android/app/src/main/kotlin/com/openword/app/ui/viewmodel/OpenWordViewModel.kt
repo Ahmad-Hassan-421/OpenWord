@@ -1,8 +1,14 @@
 package com.openword.app.ui.viewmodel
 
 import android.app.Application
+import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -55,6 +61,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.io.File
+import java.security.MessageDigest
 import java.util.TimeZone
 
 enum class SessionDestination {
@@ -130,6 +137,7 @@ data class OpenWordUiState(
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
     val updateStatusMessage: String? = null,
+    val updateSignatureConflictMessage: String? = null,
 )
 
 class OpenWordViewModel(application: Application) : AndroidViewModel(application) {
@@ -1209,6 +1217,64 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun dismissUpdateSignatureConflict() {
+        _uiState.update { it.copy(updateSignatureConflictMessage = null) }
+    }
+
+    private fun extractPackageCertSha256Set(pkgInfo: PackageInfo?): Set<String> {
+        if (pkgInfo == null) return emptySet()
+        val sigBytes: List<ByteArray> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pkgInfo.signingInfo
+            val signers = info?.apkContentsSigners ?: info?.signingCertificateHistory
+            signers?.map { it.toByteArray() } ?: emptyList()
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.signatures?.map { it.toByteArray() } ?: emptyList()
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        return sigBytes.map { bytes ->
+            digest.digest(bytes).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
+    private fun getInstalledCertSha256Set(app: Application): Set<String> {
+        return runCatching {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            @Suppress("DEPRECATION")
+            val info = app.packageManager.getPackageInfo(app.packageName, flags)
+            extractPackageCertSha256Set(info)
+        }.getOrDefault(emptySet())
+    }
+
+    private fun saveApkCopyToPublicDownloads(app: Application, sourceFile: File, targetName: String): String? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, targetName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/OpenWord")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = app.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+                resolver.openOutputStream(uri)?.use { out ->
+                    sourceFile.inputStream().use { input -> input.copyTo(out) }
+                }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                "Downloads/OpenWord/$targetName"
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
     fun downloadAndInstallApk(downloadUrl: String, fileName: String?) {
         viewModelScope.launch {
             val app = getApplication<Application>()
@@ -1230,13 +1296,20 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            _uiState.update { it.copy(isDownloadingUpdate = true, updateStatusMessage = "Downloading update APK...") }
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateStatusMessage = "Downloading update APK...",
+                    updateSignatureConflictMessage = null,
+                )
+            }
+            val finalFileName = fileName?.takeIf { it.endsWith(".apk") } ?: "openword-update.apk"
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val client = OkHttpClient()
                     val req = Request.Builder().url(downloadUrl).build()
                     val dir = File(app.cacheDir, "updates").apply { mkdirs() }
-                    val outFile = File(dir, fileName?.takeIf { it.endsWith(".apk") } ?: "openword-update.apk")
+                    val outFile = File(dir, finalFileName)
                     if (outFile.exists()) outFile.delete()
                     client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) error("Download failed (HTTP ${resp.code})")
@@ -1248,17 +1321,45 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                         outFile.delete()
                         error("Downloaded APK file is incomplete or corrupted.")
                     }
+                    val archiveFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        PackageManager.GET_SIGNING_CERTIFICATES
+                    } else {
+                        @Suppress("DEPRECATION")
+                        PackageManager.GET_SIGNATURES
+                    }
                     @Suppress("DEPRECATION")
-                    val pkgInfo = app.packageManager.getPackageArchiveInfo(outFile.absolutePath, 0)
+                    val pkgInfo = app.packageManager.getPackageArchiveInfo(outFile.absolutePath, archiveFlags)
                     if (pkgInfo == null || pkgInfo.packageName != app.packageName) {
                         outFile.delete()
                         error("APK package verification failed (${pkgInfo?.packageName ?: "invalid archive"}). Please try downloading again.")
                     }
-                    outFile
+                    val installedCerts = getInstalledCertSha256Set(app)
+                    val apkCerts = extractPackageCertSha256Set(pkgInfo)
+                    val signatureMismatch = installedCerts.isNotEmpty() &&
+                        apkCerts.isNotEmpty() &&
+                        installedCerts.intersect(apkCerts).isEmpty()
+                    val savedDownloadsPath = if (signatureMismatch) {
+                        saveApkCopyToPublicDownloads(app, outFile, finalFileName)
+                    } else {
+                        null
+                    }
+                    Triple(outFile, signatureMismatch, savedDownloadsPath)
                 }
             }
 
-            result.onSuccess { file ->
+            result.onSuccess { (file, signatureMismatch, savedDownloadsPath) ->
+                if (signatureMismatch) {
+                    val locationHint = savedDownloadsPath ?: "the GitHub Release page"
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            updateStatusMessage = "Signing key changed (USB debug -> official release). Saved APK to $locationHint.",
+                            updateSignatureConflictMessage = "Your installed build was signed with a local USB debug key, while this update uses OpenWord's official release certificate.\n\nTo avoid 'package conflicts with an existing package', uninstall this debug build once and open $finalFileName from $locationHint (your account, streak, and photo are safely stored in the cloud). Future updates will install in-place automatically.",
+                        )
+                    }
+                    return@onSuccess
+                }
+
                 _uiState.update {
                     it.copy(
                         isDownloadingUpdate = false,
