@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.openword"
-version = "1.0.0"
+version = "2.0.0"
 
 application {
     mainClass.set("com.openword.backend.ApplicationKt")
@@ -52,6 +52,8 @@ dependencies {
     implementation(libs.logback.classic)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.firebase.admin)
+    implementation(libs.aws.s3)
+    implementation(libs.aws.url.connection)
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test.junit)

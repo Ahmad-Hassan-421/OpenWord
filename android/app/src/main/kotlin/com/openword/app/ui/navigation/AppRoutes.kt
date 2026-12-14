@@ -14,6 +14,11 @@ sealed interface AppRoute {
     @Serializable data object DifficultyRequest : AppRoute
     @Serializable data object Profile : AppRoute
     @Serializable data object Admin : AppRoute
+    @Serializable data object PrivacyPolicy : AppRoute
+    @Serializable data object Faq : AppRoute
+    @Serializable data object About : AppRoute
+    @Serializable data object Contact : AppRoute
+    @Serializable data object Mistakes : AppRoute
     @Serializable data class LessonPlayer(
         val enrollmentId: String,
         val chapterNumber: Int,

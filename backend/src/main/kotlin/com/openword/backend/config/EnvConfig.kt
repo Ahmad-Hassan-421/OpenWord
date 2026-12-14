@@ -18,7 +18,12 @@ data class EnvConfig(
     val jwtSecret: String,
     val cronSecret: String,
     val adminEmail: String,
-    val firebaseServiceAccountBase64: String,
+    val firebaseServiceAccountBase64: String = "",
+    val awsEndpointUrlS3: String = "",
+    val awsAccessKeyId: String = "",
+    val awsSecretAccessKey: String = "",
+    val awsRegion: String = "us-east-1",
+    val avatarBucketName: String = "uploads",
     val missingKeys: List<String>,
 ) {
     val isDatabaseConfigured: Boolean
@@ -26,6 +31,12 @@ data class EnvConfig(
 
     val isFirebaseConfigured: Boolean
         get() = firebaseServiceAccountBase64.isNotBlank()
+
+    val isObjectStorageConfigured: Boolean
+        get() = awsEndpointUrlS3.isNotBlank() &&
+            awsAccessKeyId.isNotBlank() &&
+            awsSecretAccessKey.isNotBlank() &&
+            avatarBucketName.isNotBlank()
 
     companion object {
         private val logger = LoggerFactory.getLogger(EnvConfig::class.java)
@@ -96,6 +107,11 @@ data class EnvConfig(
                 cronSecret = get("CRON_SECRET"),
                 adminEmail = get("ADMIN_EMAIL"),
                 firebaseServiceAccountBase64 = get("FIREBASE_SERVICE_ACCOUNT_BASE64"),
+                awsEndpointUrlS3 = get("AWS_ENDPOINT_URL_S3"),
+                awsAccessKeyId = get("AWS_ACCESS_KEY_ID"),
+                awsSecretAccessKey = get("AWS_SECRET_ACCESS_KEY"),
+                awsRegion = get("AWS_REGION", "us-east-1"),
+                avatarBucketName = get("AVATAR_BUCKET_NAME", "uploads"),
                 missingKeys = missing,
             )
 

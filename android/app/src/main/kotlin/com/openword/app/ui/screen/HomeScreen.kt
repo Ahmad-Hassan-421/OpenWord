@@ -1,11 +1,22 @@
 package com.openword.app.ui.screen
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,21 +31,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -52,6 +64,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,10 +73,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -73,32 +92,95 @@ import com.openword.app.core.model.ChapterSummaryDto
 import com.openword.app.core.model.ChaptersPageDto
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.LessonItemDto
-import com.openword.app.ui.components.ErrorBanner
+import com.openword.app.core.model.UserSummary
+import com.openword.app.core.network.ApiErrorType
+import com.openword.app.ui.components.HomePathSkeleton
+import com.openword.app.ui.components.ListRowSkeleton
+import com.openword.app.ui.components.LocalToastController
+import com.openword.app.ui.components.OpenWordErrorView
 import com.openword.app.ui.theme.LocalOpenWordColors
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private val HexagonShape = GenericShape { size, _ ->
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val r = minOf(cx, cy)
+    for (i in 0 until 6) {
+        val angle = (PI / 3.0) * i - PI / 2.0
+        val x = cx + (r * cos(angle)).toFloat()
+        val y = cy + (r * sin(angle)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+private sealed interface HomePathRow {
+    data class CompanionHeader(val id: String) : HomePathRow
+    data object LoadEarlierButton : HomePathRow
+    data class UnitBanner(
+        val unitNumber: Int,
+        val startLevel: Int,
+        val endLevel: Int,
+        val title: String,
+        val completedCount: Int,
+        val totalCount: Int,
+        val representativeChapter: Int,
+        val accent: Color,
+    ) : HomePathRow
+
+    data class LevelNode(
+        val chapter: ChapterSummaryDto,
+        val prevCurveX: Float?,
+        val curveX: Float,
+        val nextCurveX: Float?,
+        val unitAccent: Color,
+    ) : HomePathRow
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    user: UserSummary = UserSummary(),
     activeEnrollment: EnrollmentDto?,
     chaptersPage: ChaptersPageDto?,
     expandedChapterNumber: Int?,
     expandedChapterDetail: ChapterDetailDto?,
     isLoading: Boolean,
+    isLoadingMore: Boolean = false,
     errorMessage: String?,
+    errorType: ApiErrorType? = null,
     onRefreshRoadmap: (EnrollmentDto, Int?) -> Unit,
-    onToggleChapter: (String, Int) -> Unit,
+    onLoadNext10: () -> Unit = {},
+    onLoadPrevious10: () -> Unit = {},
+    onOpenChapterSheet: (String, Int) -> Unit,
     onStartLesson: (enrollmentId: String, chapterNumber: Int, lessonNumber: Int) -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
+    val toast = LocalToastController.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+
+    var selectedChapterForSheet by remember { mutableStateOf<ChapterSummaryDto?>(null) }
     var guidebookToShow by remember { mutableStateOf<ChapterGuidebookDto?>(null) }
+    var pendingGuidebookChapter by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(activeEnrollment?.id) {
         if (activeEnrollment != null && chaptersPage?.enrollmentId != activeEnrollment.id) {
             onRefreshRoadmap(activeEnrollment, null)
+        }
+    }
+
+    LaunchedEffect(expandedChapterDetail, pendingGuidebookChapter) {
+        val target = pendingGuidebookChapter
+        if (target != null && expandedChapterDetail?.chapter?.chapterNumber == target) {
+            guidebookToShow = expandedChapterDetail.guidebook
+            pendingGuidebookChapter = null
         }
     }
 
@@ -118,10 +200,108 @@ fun HomeScreen(
         return
     }
 
-    val totalUnlocked = chaptersPage?.totalChaptersUnlocked ?: activeEnrollment.totalChaptersUnlocked
-    val currentWindowOffset = chaptersPage?.offset ?: (((activeEnrollment.currentChapterNumber - 1) / 60) * 60)
-    val windowStarts = remember(totalUnlocked) {
-        (0 until totalUnlocked step 60).toList()
+    val unitPalette = listOf(
+        colors.indigo,
+        colors.cyan,
+        colors.emerald,
+        colors.amber,
+        colors.violet,
+    )
+
+    val chapters = chaptersPage?.chapters.orEmpty()
+
+    // Compute curve X fraction [-1f .. +1f] per chapter and flatten into 10-chapter Units (zero tabs!)
+    val flatRows = remember(chapters, activeEnrollment.currentChapterNumber) {
+        buildList {
+            add(HomePathRow.CompanionHeader("companion_hdr"))
+            if (chapters.isNotEmpty() && chapters.first().chapterNumber > 1) {
+                add(HomePathRow.LoadEarlierButton)
+            }
+            val groupedUnits = chapters.groupBy { ((it.chapterNumber - 1) / 10) + 1 }
+            groupedUnits.forEach { (unitNum, unitChapters) ->
+                val accent = unitPalette[(unitNum - 1) % unitPalette.size]
+                val startLvl = unitChapters.first().chapterNumber
+                val endLvl = unitChapters.last().chapterNumber
+                val themeTitle = unitChapters.firstOrNull { !it.isCompleted }?.title
+                    ?: unitChapters.first().title
+                add(
+                    HomePathRow.UnitBanner(
+                        unitNumber = unitNum,
+                        startLevel = startLvl,
+                        endLevel = endLvl,
+                        title = themeTitle,
+                        completedCount = unitChapters.count { it.isCompleted },
+                        totalCount = unitChapters.size,
+                        representativeChapter = unitChapters.firstOrNull { it.isUnlocked }?.chapterNumber ?: startLvl,
+                        accent = accent,
+                    ),
+                )
+                unitChapters.forEachIndexed { idx, ch ->
+                    val curveX = sin(idx * 0.95).toFloat()
+                    val prevCurveX = if (idx > 0) sin((idx - 1) * 0.95).toFloat() else null
+                    val nextCurveX = if (idx < unitChapters.lastIndex) sin((idx + 1) * 0.95).toFloat() else null
+                    add(
+                        HomePathRow.LevelNode(
+                            chapter = ch,
+                            prevCurveX = prevCurveX,
+                            curveX = curveX,
+                            nextCurveX = nextCurveX,
+                            unitAccent = accent,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    // Active Unit accent for the animated aurora backdrop
+    val visibleUnitAccent by remember(flatRows, colors) {
+        derivedStateOf {
+            val firstIdx = listState.firstVisibleItemIndex.coerceIn(0, (flatRows.size - 1).coerceAtLeast(0))
+            when (val row = flatRows.getOrNull(firstIdx)) {
+                is HomePathRow.UnitBanner -> row.accent
+                is HomePathRow.LevelNode -> row.unitAccent
+                else -> colors.cyan
+            }
+        }
+    }
+
+    // Auto-load next 10 chapters cleanly when approaching bottom
+    val shouldAutoLoadNext10 by remember(chapters.size, chaptersPage?.hasMore, isLoadingMore, isLoading) {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            (chaptersPage?.hasMore == true) &&
+                !isLoading &&
+                !isLoadingMore &&
+                chapters.isNotEmpty() &&
+                lastVisible >= (flatRows.size - 3).coerceAtLeast(1)
+        }
+    }
+    LaunchedEffect(shouldAutoLoadNext10) {
+        if (shouldAutoLoadNext10) {
+            onLoadNext10()
+        }
+    }
+
+    val currentNodeIndex = remember(flatRows, activeEnrollment.currentChapterNumber) {
+        flatRows.indexOfFirst { it is HomePathRow.LevelNode && it.chapter.chapterNumber == activeEnrollment.currentChapterNumber }
+    }
+
+    val showJumpFab by remember(currentNodeIndex, chapters.size) {
+        derivedStateOf {
+            if (chapters.isEmpty()) return@derivedStateOf false
+            if (currentNodeIndex < 0) return@derivedStateOf true
+            val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
+            currentNodeIndex !in visibleIndices
+        }
+    }
+
+    val isStreakSafeToday = remember(user.lastLessonCompletedDate, user.timezone) {
+        runCatching {
+            val zone = ZoneId.of(user.timezone.ifBlank { "UTC" })
+            val todayStr = LocalDate.now(zone).toString()
+            user.lastLessonCompletedDate == todayStr
+        }.getOrDefault(false)
     }
 
     Box(
@@ -129,171 +309,299 @@ fun HomeScreen(
             .fillMaxSize()
             .background(colors.bgPrimary),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Active Course Header + 60-Level Range Picker
+        // Animated Dark Aurora + Starfield Backdrop
+        AuroraStarfieldBackdrop(
+            unitAccent = visibleUnitAccent,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        when {
+            isLoading && chaptersPage == null -> {
+                HomePathSkeleton()
+            }
+
+            errorMessage != null && chaptersPage == null -> {
+                OpenWordErrorView(
+                    errorType = errorType ?: ApiErrorType.SERVER,
+                    message = errorMessage,
+                    onRetry = { onRefreshRoadmap(activeEnrollment, null) },
+                )
+            }
+
+            else -> {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(
+                        items = flatRows,
+                        key = { row ->
+                            when (row) {
+                                is HomePathRow.CompanionHeader -> row.id
+                                HomePathRow.LoadEarlierButton -> "load_earlier_10"
+                                is HomePathRow.UnitBanner -> "unit_${row.unitNumber}"
+                                is HomePathRow.LevelNode -> "lvl_${row.chapter.chapterNumber}"
+                            }
+                        },
+                        contentType = { row ->
+                            when (row) {
+                                is HomePathRow.CompanionHeader -> "companion"
+                                HomePathRow.LoadEarlierButton -> "load_earlier"
+                                is HomePathRow.UnitBanner -> "unit_banner"
+                                is HomePathRow.LevelNode -> "level_node"
+                            }
+                        },
+                    ) { row ->
+                        when (row) {
+                            is HomePathRow.CompanionHeader -> {
+                                CompanionOrbStatusHeader(
+                                    enrollment = activeEnrollment,
+                                    currentStreak = user.currentStreak,
+                                    isStreakSafeToday = isStreakSafeToday,
+                                    totalUnlocked = chaptersPage?.totalChaptersUnlocked ?: activeEnrollment.totalChaptersUnlocked,
+                                )
+                            }
+
+                            HomePathRow.LoadEarlierButton -> {
+                                OutlinedButton(
+                                    onClick = onLoadPrevious10,
+                                    enabled = !isLoadingMore,
+                                    border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.45f)),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Rounded.ExpandLess, contentDescription = null, tint = colors.cyan)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Load Earlier 10 Levels", color = colors.cyan)
+                                }
+                            }
+
+                            is HomePathRow.UnitBanner -> {
+                                UnitBannerCard(
+                                    unit = row,
+                                    onOpenUnitGuidebook = {
+                                        pendingGuidebookChapter = row.representativeChapter
+                                        onOpenChapterSheet(activeEnrollment.id, row.representativeChapter)
+                                    },
+                                )
+                            }
+
+                            is HomePathRow.LevelNode -> {
+                                val ch = row.chapter
+                                val isCurrent = ch.chapterNumber == activeEnrollment.currentChapterNumber
+                                WindingLevelNodeItem(
+                                    row = row,
+                                    isCurrent = isCurrent,
+                                    onTapNode = {
+                                        if (!ch.isUnlocked) {
+                                            toast.showInfo("Complete earlier levels to unlock Level ${ch.chapterNumber}.")
+                                        } else {
+                                            selectedChapterForSheet = ch
+                                            onOpenChapterSheet(activeEnrollment.id, ch.chapterNumber)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (isLoadingMore) {
+                        item(key = "home_auto_loader", contentType = "loader") {
+                            ListRowSkeleton(count = 2)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating "Jump to Current Level" FAB
+        AnimatedVisibility(
+            visible = showJumpFab,
+            enter = scaleIn() + fadeIn(),
+            exit = scaleOut() + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp),
+        ) {
+            FloatingActionButton(
+                onClick = {
+                    val currentChap = activeEnrollment.currentChapterNumber
+                    val idx = flatRows.indexOfFirst {
+                        it is HomePathRow.LevelNode && it.chapter.chapterNumber == currentChap
+                    }
+                    if (idx >= 0) {
+                        scope.launch { listState.animateScrollToItem(idx) }
+                    } else {
+                        val unitOffset = ((currentChap - 1) / 10) * 10
+                        onRefreshRoadmap(activeEnrollment, unitOffset)
+                    }
+                },
+                containerColor = colors.cyan,
+                contentColor = colors.bgPrimary,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(imageVector = Icons.Rounded.MyLocation, contentDescription = "Jump to Current Level")
+                    Text(
+                        text = "Level ${activeEnrollment.currentChapterNumber}",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+
+    // Modal Bottom Sheet for Selected Level's 3 Sections x 5 Lessons (keeps main path decongested!)
+    val sheetChapter = selectedChapterForSheet
+    if (sheetChapter != null) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedChapterForSheet = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.bgElevated,
+        ) {
+            val isGrammar = sheetChapter.chapterType == "grammar"
+            val detail = expandedChapterDetail?.takeIf { it.chapter.chapterNumber == sheetChapter.chapterNumber }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.bgElevated.copy(alpha = 0.72f))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Level ${sheetChapter.chapterNumber} • ${sheetChapter.cefrLevel}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isGrammar) colors.amber else colors.cyan,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (isGrammar) {
+                                Text(
+                                    text = "GRAMMAR",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.amber,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(colors.violet.copy(alpha = 0.28f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                         Text(
-                            text = "${activeEnrollment.languageName} • ${activeEnrollment.nativeName}",
+                            text = sheetChapter.title,
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.textPrimary,
                         )
-                        Text(
-                            text = "Level ${activeEnrollment.currentChapterNumber} of $totalUnlocked • ${activeEnrollment.difficulty.replaceFirstChar { it.uppercase() }} Tier",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.cyan,
-                        )
                     }
                     Text(
-                        text = "5+1 Grammar",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.amber,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.amber.copy(alpha = 0.14f))
-                            .border(1.dp, colors.amber.copy(alpha = 0.4f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        text = "${sheetChapter.lessonsCompletedCount}/15",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.emerald,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
 
-                // 60-Level Window Selector (Levels 1-60, 61-120, ..., 481-500+)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    windowStarts.forEach { startOffset ->
-                        val startLvl = startOffset + 1
-                        val endLvl = minOf(startOffset + 60, totalUnlocked)
-                        val selected = startOffset == currentWindowOffset
-                        val containsCurrent = activeEnrollment.currentChapterNumber in startLvl..endLvl
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    when {
-                                        selected -> colors.indigo
-                                        containsCurrent -> colors.bgInteractive
-                                        else -> colors.bgPrimary
-                                    },
-                                )
-                                .border(
-                                    1.dp,
-                                    when {
-                                        selected -> colors.cyan
-                                        containsCurrent -> colors.amber.copy(alpha = 0.6f)
-                                        else -> colors.glassStroke
-                                    },
-                                    RoundedCornerShape(10.dp),
-                                )
-                                .clickable { onRefreshRoadmap(activeEnrollment, startOffset) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                Text(
+                    text = sheetChapter.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+
+                if (sheetChapter.totalQuestionsAnswered > 0) {
+                    val eff = ((sheetChapter.totalCorrectFirstTry * 100f) / sheetChapter.totalQuestionsAnswered).roundToInt().coerceIn(0, 100)
+                    Text(
+                        text = "Level ${sheetChapter.chapterNumber} Cumulative Efficiency: $eff%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.emerald,
+                    )
+                }
+
+                if (detail == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = colors.cyan)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { guidebookToShow = detail.guidebook },
+                            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Text(
-                                text = "Levels $startLvl–$endLvl",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) Color.White else if (containsCurrent) colors.amber else colors.textSecondary,
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                contentDescription = "Guidebook",
+                                tint = colors.amber,
+                                modifier = Modifier.size(16.dp),
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Guidebook", color = colors.amber)
+                        }
+
+                        val nextLesson = detail.lessons.firstOrNull { !it.isCompleted && it.isUnlocked }
+                            ?: detail.lessons.firstOrNull()
+                        if (nextLesson != null) {
+                            Button(
+                                onClick = {
+                                    selectedChapterForSheet = null
+                                    onStartLesson(activeEnrollment.id, sheetChapter.chapterNumber, nextLesson.lessonNumber)
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isGrammar) colors.amber else colors.cyan,
+                                    contentColor = colors.bgPrimary,
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1.35f),
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Start Lesson ${nextLesson.lessonNumber}", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
-                }
-            }
 
-            ErrorBanner(errorMessage)
-
-            if (isLoading && chaptersPage == null) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = colors.cyan)
-                }
-            } else {
-                val chapters = chaptersPage?.chapters.orEmpty()
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 92.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    itemsIndexed(
-                        items = chapters,
-                        key = { _, item -> item.id },
-                    ) { index, chapter ->
-                        val isCurrent = chapter.chapterNumber == activeEnrollment.currentChapterNumber
-                        val isExpanded = expandedChapterNumber == chapter.chapterNumber
-                        val detailForThis = expandedChapterDetail?.takeIf {
-                            it.chapter.chapterNumber == chapter.chapterNumber
+                    val sections = detail.lessons.groupBy { it.sectionNumber }
+                    (1..3).forEach { secNum ->
+                        val secTitle = when (secNum) {
+                            1 -> "Section 1 • Foundation (1–5)"
+                            2 -> "Section 2 • Practice & Drills (6–10)"
+                            else -> "Section 3 • Mastery & Checkpoint (11–15)"
                         }
-
-                        // Subtle winding offset for the level node badge
-                        val waveOffsetDp = (sin(index * 0.85) * 24.0).dp
-
-                        LevelNodeCard(
-                            chapter = chapter,
-                            isCurrent = isCurrent,
-                            isExpanded = isExpanded,
-                            chapterDetail = detailForThis,
-                            waveOffset = waveOffsetDp,
-                            onToggleExpand = {
-                                if (chapter.isUnlocked) {
-                                    onToggleChapter(activeEnrollment.id, chapter.chapterNumber)
-                                }
-                            },
-                            onOpenGuidebook = { guidebook ->
-                                guidebookToShow = guidebook
-                            },
+                        SectionRowCard(
+                            title = secTitle,
+                            lessons = sections[secNum].orEmpty(),
+                            isGrammar = isGrammar,
                             onStartLesson = { lessonNum ->
-                                onStartLesson(activeEnrollment.id, chapter.chapterNumber, lessonNum)
+                                selectedChapterForSheet = null
+                                onStartLesson(activeEnrollment.id, sheetChapter.chapterNumber, lessonNum)
                             },
                         )
                     }
                 }
-            }
-        }
-
-        // Floating "Jump to Current Level" button
-        FloatingActionButton(
-            onClick = {
-                val currentChap = activeEnrollment.currentChapterNumber
-                val targetWindow = ((currentChap - 1) / 60) * 60
-                if (chaptersPage?.offset != targetWindow) {
-                    onRefreshRoadmap(activeEnrollment, targetWindow)
-                } else {
-                    val idx = chaptersPage.chapters.indexOfFirst { it.chapterNumber == currentChap }
-                    if (idx >= 0) {
-                        scope.launch { listState.animateScrollToItem(idx) }
-                    }
-                }
-            },
-            containerColor = colors.cyan,
-            contentColor = colors.bgPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(imageVector = Icons.Rounded.MyLocation, contentDescription = "Jump to Current Level")
-                Text(
-                    text = "Lvl ${activeEnrollment.currentChapterNumber}",
-                    fontWeight = FontWeight.Bold,
-                )
             }
         }
     }
@@ -310,6 +618,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -319,12 +628,12 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MenuBook,
+                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                         contentDescription = "Guidebook",
                         tint = colors.amber,
                     )
                     Text(
-                        text = "Level Guidebook",
+                        text = "Unit & Level Guidebook",
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.textPrimary,
                     )
@@ -386,257 +695,487 @@ fun HomeScreen(
 }
 
 @Composable
-private fun LevelNodeCard(
-    chapter: ChapterSummaryDto,
-    isCurrent: Boolean,
-    isExpanded: Boolean,
-    chapterDetail: ChapterDetailDto?,
-    waveOffset: androidx.compose.ui.unit.Dp,
-    onToggleExpand: () -> Unit,
-    onOpenGuidebook: (ChapterGuidebookDto) -> Unit,
-    onStartLesson: (Int) -> Unit,
+private fun AuroraStarfieldBackdrop(
+    unitAccent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "aurora")
+    val drift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "drift",
+    )
+    val twinkle by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "twinkle",
+    )
+
+    val stars = remember {
+        listOf(
+            0.12f to 0.08f, 0.78f to 0.14f, 0.36f to 0.22f, 0.88f to 0.31f,
+            0.19f to 0.44f, 0.64f to 0.53f, 0.48f to 0.67f, 0.85f to 0.74f,
+            0.14f to 0.82f, 0.58f to 0.91f, 0.29f to 0.16f, 0.72f to 0.41f,
+        )
+    }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val orb1Center = Offset(
+            x = w * (0.28f + 0.12f * cos(drift)),
+            y = h * (0.22f + 0.08f * sin(drift)),
+        )
+        val orb2Center = Offset(
+            x = w * (0.74f + 0.10f * sin(drift)),
+            y = h * (0.68f + 0.09f * cos(drift)),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(unitAccent.copy(alpha = 0.18f), Color.Transparent),
+                center = orb1Center,
+                radius = w * 0.72f,
+            ),
+            radius = w * 0.72f,
+            center = orb1Center,
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF2C3192).copy(alpha = 0.22f), Color.Transparent),
+                center = orb2Center,
+                radius = w * 0.8f,
+            ),
+            radius = w * 0.8f,
+            center = orb2Center,
+        )
+        stars.forEachIndexed { idx, (sx, sy) ->
+            val alpha = if (idx % 2 == 0) twinkle else (1.1f - twinkle).coerceIn(0.2f, 0.85f)
+            drawCircle(
+                color = Color.White.copy(alpha = alpha * 0.38f),
+                radius = if (idx % 3 == 0) 2.2.dp.toPx() else 1.4.dp.toPx(),
+                center = Offset(w * sx, h * sy),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompanionOrbStatusHeader(
+    enrollment: EnrollmentDto,
+    currentStreak: Int,
+    isStreakSafeToday: Boolean,
+    totalUnlocked: Int,
 ) {
     val colors = LocalOpenWordColors.current
-    val isGrammar = chapter.chapterType == "grammar"
+    val transition = rememberInfiniteTransition(label = "companion_orb")
+    val bobY by transition.animateFloat(
+        initialValue = -4f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "bob",
+    )
+    val ringSpin by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "spin",
+    )
 
-    val borderColor = when {
-        isCurrent && isGrammar -> colors.amber
-        isCurrent -> colors.cyan
-        chapter.isCompleted -> colors.emerald.copy(alpha = 0.65f)
-        isGrammar && chapter.isUnlocked -> colors.violet.copy(alpha = 0.7f)
-        else -> colors.glassStroke
-    }
-
-    val badgeGradient = when {
-        chapter.isCompleted -> Brush.linearGradient(listOf(colors.emerald, colors.cyan))
-        isGrammar && chapter.isUnlocked -> Brush.linearGradient(listOf(colors.violet, colors.amber))
-        isCurrent -> Brush.linearGradient(listOf(colors.indigo, colors.cyan))
-        chapter.isUnlocked -> Brush.linearGradient(listOf(colors.indigo, colors.bgInteractive))
-        else -> Brush.linearGradient(listOf(colors.bgInteractive, colors.bgInteractive))
-    }
+    val orbAccent = if (isStreakSafeToday) colors.emerald else colors.amber
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = chapter.isUnlocked, onClick = onToggleExpand),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isCurrent) colors.bgInteractive else colors.bgElevated,
-        ),
-        border = BorderStroke(if (isCurrent || isGrammar) 1.5.dp else 1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = colors.bgElevated.copy(alpha = 0.88f)),
+        border = BorderStroke(1.dp, orbAccent.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .graphicsLayer { translationY = bobY },
+                contentAlignment = Alignment.Center,
             ) {
-                // Winding Level Node Emblem
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { rotationZ = ringSpin },
+                ) {
+                    drawArc(
+                        brush = Brush.sweepGradient(listOf(orbAccent, colors.cyan, Color.Transparent, orbAccent)),
+                        startAngle = 0f,
+                        sweepAngle = 290f,
+                        useCenter = false,
+                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .offset(x = waveOffset * 0.25f)
-                        .size(56.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(badgeGradient)
-                        .border(
-                            width = if (isCurrent) 2.5.dp else 1.dp,
-                            color = if (isCurrent) Color.White else borderColor,
-                            shape = CircleShape,
+                        .background(
+                            Brush.radialGradient(
+                                listOf(orbAccent.copy(alpha = 0.9f), colors.indigo),
+                            ),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        imageVector = if (isStreakSafeToday) Icons.Rounded.AutoAwesome else Icons.Rounded.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${enrollment.languageName} • ${enrollment.nativeName}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = if (isStreakSafeToday) {
+                        "Today's streak is locked (${currentStreak}d)! Ready for Level ${enrollment.currentChapterNumber}?"
+                    } else {
+                        "Complete 1 lesson today to keep your ${currentStreak}d streak alive."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = orbAccent,
+                )
+                Text(
+                    text = "Level ${enrollment.currentChapterNumber} of $totalUnlocked • ${enrollment.difficulty.replaceFirstChar { it.uppercase() }}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnitBannerCard(
+    unit: HomePathRow.UnitBanner,
+    onOpenUnitGuidebook: () -> Unit,
+) {
+    val colors = LocalOpenWordColors.current
+    val ratio = (unit.completedCount.toFloat() / unit.totalCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = colors.bgElevated.copy(alpha = 0.92f)),
+        border = BorderStroke(1.2.dp, unit.accent.copy(alpha = 0.65f)),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(unit.accent.copy(alpha = 0.18f), Color.Transparent),
+                    ),
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "UNIT ${unit.unitNumber} • LEVELS ${unit.startLevel}–${unit.endLevel}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = unit.accent,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = unit.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenUnitGuidebook,
+                    border = BorderStroke(1.dp, unit.accent.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                        contentDescription = "Unit Guidebook",
+                        tint = unit.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Guidebook", style = MaterialTheme.typography.labelMedium, color = unit.accent)
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LinearProgressIndicator(
+                    progress = { ratio },
+                    color = unit.accent,
+                    trackColor = colors.bgPrimary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                )
+                Text(
+                    text = "${unit.completedCount}/${unit.totalCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindingLevelNodeItem(
+    row: HomePathRow.LevelNode,
+    isCurrent: Boolean,
+    onTapNode: () -> Unit,
+) {
+    val colors = LocalOpenWordColors.current
+    val ch = row.chapter
+    val isGrammar = ch.chapterType == "grammar"
+    val nodeShape = if (isGrammar) HexagonShape else CircleShape
+
+    val pulseTransition = rememberInfiniteTransition(label = "node_${ch.chapterNumber}")
+    val haloScale by pulseTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1300, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "halo",
+    )
+    val startBounce by pulseTransition.animateFloat(
+        initialValue = -3f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "start_bounce",
+    )
+
+    val nodeGradient = when {
+        ch.isCompleted -> Brush.linearGradient(listOf(colors.emerald, colors.cyan))
+        isGrammar && ch.isUnlocked -> Brush.linearGradient(listOf(colors.violet, colors.amber))
+        isCurrent -> Brush.linearGradient(listOf(colors.indigo, row.unitAccent))
+        ch.isUnlocked -> Brush.linearGradient(listOf(colors.indigo, colors.bgInteractive))
+        else -> Brush.linearGradient(listOf(colors.bgElevated, colors.bgInteractive))
+    }
+
+    val ringColor = when {
+        isCurrent -> colors.cyan
+        ch.isCompleted -> colors.emerald
+        isGrammar && ch.isUnlocked -> colors.amber
+        ch.isUnlocked -> row.unitAccent.copy(alpha = 0.65f)
+        else -> colors.glassStroke
+    }
+
+    val maxShiftPx = 78.dp
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Curved spline connectors to previous and next S-curve nodes
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(126.dp),
+        ) {
+            val shiftPx = maxShiftPx.toPx()
+            val cx = size.width / 2f + row.curveX * shiftPx
+            val cy = size.height / 2f
+
+            if (row.prevCurveX != null) {
+                val px = size.width / 2f + row.prevCurveX * shiftPx
+                val path = Path().apply {
+                    moveTo(px, 0f)
+                    cubicTo(px, cy * 0.45f, cx, cy * 0.55f, cx, cy)
+                }
+                drawPath(
+                    path = path,
+                    color = if (ch.isUnlocked) row.unitAccent.copy(alpha = 0.42f) else colors.glassStroke.copy(alpha = 0.4f),
+                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+            if (row.nextCurveX != null) {
+                val nx = size.width / 2f + row.nextCurveX * shiftPx
+                val path = Path().apply {
+                    moveTo(cx, cy)
+                    cubicTo(cx, cy + (size.height - cy) * 0.45f, nx, cy + (size.height - cy) * 0.55f, nx, size.height)
+                }
+                drawPath(
+                    path = path,
+                    color = if (ch.isCompleted) colors.emerald.copy(alpha = 0.42f) else colors.glassStroke.copy(alpha = 0.35f),
+                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.offset(x = maxShiftPx * row.curveX),
+        ) {
+            if (isCurrent) {
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer { translationY = startBounce }
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.cyan)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "START",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.bgPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(84.dp),
+            ) {
+                if (isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .size(82.dp)
+                            .graphicsLayer {
+                                scaleX = haloScale
+                                scaleY = haloScale
+                            }
+                            .clip(nodeShape)
+                            .border(2.5.dp, colors.cyan.copy(alpha = 0.55f), nodeShape),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(nodeShape)
+                        .background(nodeGradient)
+                        .border(if (isCurrent || isGrammar) 2.2.dp else 1.2.dp, ringColor, nodeShape)
+                        .clickable(onClick = onTapNode),
+                    contentAlignment = Alignment.Center,
+                ) {
                     when {
-                        !chapter.isUnlocked -> Icon(
+                        !ch.isUnlocked -> Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = "Locked",
                             tint = colors.textMuted,
+                            modifier = Modifier.size(24.dp),
                         )
-                        chapter.isCompleted -> Icon(
+                        ch.isCompleted -> Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Completed",
                             tint = Color.White,
+                            modifier = Modifier.size(30.dp),
                         )
                         isGrammar -> Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "Grammar Mastery",
                             tint = Color.White,
+                            modifier = Modifier.size(28.dp),
                         )
                         else -> Text(
-                            text = "${chapter.chapterNumber}",
+                            text = "${ch.chapterNumber}",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
                         )
                     }
                 }
+            }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "Level ${chapter.chapterNumber}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = when {
-                                isGrammar -> colors.amber
-                                isCurrent -> colors.cyan
-                                else -> colors.textSecondary
-                            },
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "• ${chapter.cefrLevel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted,
-                        )
-                        if (isGrammar) {
-                            Text(
-                                text = "GRAMMAR MASTERY",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.amber,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(colors.violet.copy(alpha = 0.25f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
+            Spacer(modifier = Modifier.height(4.dp))
 
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (isGrammar) "Level ${ch.chapterNumber} • GRAMMAR" else "Level ${ch.chapterNumber}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        isGrammar -> colors.amber
+                        isCurrent -> colors.cyan
+                        ch.isCompleted -> colors.emerald
+                        else -> colors.textSecondary
+                    },
+                    fontWeight = FontWeight.Bold,
+                )
+                if (ch.isCompleted && ch.totalQuestionsAnswered > 0) {
+                    val eff = ((ch.totalCorrectFirstTry * 100f) / ch.totalQuestionsAnswered).roundToInt().coerceIn(0, 100)
                     Text(
-                        text = chapter.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (chapter.isUnlocked) colors.textPrimary else colors.textMuted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "$eff%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.emerald,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.emerald.copy(alpha = 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
-
-                    if (chapter.isUnlocked) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            LinearProgressIndicator(
-                                progress = { (chapter.lessonsCompletedCount / 15f).coerceIn(0f, 1f) },
-                                color = if (isGrammar) colors.amber else colors.cyan,
-                                trackColor = colors.bgPrimary,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                            )
-                            Text(
-                                text = "${chapter.lessonsCompletedCount}/15",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary,
-                            )
-                        }
-                    }
-                }
-
-                if (chapter.isUnlocked) {
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = "Expand Level",
-                        tint = colors.textSecondary,
+                } else if (ch.isUnlocked && !ch.isCompleted && ch.lessonsCompletedCount > 0) {
+                    Text(
+                        text = "${ch.lessonsCompletedCount}/15",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.cyan,
                     )
                 }
             }
 
-            // Expanded 3 Sections x 5 Lessons Drawer
-            AnimatedVisibility(visible = isExpanded && chapter.isUnlocked) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = chapter.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                    )
-
-                    if (chapterDetail == null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = colors.cyan,
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = { onOpenGuidebook(chapterDetail.guidebook) },
-                                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MenuBook,
-                                    contentDescription = "Guidebook",
-                                    tint = colors.amber,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Guidebook", color = colors.amber)
-                            }
-
-                            val nextLesson = chapterDetail.lessons.firstOrNull { !it.isCompleted && it.isUnlocked }
-                                ?: chapterDetail.lessons.firstOrNull()
-                            if (nextLesson != null) {
-                                Button(
-                                    onClick = { onStartLesson(nextLesson.lessonNumber) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isGrammar) colors.amber else colors.cyan,
-                                        contentColor = colors.bgPrimary,
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1.3f),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
-                                        contentDescription = "Start",
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Start Lesson ${nextLesson.lessonNumber}",
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-
-                        // 3 Sections of 5 Lessons
-                        val sections = chapterDetail.lessons.groupBy { it.sectionNumber }
-                        (1..3).forEach { secNum ->
-                            val secTitle = when (secNum) {
-                                1 -> "Section 1 • Foundation (1–5)"
-                                2 -> "Section 2 • Practice & Drills (6–10)"
-                                else -> "Section 3 • Mastery & Checkpoint (11–15)"
-                            }
-                            val secLessons = sections[secNum].orEmpty()
-                            SectionRowCard(
-                                title = secTitle,
-                                lessons = secLessons,
-                                isGrammar = isGrammar,
-                                onStartLesson = onStartLesson,
-                            )
-                        }
-                    }
-                }
-            }
+            Text(
+                text = ch.title,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (ch.isUnlocked) colors.textPrimary else colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(176.dp),
+            )
         }
     }
 }

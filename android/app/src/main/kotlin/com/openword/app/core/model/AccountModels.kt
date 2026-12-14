@@ -30,6 +30,7 @@ data class DifficultyChangeRequestDto(
     val userDisplayName: String,
     val userUsername: String,
     val userEmail: String,
+    val userAvatarUrl: String? = null,
     val enrollmentId: String,
     val languageName: String,
     val currentDifficulty: String,
@@ -59,3 +60,86 @@ data class AppUpdateInfoDto(
     val publishedAt: String? = null,
     val releasePageUrl: String = "",
 )
+
+@Serializable
+data class ContactSupportRequestDto(
+    val name: String,
+    val email: String,
+    val subject: String,
+    val message: String,
+)
+
+@Serializable
+data class SupportInfoDto(
+    val supportEmail: String = "",
+    val appName: String = "OpenWord",
+)
+
+@Serializable
+data class HardDeleteAccountRequestDto(
+    val password: String,
+    val confirmationText: String,
+)
+
+@Serializable
+data class ArchivedUserDto(
+    val id: String,
+    val email: String,
+    val displayName: String,
+    val username: String,
+    val totalXp: Int,
+    val currentStreak: Int,
+    val deletedAt: String,
+)
+
+@Serializable
+data class PagedDifficultyRequestsDto(
+    val items: List<DifficultyChangeRequestDto> = emptyList(),
+    val page: Int = 1,
+    val pageSize: Int = 25,
+    val hasMore: Boolean = false,
+)
+
+@Serializable
+data class UserMistakeDto(
+    val id: String,
+    val languageCode: String,
+    val languageName: String,
+    val promptText: String,
+    val correctAnswer: String,
+    val grammarNote: String? = null,
+    val mastered: Boolean = false,
+    val createdAt: String,
+)
+
+@Serializable
+data class PagedMistakesDto(
+    val items: List<UserMistakeDto> = emptyList(),
+    val page: Int = 1,
+    val pageSize: Int = 25,
+    val hasMore: Boolean = false,
+)
+
+@Serializable
+data class ExportEnrollmentSummaryDto(
+    val enrollment: EnrollmentDto,
+    val completedChaptersCount: Int,
+    val totalLessonsCompleted: Int,
+)
+
+@Serializable
+data class UserExportDataDto(
+    val exportedAt: String,
+    val profile: UserSummary,
+    val enrollments: List<ExportEnrollmentSummaryDto> = emptyList(),
+    val mistakesCount: Int = 0,
+)
+
+@Serializable
+data class AvatarUploadResponseDto(
+    val avatarUrl: String,
+    val user: UserSummary,
+    val enrollments: List<EnrollmentDto> = emptyList(),
+    val activeEnrollment: EnrollmentDto? = null,
+)
+

@@ -45,6 +45,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openword.app.core.model.UserSummary
+import com.openword.app.core.util.ClipboardHelper
+import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.theme.LocalOpenWordColors
 
 @Composable
@@ -54,6 +56,7 @@ fun FriendsScreen(
 ) {
     val colors = LocalOpenWordColors.current
     val context = LocalContext.current
+    val toast = LocalToastController.current
     var copiedNotice by remember { mutableStateOf(false) }
 
     val inviteHandle = "@${user.username}"
@@ -138,8 +141,13 @@ fun FriendsScreen(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("OpenWord Handle", inviteHandle))
+                            ClipboardHelper.copy(
+                                context = context,
+                                label = "OpenWord Handle",
+                                text = inviteHandle,
+                                toastController = toast,
+                                feedbackMessage = "Copied $inviteHandle to clipboard",
+                            )
                             copiedNotice = true
                         },
                         modifier = Modifier.weight(1f),

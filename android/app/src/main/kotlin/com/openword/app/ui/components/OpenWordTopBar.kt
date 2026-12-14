@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -132,7 +131,7 @@ fun OpenWordTopBar(
                     )
                 }
 
-                // Top-Right Compact Status Bar: Language Switcher + Streak + XP + Hearts
+                // Top-Right Compact Status Bar: Language Switcher + Streak + XP
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -239,20 +238,6 @@ fun OpenWordTopBar(
                         },
                         value = user.totalXp.toString(),
                         accent = colors.cyan,
-                    )
-
-                    // Hearts Pill
-                    StatusCounterPill(
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Favorite,
-                                contentDescription = "Hearts",
-                                tint = colors.coral,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        },
-                        value = user.hearts.toString(),
-                        accent = colors.coral,
                     )
                 }
             }

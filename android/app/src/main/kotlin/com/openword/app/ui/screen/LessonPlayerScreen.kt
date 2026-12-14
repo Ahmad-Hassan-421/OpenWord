@@ -8,11 +8,23 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,11 +54,13 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
@@ -81,13 +95,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.openword.app.core.audio.SoundEffectsManager
 import com.openword.app.core.model.CompleteLessonRequestDto
 import com.openword.app.core.model.CompleteLessonResponseDto
 import com.openword.app.core.model.ExerciseDto
@@ -95,8 +113,22 @@ import com.openword.app.core.model.ExplainMistakeRequestDto
 import com.openword.app.core.model.LessonDetailDto
 import com.openword.app.core.model.MistakeReportItemDto
 import com.openword.app.core.network.ApiClient
+import com.openword.app.core.network.ApiErrorType
+import com.openword.app.core.network.ApiResult
 import com.openword.app.core.network.OpenWordApi
+import com.openword.app.core.network.safeApiCall
+import com.openword.app.core.permissions.PermissionsManager
+import com.openword.app.core.permissions.PermanentlyDeniedPermissionDialog
+import com.openword.app.core.util.ClipboardHelper
+import com.openword.app.ui.components.AnimatedLessonProgressBar
+import com.openword.app.ui.components.CelebrationConfettiOverlay
+import com.openword.app.ui.components.ComboStreakBurstOverlay
 import com.openword.app.ui.components.ErrorBanner
+import com.openword.app.ui.components.InteractiveGlossText
+import com.openword.app.ui.components.LessonQuestionSkeleton
+import com.openword.app.ui.components.LocalToastController
+import com.openword.app.ui.components.OpenWordErrorView
+import com.openword.app.ui.components.SnailAudioControlsRow
 import com.openword.app.ui.theme.LocalOpenWordColors
 import kotlinx.coroutines.launch
 import java.text.Normalizer
@@ -116,29 +148,45 @@ fun LessonPlayerScreen(
     enrollmentId: String,
     chapterNumber: Int,
     lessonNumber: Int,
-    initialHearts: Int,
     soundEnabled: Boolean,
     onExit: () -> Unit,
     onCompleted: (CompleteLessonResponseDto) -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val toast = LocalToastController.current
     val scope = rememberCoroutineScope()
+
+    val sfx = remember { SoundEffectsManager(context) }
+    LaunchedEffect(soundEnabled) {
+        sfx.enabled = soundEnabled
+    }
+    DisposableEffect(Unit) {
+        onDispose { sfx.release() }
+    }
 
     var lesson by remember { mutableStateOf<LessonDetailDto?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var loadErrorType by remember { mutableStateOf<ApiErrorType?>(null) }
+    var cooldownRetryAfterSeconds by remember { mutableStateOf(60L) }
+    var cooldownNextRefillAt by remember { mutableStateOf<String?>(null) }
+    var reloadTrigger by remember { mutableIntStateOf(0) }
+    var showMicDeniedDialog by remember { mutableStateOf(false) }
 
     val queue = remember { mutableStateListOf<ExerciseDto>() }
     var currentIndex by remember { mutableIntStateOf(0) }
+    var initialQueueSize by remember { mutableIntStateOf(0) }
     var firstPassCorrect by remember { mutableIntStateOf(0) }
     var totalFirstPass by remember { mutableIntStateOf(0) }
     var comboCount by remember { mutableIntStateOf(0) }
-    var hearts by remember { mutableIntStateOf(initialHearts.coerceAtLeast(1)) }
+    var maxAnswerStreakInLesson by remember { mutableIntStateOf(0) }
     val recordedMistakes = remember { mutableStateListOf<MistakeReportItemDto>() }
 
     var showTransliteration by remember { mutableStateOf(true) }
     var showGuidebookSheet by remember { mutableStateOf(false) }
+    var showQuestionGuideSheet by remember { mutableStateOf(false) }
 
     // Per-exercise input state
     var selectedOption by remember { mutableStateOf<String?>(null) }
@@ -162,8 +210,10 @@ fun LessonPlayerScreen(
     var isSubmittingCompletion by remember { mutableStateOf(false) }
     var completionResult by remember { mutableStateOf<CompleteLessonResponseDto?>(null) }
 
-    // Text-To-Speech
+    // Text-To-Speech with 0.55x Snail mode & ripple tracking
     var ttsReady by remember { mutableStateOf(false) }
+    var isSpeakingNormal by remember { mutableStateOf(false) }
+    var isSpeakingSnail by remember { mutableStateOf(false) }
     val tts = remember {
         var instance: TextToSpeech? = null
         instance = TextToSpeech(context) { status ->
@@ -171,6 +221,24 @@ fun LessonPlayerScreen(
                 ttsReady = true
             }
         }
+        instance.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                val slow = utteranceId?.startsWith("snail_") == true
+                isSpeakingNormal = !slow
+                isSpeakingSnail = slow
+            }
+
+            override fun onDone(utteranceId: String?) {
+                isSpeakingNormal = false
+                isSpeakingSnail = false
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                isSpeakingNormal = false
+                isSpeakingSnail = false
+            }
+        })
         instance
     }
 
@@ -185,8 +253,9 @@ fun LessonPlayerScreen(
         if (!soundEnabled || !ttsReady || text.isBlank()) return
         val locale = Locale.forLanguageTag(lesson?.ttsLocale ?: "en-US")
         tts.language = locale
-        tts.setSpeechRate(if (slow) 0.65f else 1.0f)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ow_tts_${System.currentTimeMillis()}")
+        tts.setSpeechRate(if (slow) 0.55f else 1.0f)
+        val prefix = if (slow) "snail_" else "normal_"
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "$prefix${System.currentTimeMillis()}")
     }
 
     // Speech Recognizer
@@ -243,8 +312,20 @@ fun LessonPlayerScreen(
         if (granted) {
             startSpeechRecognition()
         } else {
+            val canAskAgain = PermissionsManager.shouldShowRationale(context, Manifest.permission.RECORD_AUDIO)
+            if (!canAskAgain) {
+                showMicDeniedDialog = true
+            }
             speakingFallbackToTyping = true
         }
+    }
+
+    if (showMicDeniedDialog) {
+        PermanentlyDeniedPermissionDialog(
+            permissionName = "Microphone",
+            reason = "Microphone access lets you practice speaking exercises. You can also continue typing translations or enable the mic in Android App Settings.",
+            onDismiss = { showMicDeniedDialog = false },
+        )
     }
 
     fun resetExerciseInputs() {
@@ -262,44 +343,55 @@ fun LessonPlayerScreen(
         isLoadingAiExplain = false
     }
 
-    LaunchedEffect(enrollmentId, chapterNumber, lessonNumber) {
+    LaunchedEffect(enrollmentId, chapterNumber, lessonNumber, reloadTrigger) {
         isLoading = true
         loadError = null
-        runCatching {
-            api.getLessonDetail(enrollmentId, chapterNumber, lessonNumber)
-        }.onSuccess { detail ->
-            lesson = detail
-            queue.clear()
-            queue.addAll(detail.exercises)
-            totalFirstPass = detail.exercises.size.coerceAtLeast(1)
-            currentIndex = 0
-            resetExerciseInputs()
-            isLoading = false
-        }.onFailure { ex ->
-            loadError = ApiClient.extractErrorMessage(ex)
-            isLoading = false
+        loadErrorType = null
+        when (val res = safeApiCall { api.getLessonDetail(enrollmentId, chapterNumber, lessonNumber) }) {
+            is ApiResult.Success -> {
+                val detail = res.data
+                lesson = detail
+                queue.clear()
+                queue.addAll(detail.exercises)
+                initialQueueSize = detail.exercises.size
+                totalFirstPass = detail.exercises.count {
+                    it.type !in setOf("new_word_intro", "micro_grammar_tip")
+                }.coerceAtLeast(1)
+                firstPassCorrect = 0
+                comboCount = 0
+                maxAnswerStreakInLesson = 0
+                recordedMistakes.clear()
+                currentIndex = 0
+                resetExerciseInputs()
+                isLoading = false
+            }
+            is ApiResult.Error -> {
+                loadError = res.message
+                loadErrorType = res.type
+                cooldownRetryAfterSeconds = res.retryAfterSeconds ?: 60L
+                cooldownNextRefillAt = res.nextRefillAt
+                isLoading = false
+            }
+            ApiResult.Loading -> Unit
         }
     }
 
     if (isLoading) {
-        Box(
+        LessonQuestionSkeleton(
             modifier = Modifier
-                .fillMaxSize()
-                .background(colors.bgPrimary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CircularProgressIndicator(color = colors.cyan)
-                Text(
-                    text = "Preparing Level $chapterNumber • Lesson $lessonNumber with Gemini AI...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
-        }
+                .background(colors.bgPrimary)
+                .systemBarsPadding(),
+        )
+        return
+    }
+
+    if (loadErrorType == ApiErrorType.GEMINI_QUOTA) {
+        AiCooldownScreen(
+            retryAfterSeconds = cooldownRetryAfterSeconds,
+            nextRefillAt = cooldownNextRefillAt,
+            onResume = { reloadTrigger++ },
+            onBack = onExit,
+        )
         return
     }
 
@@ -308,15 +400,21 @@ fun LessonPlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.bgPrimary)
-                .systemBarsPadding()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .systemBarsPadding(),
         ) {
-            ErrorBanner(loadError ?: "Unable to load lesson")
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onExit) {
-                Text("Back to Roadmap")
+            OpenWordErrorView(
+                errorType = loadErrorType ?: ApiErrorType.SERVER,
+                message = loadError ?: "Unable to load lesson",
+                onRetry = { reloadTrigger++ },
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+                onClick = onExit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+            ) {
+                Text("Back to Roadmap", color = colors.textSecondary)
             }
         }
         return
@@ -328,79 +426,13 @@ fun LessonPlayerScreen(
     // Completed Celebration View
     val finished = completionResult
     if (finished != null) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.bgPrimary)
-                .systemBarsPadding()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = "Lesson Complete",
-                tint = colors.emerald,
-                modifier = Modifier.size(84.dp),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Lesson $lessonNumber Complete!",
-                style = MaterialTheme.typography.displayLarge,
-                color = colors.textPrimary,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "Level $chapterNumber • ${activeLesson.languageName}",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.cyan,
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SummaryStatBox(
-                    label = "XP Earned",
-                    value = "+${finished.xpEarned}",
-                    accent = colors.cyan,
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryStatBox(
-                    label = "Streak",
-                    value = "${finished.currentStreak}d",
-                    accent = colors.amber,
-                    modifier = Modifier.weight(1f),
-                )
-                SummaryStatBox(
-                    label = "Accuracy",
-                    value = "${((firstPassCorrect * 100) / totalFirstPass.coerceAtLeast(1))}%",
-                    accent = colors.emerald,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            Button(
-                onClick = { onCompleted(finished) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.emerald,
-                    contentColor = colors.bgPrimary,
-                ),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text(
-                    text = "Continue",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
+        LessonCompleteScreen(
+            result = finished,
+            chapterNumber = chapterNumber,
+            lessonNumber = lessonNumber,
+            languageName = activeLesson.languageName,
+            onContinue = { onCompleted(finished) },
+        )
         return
     }
 
@@ -410,6 +442,7 @@ fun LessonPlayerScreen(
             if (!isSubmittingCompletion) {
                 isSubmittingCompletion = true
                 val acc = ((firstPassCorrect * 100) / totalFirstPass.coerceAtLeast(1)).coerceIn(0, 100)
+                val isPerfect = firstPassCorrect >= totalFirstPass && recordedMistakes.isEmpty()
                 runCatching {
                     api.completeLesson(
                         CompleteLessonRequestDto(
@@ -418,9 +451,14 @@ fun LessonPlayerScreen(
                             lessonNumber = lessonNumber,
                             accuracy = acc,
                             mistakes = recordedMistakes.toList(),
+                            maxAnswerStreakInLesson = maxAnswerStreakInLesson,
+                            firstTryCorrectCount = firstPassCorrect,
+                            totalQuestionsCount = totalFirstPass,
+                            isPerfectLesson = isPerfect,
                         ),
                     )
                 }.onSuccess { res ->
+                    sfx.playLessonComplete(res.isPerfectLesson)
                     completionResult = res
                 }.onFailure { ex ->
                     loadError = ApiClient.extractErrorMessage(ex)
@@ -475,13 +513,21 @@ fun LessonPlayerScreen(
             }
         }
 
-        val isFirstPass = currentIndex < totalFirstPass
+        val isFirstPass = currentIndex < initialQueueSize
         if (isCorrect) {
             if (isFirstPass) firstPassCorrect++
             comboCount++
+            if (comboCount > maxAnswerStreakInLesson) {
+                maxAnswerStreakInLesson = comboCount
+            }
+            sfx.playCorrect(comboCount)
+            if (comboCount in setOf(3, 5, 8, 10) || (comboCount > 10 && comboCount % 5 == 0)) {
+                sfx.playCombo()
+            }
         } else {
             comboCount = 0
-            if (hearts > 1) hearts--
+            sfx.playWrong()
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             recordedMistakes.add(
                 MistakeReportItemDto(
                     promptText = currentExercise.prompt,
@@ -524,14 +570,9 @@ fun LessonPlayerScreen(
                 )
             }
 
-            LinearProgressIndicator(
-                progress = { (currentIndex.toFloat() / queue.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                color = colors.emerald,
-                trackColor = colors.bgInteractive,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(999.dp)),
+            AnimatedLessonProgressBar(
+                progress = (currentIndex.toFloat() / queue.size.coerceAtLeast(1)).coerceIn(0f, 1f),
+                modifier = Modifier.weight(1f),
             )
 
             if (comboCount >= 2) {
@@ -557,24 +598,6 @@ fun LessonPlayerScreen(
                     )
                 }
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Favorite,
-                    contentDescription = "Hearts",
-                    tint = colors.coral,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = "$hearts",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.coral,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
         }
 
         // Utility Row: Guidebook + Transliteration Toggle
@@ -586,9 +609,9 @@ fun LessonPlayerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (currentIndex >= totalFirstPass) "Review Mistake" else "Level $chapterNumber • Lesson $lessonNumber",
+                text = if (currentIndex >= initialQueueSize) "Review Mistake" else "Level $chapterNumber • Lesson $lessonNumber",
                 style = MaterialTheme.typography.labelLarge,
-                color = if (currentIndex >= totalFirstPass) colors.coral else colors.cyan,
+                color = if (currentIndex >= initialQueueSize) colors.coral else colors.cyan,
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -642,10 +665,31 @@ fun LessonPlayerScreen(
             }
         }
 
-        // Scrollable Exercise Stage
+        // Scrollable Exercise Stage with 3D Spring Entrance + Live Combo Overlay
+        val stageAnimOffset = remember(currentIndex) { Animatable(64f) }
+        val stageAnimAlpha = remember(currentIndex) { Animatable(0f) }
+        val stageAnimScale = remember(currentIndex) { Animatable(0.95f) }
+        LaunchedEffect(currentIndex) {
+            stageAnimOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium))
+        }
+        LaunchedEffect(currentIndex) {
+            stageAnimAlpha.animateTo(1f, tween(220))
+        }
+        LaunchedEffect(currentIndex) {
+            stageAnimScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = stageAnimOffset.value
+                    alpha = stageAnimAlpha.value
+                    scaleX = stageAnimScale.value
+                    scaleY = stageAnimScale.value
+                    cameraDistance = 12f * density
+                }
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -702,63 +746,238 @@ fun LessonPlayerScreen(
                 }
             }
 
-            // Prompt Card + Audio Controls
-            Card(
-                colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-                border = BorderStroke(1.dp, colors.glassStroke),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            // Prompt Card + Audio Controls + Per-Question Non-Spoiler Guide Button
+            if (currentExercise.type == "new_word_intro") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
+                    border = BorderStroke(1.5.dp, colors.cyan.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
-                        Text(
-                            text = currentExercise.prompt,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = colors.textPrimary,
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (showTransliteration && !currentExercise.promptTransliteration.isNullOrBlank()) {
-                        Text(
-                            text = currentExercise.promptTransliteration,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.amber,
-                        )
-                    }
-                    val speakable = currentExercise.ttsText?.takeIf { it.isNotBlank() }
-                        ?: if (currentExercise.type == "listening") currentExercise.correctAnswer else null
-                    if (speakable != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { speakText(speakable, slow = false) },
-                                border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.6f)),
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                    contentDescription = "Listen Normal",
-                                    tint = colors.cyan,
-                                    modifier = Modifier.size(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "NEW WORD",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.cyan,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            if (!currentExercise.newWordPartOfSpeech.isNullOrBlank()) {
+                                Text(
+                                    text = currentExercise.newWordPartOfSpeech.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.amber,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(colors.amber.copy(alpha = 0.16f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Normal", color = colors.cyan)
                             }
-                            OutlinedButton(
-                                onClick = { speakText(speakable, slow = true) },
-                                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
-                                shape = RoundedCornerShape(10.dp),
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+                            Text(
+                                text = currentExercise.newWordTarget ?: currentExercise.prompt,
+                                style = MaterialTheme.typography.displayMedium,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        val translit = currentExercise.newWordTransliteration ?: currentExercise.promptTransliteration
+                        if (showTransliteration && !translit.isNullOrBlank()) {
+                            Text(
+                                text = translit,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.amber,
+                            )
+                        }
+                        if (!currentExercise.newWordMeaning.isNullOrBlank()) {
+                            Text(
+                                text = "Meaning: ${currentExercise.newWordMeaning}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.emerald,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (!currentExercise.newWordUsageExample.isNullOrBlank()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.bgInteractive)
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SlowMotionVideo,
-                                    contentDescription = "Listen Slow",
-                                    tint = colors.amber,
-                                    modifier = Modifier.size(16.dp),
+                                Text("Example:", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                                CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+                                    Text(
+                                        text = currentExercise.newWordUsageExample,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (!currentExercise.newWordUsageEnglish.isNullOrBlank()) {
+                                    Text(
+                                        text = currentExercise.newWordUsageEnglish,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textSecondary,
+                                    )
+                                }
+                            }
+                        }
+                        val wordSpeak = currentExercise.ttsText?.takeIf { it.isNotBlank() }
+                            ?: currentExercise.newWordTarget
+                            ?: currentExercise.prompt
+                        SnailAudioControlsRow(
+                            isSpeakingNormal = isSpeakingNormal,
+                            isSpeakingSnail = isSpeakingSnail,
+                            onPlayNormal = { speakText(wordSpeak, slow = false) },
+                            onPlaySnail = { speakText(wordSpeak, slow = true) },
+                        )
+                    }
+                }
+            } else if (currentExercise.type == "micro_grammar_tip") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
+                    border = BorderStroke(1.5.dp, colors.violet.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.School, contentDescription = null, tint = colors.amber)
+                            Text(
+                                text = currentExercise.microGrammarTitle ?: "Micro-Grammar Insight",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.amber,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            text = currentExercise.microGrammarBody ?: currentExercise.grammarNote ?: currentExercise.prompt,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.textPrimary,
+                        )
+                        if (!currentExercise.microGrammarExample.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.bgInteractive)
+                                    .border(1.dp, colors.cyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                    .padding(14.dp),
+                            ) {
+                                Text(
+                                    text = currentExercise.microGrammarExample,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.cyan,
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("0.65x Slow", color = colors.amber)
+                            }
+                        }
+                        if (currentExercise.wordBreakdown.isNotEmpty()) {
+                            InteractiveGlossText(
+                                text = currentExercise.prompt,
+                                wordBreakdown = currentExercise.wordBreakdown,
+                                layoutDirection = layoutDir,
+                                onSpeakWord = { w -> speakText(w, slow = false) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
+                    border = BorderStroke(1.dp, colors.glassStroke),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (currentExercise.wordBreakdown.isNotEmpty()) {
+                            InteractiveGlossText(
+                                text = currentExercise.prompt,
+                                wordBreakdown = currentExercise.wordBreakdown,
+                                layoutDirection = layoutDir,
+                                onSpeakWord = { w -> speakText(w, slow = false) },
+                            )
+                        } else {
+                            CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+                                Text(
+                                    text = currentExercise.prompt,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        if (showTransliteration && !currentExercise.promptTransliteration.isNullOrBlank()) {
+                            Text(
+                                text = currentExercise.promptTransliteration,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.amber,
+                            )
+                        }
+
+                        val speakable = currentExercise.ttsText?.takeIf { it.isNotBlank() }
+                            ?: if (currentExercise.type == "listening") currentExercise.correctAnswer else null
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (speakable != null) {
+                                SnailAudioControlsRow(
+                                    isSpeakingNormal = isSpeakingNormal,
+                                    isSpeakingSnail = isSpeakingSnail,
+                                    onPlayNormal = { speakText(speakable, slow = false) },
+                                    onPlaySnail = { speakText(speakable, slow = true) },
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.width(1.dp))
+                            }
+
+                            if (currentExercise.questionGuide != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(colors.amber.copy(alpha = 0.14f))
+                                        .border(1.dp, colors.amber.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                                        .clickable { showQuestionGuideSheet = true }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lightbulb,
+                                        contentDescription = "Question Guide",
+                                        tint = colors.amber,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = "Guide",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.amber,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         }
                     }
@@ -796,13 +1015,18 @@ fun LessonPlayerScreen(
                                         if (rId != null) {
                                             if (rId == pair.id) {
                                                 matchedPairIds.add(pair.id)
+                                                sfx.playTap()
                                                 selectedLeftId = null
                                                 selectedRightId = null
                                             } else {
                                                 pairMismatchFlash = true
+                                                sfx.playWrong()
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 selectedLeftId = null
                                                 selectedRightId = null
                                             }
+                                        } else {
+                                            sfx.playTap()
                                         }
                                     },
                                 )
@@ -829,13 +1053,18 @@ fun LessonPlayerScreen(
                                         if (lId != null) {
                                             if (lId == pair.id) {
                                                 matchedPairIds.add(pair.id)
+                                                sfx.playTap()
                                                 selectedLeftId = null
                                                 selectedRightId = null
                                             } else {
                                                 pairMismatchFlash = true
+                                                sfx.playWrong()
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 selectedLeftId = null
                                                 selectedRightId = null
                                             }
+                                        } else {
+                                            sfx.playTap()
                                         }
                                     },
                                 )
@@ -969,10 +1198,17 @@ fun LessonPlayerScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         currentExercise.options.forEach { option ->
                             val isSelected = selectedOption == option
+                            val optScale by animateFloatAsState(
+                                targetValue = if (isSelected) 0.98f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "opt_scale",
+                            )
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .graphicsLayer { scaleX = optScale; scaleY = optScale }
                                     .clickable(enabled = feedback == null) {
+                                        sfx.playTap()
                                         selectedOption = option
                                     },
                                 colors = CardDefaults.cardColors(
@@ -995,6 +1231,13 @@ fun LessonPlayerScreen(
                     }
                 }
             }
+        }
+        ComboStreakBurstOverlay(
+            comboCount = comboCount,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 8.dp),
+        )
         }
 
         // Slide-Up Feedback Sheet + Bottom Action Bar
@@ -1023,12 +1266,38 @@ fun LessonPlayerScreen(
                         )
 
                         if (!activeFeedback.isCorrect) {
-                            Text(
-                                text = "Correct answer: ${activeFeedback.correctAnswer}",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Correct answer: ${activeFeedback.correctAnswer}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        ClipboardHelper.copy(
+                                            context = context,
+                                            label = "OpenWord Answer",
+                                            text = activeFeedback.correctAnswer,
+                                            toastController = toast,
+                                            feedbackMessage = "Correct answer copied",
+                                        )
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy answer",
+                                        tint = colors.cyan,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
 
                         if (!activeFeedback.grammarNote.isNullOrBlank()) {
@@ -1134,6 +1403,7 @@ fun LessonPlayerScreen(
         }
 
         if (activeFeedback == null) {
+            val isTeachingCard = currentExercise.type in setOf("new_word_intro", "micro_grammar_tip")
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1141,13 +1411,20 @@ fun LessonPlayerScreen(
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 Button(
-                    onClick = { submitAnswer() },
-                    enabled = canCheck,
+                    onClick = {
+                        if (isTeachingCard) {
+                            currentIndex++
+                            resetExerciseInputs()
+                        } else {
+                            submitAnswer()
+                        }
+                    },
+                    enabled = isTeachingCard || canCheck,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.cyan,
+                        containerColor = if (isTeachingCard) colors.emerald else colors.cyan,
                         contentColor = colors.bgPrimary,
                         disabledContainerColor = colors.bgInteractive,
                         disabledContentColor = colors.textMuted,
@@ -1155,9 +1432,64 @@ fun LessonPlayerScreen(
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Text(
-                        text = "Check Answer",
+                        text = if (isTeachingCard) "Got It • Continue" else "Check Answer",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+
+    val activeQuestionGuide = currentExercise.questionGuide
+    if (showQuestionGuideSheet && activeQuestionGuide != null) {
+        ModalBottomSheet(
+            onDismissRequest = { showQuestionGuideSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.bgElevated,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.Lightbulb, contentDescription = null, tint = colors.amber)
+                    Text(
+                        text = activeQuestionGuide.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.amber,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = activeQuestionGuide.hint,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.textPrimary,
+                )
+                if (!activeQuestionGuide.patternExample.isNullOrBlank()) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = colors.bgInteractive),
+                        border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("Pattern Clue", style = MaterialTheme.typography.labelSmall, color = colors.cyan)
+                            Text(activeQuestionGuide.patternExample, style = MaterialTheme.typography.bodyLarge, color = colors.textPrimary)
+                        }
+                    }
+                }
+                if (!activeQuestionGuide.keyRule.isNullOrBlank()) {
+                    Text(
+                        text = "Key Rule: ${activeQuestionGuide.keyRule}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -1222,6 +1554,24 @@ private fun MatchTile(
     onClick: () -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
+    val shakeOffset = remember { Animatable(0f) }
+    LaunchedEffect(isError) {
+        if (isError) {
+            listOf(-14f, 14f, -10f, 10f, -5f, 0f).forEach { target ->
+                shakeOffset.animateTo(target, tween(45))
+            }
+        }
+    }
+    val tileScale by animateFloatAsState(
+        targetValue = when {
+            isMatched -> 0.96f
+            isSelected -> 0.95f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "match_scale",
+    )
+
     val bg = when {
         isMatched -> colors.emerald.copy(alpha = 0.18f)
         isError -> colors.coral.copy(alpha = 0.22f)
@@ -1238,6 +1588,11 @@ private fun MatchTile(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                translationX = shakeOffset.value
+                scaleX = tileScale
+                scaleY = tileScale
+            }
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .border(1.5.dp, stroke, RoundedCornerShape(14.dp))
@@ -1262,8 +1617,14 @@ private fun WordChip(
     onClick: () -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
+    val chipScale by animateFloatAsState(
+        targetValue = if (selected) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "chip_scale",
+    )
     Box(
         modifier = Modifier
+            .graphicsLayer { scaleX = chipScale; scaleY = chipScale }
             .clip(RoundedCornerShape(12.dp))
             .background(
                 when {

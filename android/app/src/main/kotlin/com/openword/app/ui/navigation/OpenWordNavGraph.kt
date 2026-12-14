@@ -1,9 +1,13 @@
 package com.openword.app.ui.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -12,18 +16,29 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.openword.app.core.model.UserSummary
+import com.openword.app.core.permissions.NotificationPermissionPrompt
 import com.openword.app.ui.components.AddLanguageDialog
+import com.openword.app.ui.components.CelebrationConfettiOverlay
 import com.openword.app.ui.components.LearnNewLanguagePromptDialog
+import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.MilestoneCompletionDialog
+import com.openword.app.ui.components.OpenWordToastController
+import com.openword.app.ui.components.OpenWordToastHost
 import com.openword.app.ui.components.OpenWordTopBar
+import com.openword.app.ui.screen.AboutScreen
 import com.openword.app.ui.screen.AdminPanelScreen
+import com.openword.app.ui.screen.AiCooldownScreen
+import com.openword.app.ui.screen.ContactScreen
 import com.openword.app.ui.screen.DifficultyRequestScreen
+import com.openword.app.ui.screen.FaqScreen
 import com.openword.app.ui.screen.ForgotPasswordScreen
 import com.openword.app.ui.screen.FriendsScreen
 import com.openword.app.ui.screen.HomeScreen
 import com.openword.app.ui.screen.LessonPlayerScreen
 import com.openword.app.ui.screen.LoginScreen
+import com.openword.app.ui.screen.MistakesScreen
 import com.openword.app.ui.screen.OnboardingScreen
+import com.openword.app.ui.screen.PrivacyPolicyScreen
 import com.openword.app.ui.screen.ProfileScreen
 import com.openword.app.ui.screen.SettingsScreen
 import com.openword.app.ui.screen.SignUpScreen
@@ -37,9 +52,12 @@ fun OpenWordNavGraph(
 ) {
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val toastController = remember { OpenWordToastController() }
 
     val currentUser = uiState.user ?: UserSummary()
 
+    CompositionLocalProvider(LocalToastController provides toastController) {
+    Box(modifier = Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
         startDestination = AppRoute.Splash,
@@ -90,13 +108,14 @@ fun OpenWordNavGraph(
             SignUpScreen(
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
-                onSignUp = { email, password ->
-                    viewModel.signUp(email, password) {
+                onSignUp = { email, password, privacyAccepted ->
+                    viewModel.signUp(email, password, privacyAccepted) {
                         navController.navigate(AppRoute.Onboarding) {
                             popUpTo(AppRoute.Login) { inclusive = true }
                         }
                     }
                 },
+                onOpenPrivacyPolicy = { navController.navigate(AppRoute.PrivacyPolicy) },
                 onNavigateToLogin = {
                     viewModel.clearAuthError()
                     navController.popBackStack()
@@ -127,13 +146,14 @@ fun OpenWordNavGraph(
                 errorMessage = uiState.authError,
                 onLoadLanguages = { viewModel.loadLanguagesIfEmpty() },
                 onCheckUsername = { viewModel.checkUsernameDebounced(it) },
-                onComplete = { displayName, username, avatarUrl, languageCode, difficulty ->
+                onComplete = { displayName, username, avatarUrl, languageCode, difficulty, pendingAvatarBytes ->
                     viewModel.completeOnboarding(
                         displayName = displayName,
                         username = username,
                         avatarUrl = avatarUrl,
                         languageCode = languageCode,
                         difficulty = difficulty,
+                        pendingAvatarBytes = pendingAvatarBytes,
                     ) {
                         navController.navigate(AppRoute.Home) {
                             popUpTo(AppRoute.Onboarding) { inclusive = true }
@@ -163,17 +183,22 @@ fun OpenWordNavGraph(
                     onAddLanguageClick = { viewModel.openAddLanguageModal() },
                 )
                 HomeScreen(
+                    user = currentUser,
                     activeEnrollment = uiState.activeEnrollment,
                     chaptersPage = uiState.chaptersPage,
                     expandedChapterNumber = uiState.expandedChapterNumber,
                     expandedChapterDetail = uiState.expandedChapterDetail,
                     isLoading = uiState.isRoadmapLoading,
+                    isLoadingMore = uiState.isLoadingMoreChapters,
                     errorMessage = uiState.roadmapError,
+                    errorType = uiState.roadmapErrorType,
                     onRefreshRoadmap = { enrollment, offset ->
                         viewModel.loadRoadmapForEnrollment(enrollment, offsetOverride = offset)
                     },
-                    onToggleChapter = { enrollmentId, chNum ->
-                        viewModel.toggleChapterExpanded(enrollmentId, chNum)
+                    onLoadNext10 = { viewModel.loadNext10Chapters() },
+                    onLoadPrevious10 = { viewModel.loadPrevious10Chapters() },
+                    onOpenChapterSheet = { enrollmentId, chNum ->
+                        viewModel.openChapterDetail(enrollmentId, chNum)
                     },
                     onStartLesson = { enrollmentId, chNum, lNum ->
                         navController.navigate(
@@ -258,6 +283,27 @@ fun OpenWordNavGraph(
                     onChangePassword = { cur, next -> viewModel.changePassword(cur, next) },
                     onCheckUpdates = { viewModel.checkForAppUpdates() },
                     onDownloadInstallUpdate = { url, name -> viewModel.downloadAndInstallApk(url, name) },
+                    onOpenPrivacyPolicy = { navController.navigate(AppRoute.PrivacyPolicy) },
+                    onOpenFaq = { navController.navigate(AppRoute.Faq) },
+                    onOpenAbout = { navController.navigate(AppRoute.About) },
+                    onOpenContact = {
+                        viewModel.clearAccountMessages()
+                        navController.navigate(AppRoute.Contact)
+                    },
+                    onSoftDeleteAccount = {
+                        viewModel.softDeleteAccount {
+                            navController.navigate(AppRoute.Login) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    },
+                    onHardDeleteAccount = { pw, confirm ->
+                        viewModel.hardDeleteAccount(pw, confirm) {
+                            navController.navigate(AppRoute.Login) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    },
                     onReplaySplash = {
                         navController.navigate(AppRoute.Splash)
                     },
@@ -313,17 +359,30 @@ fun OpenWordNavGraph(
                     user = currentUser,
                     enrollments = uiState.enrollments,
                     isSaving = uiState.isSavingAccount,
+                    isUploadingAvatar = uiState.isUploadingAvatar,
+                    isExportingData = uiState.isExportingData,
+                    exportedDataJson = uiState.exportedDataJson,
                     successMessage = uiState.accountMessage,
                     errorMessage = uiState.accountError,
                     onSaveProfile = { name, avatar, reset ->
                         viewModel.updateProfile(name, avatar, reset, null)
                     },
+                    onUploadCroppedAvatar = { bytes, onDone ->
+                        viewModel.uploadCroppedAvatar(bytes, onDone)
+                    },
+                    onResetAvatar = { viewModel.deleteAvatar() },
                     onSwitchLanguage = {
                         viewModel.switchActiveEnrollment(it)
                         navController.navigate(AppRoute.Home) {
                             popUpTo(AppRoute.Home) { inclusive = true }
                         }
                     },
+                    onOpenMistakes = {
+                        viewModel.loadMistakes(1)
+                        navController.navigate(AppRoute.Mistakes)
+                    },
+                    onExportData = { viewModel.exportUserData() },
+                    onClearExportedData = { viewModel.clearExportedData() },
                 )
             }
         }
@@ -351,14 +410,68 @@ fun OpenWordNavGraph(
                 )
                 AdminPanelScreen(
                     requests = uiState.adminDifficultyRequests,
+                    archivedUsers = uiState.adminArchivedUsers,
+                    lastArchivedRequestId = uiState.adminLastArchivedRequestId,
                     isLoading = uiState.isAdminLoading,
+                    hasMore = uiState.adminDifficultyRequestsHasMore,
                     successMessage = uiState.accountMessage,
                     errorMessage = uiState.accountError,
-                    onLoadRequests = { filter -> viewModel.loadAdminDifficultyRequests(filter) },
+                    onLoadRequests = { filter -> viewModel.loadAdminDifficultyRequests(filter, page = 1) },
+                    onLoadMoreRequests = { filter ->
+                        viewModel.loadAdminDifficultyRequests(filter, page = uiState.adminDifficultyRequestsPage + 1)
+                    },
+                    onLoadArchivedUsers = { viewModel.loadAdminArchivedUsers() },
                     onApprove = { id, note, filter -> viewModel.approveAdminRequest(id, note, filter) },
                     onReject = { id, note, filter -> viewModel.rejectAdminRequest(id, note, filter) },
+                    onArchiveRequest = { id, filter -> viewModel.softDeleteAdminRequest(id, filter) },
+                    onRestoreRequest = { id, filter -> viewModel.restoreAdminRequest(id, filter) },
+                    onPurgeRequest = { id, filter -> viewModel.purgeAdminRequest(id, filter) },
+                    onRestoreUser = { uid -> viewModel.restoreArchivedUser(uid) },
+                    onPurgeUser = { uid -> viewModel.purgeArchivedUser(uid) },
                 )
             }
+        }
+
+        composable<AppRoute.PrivacyPolicy> {
+            PrivacyPolicyScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<AppRoute.Faq> {
+            FaqScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<AppRoute.About> {
+            AboutScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable<AppRoute.Contact> {
+            ContactScreen(
+                defaultName = currentUser.displayName,
+                defaultEmail = currentUser.email,
+                supportEmail = uiState.supportEmail,
+                isSubmitting = uiState.isSavingAccount,
+                successMessage = uiState.accountMessage,
+                errorMessage = uiState.accountError,
+                onLoadSupportInfo = { viewModel.loadSupportInfo() },
+                onSubmit = { name, email, subject, message ->
+                    viewModel.submitContactSupport(name, email, subject, message)
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<AppRoute.Mistakes> {
+            MistakesScreen(
+                mistakes = uiState.mistakes,
+                isLoading = uiState.isMistakesLoading,
+                hasMore = uiState.mistakesHasMore,
+                errorType = uiState.mistakesErrorType,
+                errorMessage = uiState.mistakesError,
+                onRefresh = { viewModel.loadMistakes(1) },
+                onLoadNextPage = { viewModel.loadMistakes(uiState.mistakesPage + 1) },
+                onArchiveMistake = { id, onArchived -> viewModel.archiveMistake(id, onArchived) },
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable<AppRoute.LessonPlayer> { backStackEntry ->
@@ -368,7 +481,6 @@ fun OpenWordNavGraph(
                 enrollmentId = args.enrollmentId,
                 chapterNumber = args.chapterNumber,
                 lessonNumber = args.lessonNumber,
-                initialHearts = currentUser.hearts,
                 soundEnabled = uiState.soundEnabled,
                 onExit = { navController.popBackStack() },
                 onCompleted = { result ->
@@ -381,6 +493,11 @@ fun OpenWordNavGraph(
 
     val reachedMilestone = uiState.milestoneReachedChapter
     if (reachedMilestone != null) {
+        CelebrationConfettiOverlay(
+            triggerKey = reachedMilestone,
+            visible = true,
+            modifier = Modifier.fillMaxSize(),
+        )
         MilestoneCompletionDialog(
             reachedLevel = reachedMilestone,
             languageName = uiState.activeEnrollment?.languageName ?: "this language",
@@ -405,5 +522,30 @@ fun OpenWordNavGraph(
             onEnroll = { code, diff -> viewModel.enrollAdditionalLanguage(code, diff) },
             onDismiss = { viewModel.closeAddLanguageModal() },
         )
+    }
+
+    NotificationPermissionPrompt(
+        visible = uiState.shouldPromptNotificationPermission,
+        onDone = { viewModel.markNotificationPermissionPrompted() },
+    )
+
+    val cooldownSecs = uiState.aiCooldownRetrySeconds
+    if (cooldownSecs != null) {
+        AiCooldownScreen(
+            retryAfterSeconds = cooldownSecs,
+            nextRefillAt = uiState.aiCooldownNextRefillAt,
+            onResume = {
+                viewModel.clearAiCooldown()
+                viewModel.extendCurriculum100()
+            },
+            onBack = { viewModel.clearAiCooldown() },
+        )
+    }
+
+    OpenWordToastHost(
+        controller = toastController,
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
+    }
     }
 }

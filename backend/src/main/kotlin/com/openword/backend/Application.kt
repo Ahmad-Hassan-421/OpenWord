@@ -2,7 +2,9 @@ package com.openword.backend
 
 import com.openword.backend.config.DatabaseFactory
 import com.openword.backend.config.EnvConfig
+import com.openword.backend.db.UsersTable
 import com.openword.backend.models.ApiErrorResponse
+import com.openword.backend.routes.accountLifecycleRoutes
 import com.openword.backend.routes.appUpdateRoutes
 import com.openword.backend.routes.authRoutes
 import com.openword.backend.routes.cronRoutes
@@ -12,8 +14,13 @@ import com.openword.backend.routes.healthRoutes
 import com.openword.backend.routes.lessonInteractionRoutes
 import com.openword.backend.routes.notificationRoutes
 import com.openword.backend.routes.profileAndAdminRoutes
+import com.openword.backend.routes.supportRoutes
 import com.openword.backend.security.JwtService
+import com.openword.backend.security.OpenWordException
 import com.openword.backend.security.SlidingWindowRateLimiter
+import com.openword.backend.security.UniformErrorResponse
+import com.openword.backend.services.AvatarCleanupHook
+import com.openword.backend.services.AvatarStorageService
 import com.openword.backend.services.BrevoEmailService
 import com.openword.backend.services.FirebaseNotificationService
 import com.openword.backend.services.GeminiLessonService
@@ -45,7 +52,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
 import org.slf4j.event.Level
+import java.sql.SQLException
+import java.util.UUID
 
 fun main() {
     val envConfig = EnvConfig.load()
@@ -63,6 +75,8 @@ fun Application.openWordModule(envConfig: EnvConfig = EnvConfig.load()) {
     val jwtService = JwtService(envConfig)
     val brevoEmailService = BrevoEmailService(envConfig)
     val firebaseService = FirebaseNotificationService(envConfig).apply { init() }
+    val avatarStorageService = AvatarStorageService(envConfig)
+    AvatarCleanupHook.deleteObjectByKey = { key -> avatarStorageService.deleteObjectQuietly(key) }
     val geminiLessonService = GeminiLessonService(envConfig)
     val streakJobService = StreakReminderJobService(brevoEmailService, firebaseService)
     val rateLimiter = SlidingWindowRateLimiter()
@@ -112,8 +126,14 @@ fun Application.openWordModule(envConfig: EnvConfig = EnvConfig.load()) {
             realm = "OpenWord API"
             verifier(jwtService.verifier)
             validate { credential ->
-                val userId = credential.payload.getClaim("userId").asString()
-                if (!userId.isNullOrBlank()) JWTPrincipal(credential.payload) else null
+                val userIdStr = credential.payload.getClaim("userId").asString()
+                val uid = runCatching { UUID.fromString(userIdStr) }.getOrNull() ?: return@validate null
+                val active = transaction {
+                    UsersTable.selectAll()
+                        .where { (UsersTable.id eq uid) and UsersTable.deletedAt.isNull() }
+                        .count() > 0
+                }
+                if (active) JWTPrincipal(credential.payload) else null
             }
             challenge { _, _ ->
                 call.respond(
@@ -124,11 +144,38 @@ fun Application.openWordModule(envConfig: EnvConfig = EnvConfig.load()) {
         }
     }
     install(StatusPages) {
+        exception<OpenWordException> { call, cause ->
+            val status = HttpStatusCode.fromValue(cause.httpStatusCode)
+            call.respond(
+                status,
+                UniformErrorResponse(
+                    success = false,
+                    code = cause.code,
+                    error = cause.code,
+                    message = cause.message,
+                    retryAfterSeconds = cause.retryAfterSeconds,
+                    nextRefillAt = cause.nextRefillAt,
+                ),
+            )
+        }
+        exception<SQLException> { call, cause ->
+            call.respond(
+                HttpStatusCode.InternalServerError,
+                UniformErrorResponse(
+                    success = false,
+                    code = "DATABASE_ERROR",
+                    error = "DATABASE_ERROR",
+                    message = "Database error occurred. Please retry in a moment.",
+                ),
+            )
+        }
         exception<Throwable> { call, cause ->
             call.respond(
                 HttpStatusCode.InternalServerError,
-                ApiErrorResponse(
-                    error = "internal_server_error",
+                UniformErrorResponse(
+                    success = false,
+                    code = "INTERNAL_SERVER_ERROR",
+                    error = "INTERNAL_SERVER_ERROR",
                     message = cause.message ?: "Unexpected server error",
                 ),
             )
@@ -169,7 +216,9 @@ fun Application.openWordModule(envConfig: EnvConfig = EnvConfig.load()) {
         curriculumRoutes(geminiLessonService)
         lessonInteractionRoutes(geminiLessonService)
         enrollmentAndExtensionRoutes(geminiLessonService)
-        profileAndAdminRoutes(brevoEmailService, firebaseService)
+        profileAndAdminRoutes(brevoEmailService, firebaseService, avatarStorageService)
+        accountLifecycleRoutes()
+        supportRoutes(envConfig, jwtService, brevoEmailService)
         cronRoutes(envConfig, streakJobService)
         appUpdateRoutes()
         notificationRoutes(firebaseService)

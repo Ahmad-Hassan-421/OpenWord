@@ -75,16 +75,22 @@ fun ResultRow.toUserDto(): UserDto = UserDto(
     timezone = this[UsersTable.timezone],
     currentStreak = this[UsersTable.currentStreak],
     longestStreak = this[UsersTable.longestStreak],
+    currentPerfectStreak = this[UsersTable.currentPerfectStreak],
+    bestPerfectStreak = this[UsersTable.bestPerfectStreak],
+    bestAnswerStreak = this[UsersTable.bestAnswerStreak],
     lastLessonCompletedDate = this[UsersTable.lastLessonCompletedDate]?.toString(),
     totalXp = this[UsersTable.totalXp],
-    hearts = this[UsersTable.hearts],
     onboardingCompleted = this[UsersTable.onboardingCompleted],
+    privacyPolicyAcceptedAt = this[UsersTable.privacyPolicyAcceptedAt].toString(),
+    privacyPolicyVersion = this[UsersTable.privacyPolicyVersion],
 )
 
 fun fetchUserSnapshot(userId: UUID): Triple<UserDto, List<EnrollmentDto>, EnrollmentDto?>? {
     StreakService.syncAndCheckExpiration(userId)
     return transaction {
-        val userRow = UsersTable.selectAll().where { UsersTable.id eq userId }.singleOrNull()
+        val userRow = UsersTable.selectAll()
+            .where { (UsersTable.id eq userId) and UsersTable.deletedAt.isNull() }
+            .singleOrNull()
             ?: return@transaction null
         val userDto = userRow.toUserDto()
 
@@ -172,6 +178,17 @@ fun Route.authRoutes(
 
         post("/signup") {
             val req = call.receive<SignUpRequest>()
+            if (!req.privacyPolicyAccepted) {
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorResponse(
+                        "privacy_policy_required",
+                        "You must read and agree to the OpenWord Privacy Policy to create an account.",
+                    ),
+                )
+                return@post
+            }
+
             val email = req.email.trim().lowercase()
             if (!PasswordValidator.isValidEmail(email)) {
                 call.respond(
@@ -214,6 +231,7 @@ fun Route.authRoutes(
             }
             val tz = StreakService.resolveZone(req.timezone).id
 
+            val now = OffsetDateTime.now()
             val userId = transaction {
                 UsersTable.insertAndGetId {
                     it[UsersTable.email] = email
@@ -223,6 +241,8 @@ fun Route.authRoutes(
                     it[role] = assignedRole
                     it[timezone] = tz
                     it[onboardingCompleted] = false
+                    it[privacyPolicyAcceptedAt] = now
+                    it[privacyPolicyVersion] = req.privacyPolicyVersion.trim().ifBlank { "1.0" }.take(20)
                 }.value
             }
 
@@ -267,6 +287,17 @@ fun Route.authRoutes(
                 call.respond(
                     HttpStatusCode.Unauthorized,
                     ApiErrorResponse("invalid_credentials", "Invalid email or password."),
+                )
+                return@post
+            }
+
+            if (userRow[UsersTable.deletedAt] != null) {
+                call.respond(
+                    HttpStatusCode.Forbidden,
+                    ApiErrorResponse(
+                        "account_deactivated",
+                        "This account has been deactivated. Please contact support or an admin to restore it.",
+                    ),
                 )
                 return@post
             }

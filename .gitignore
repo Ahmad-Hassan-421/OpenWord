@@ -29,3 +29,5 @@ Thumbs.db
 *.hprof
 captures/
 .navigation/
+.neon
+node_modules/

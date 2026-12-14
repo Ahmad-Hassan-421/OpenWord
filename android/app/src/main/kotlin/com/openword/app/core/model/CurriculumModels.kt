@@ -13,6 +13,8 @@ data class ChapterSummaryDto(
     val cefrLevel: String,
     val isCompleted: Boolean,
     val lessonsCompletedCount: Int,
+    val totalQuestionsAnswered: Int = 0,
+    val totalCorrectFirstTry: Int = 0,
     val isUnlocked: Boolean,
 )
 
@@ -29,6 +31,9 @@ data class ChaptersPageDto(
     val totalChaptersUnlocked: Int,
     val offset: Int,
     val limit: Int,
+    val page: Int = 1,
+    val pageSize: Int = 60,
+    val hasMore: Boolean = false,
     val chapters: List<ChapterSummaryDto>,
 )
 
@@ -82,6 +87,22 @@ data class MatchPairDto(
 )
 
 @Serializable
+data class WordGlossDto(
+    val word: String,
+    val transliteration: String? = null,
+    val meaning: String,
+    val partOfSpeech: String? = null,
+)
+
+@Serializable
+data class QuestionGuideDto(
+    val title: String,
+    val hint: String,
+    val patternExample: String? = null,
+    val keyRule: String? = null,
+)
+
+@Serializable
 data class ExerciseDto(
     val id: String,
     val type: String,
@@ -96,6 +117,18 @@ data class ExerciseDto(
     val correctAnswer: String,
     val acceptedAnswers: List<String> = emptyList(),
     val grammarNote: String? = null,
+    val newWordTarget: String? = null,
+    val newWordTransliteration: String? = null,
+    val newWordMeaning: String? = null,
+    val newWordPartOfSpeech: String? = null,
+    val newWordUsageExample: String? = null,
+    val newWordUsageEnglish: String? = null,
+    val microGrammarTitle: String? = null,
+    val microGrammarBody: String? = null,
+    val microGrammarExample: String? = null,
+    val wordBreakdown: List<WordGlossDto> = emptyList(),
+    val questionGuide: QuestionGuideDto? = null,
+    val taughtWords: List<String> = emptyList(),
 )
 
 @Serializable
@@ -133,19 +166,35 @@ data class CompleteLessonRequestDto(
     val lessonNumber: Int,
     val accuracy: Int,
     val mistakes: List<MistakeReportItemDto> = emptyList(),
+    val maxAnswerStreakInLesson: Int = 0,
+    val firstTryCorrectCount: Int = 0,
+    val totalQuestionsCount: Int = 0,
+    val isPerfectLesson: Boolean = false,
 )
 
 @Serializable
 data class CompleteLessonResponseDto(
     val xpEarned: Int,
+    val baseXp: Int = 15,
+    val streakBonusXp: Int = 0,
+    val perfectBonusXp: Int = 0,
     val currentStreak: Int,
     val longestStreak: Int,
     val totalXp: Int,
-    val hearts: Int,
     val chapterCompleted: Boolean,
     val reachedChapterMilestone: Int? = null,
     val nextChapterNumber: Int,
     val nextLessonNumber: Int,
+    val isPerfectLesson: Boolean = false,
+    val maxAnswerStreakInLesson: Int = 0,
+    val currentPerfectStreak: Int = 0,
+    val bestPerfectStreak: Int = 0,
+    val bestAnswerStreak: Int = 0,
+    val chapterEfficiencyPercent: Int = 100,
+    val lessonsCompletedInChapter: Int = 1,
+    val accuracyPercent: Int = 100,
+    val performanceTier: String = "SOLID",
+    val commentaryMessage: String = "Keep rolling!",
 )
 
 @Serializable

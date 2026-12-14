@@ -1,5 +1,7 @@
 package com.openword.app.ui.screen
 
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,17 +52,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.openword.app.R
 import com.openword.app.core.model.LanguageDto
+import com.openword.app.core.permissions.rememberGalleryPermissionHandler
 import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.OpenWordTextField
-import com.openword.app.ui.components.encodeImageUriToDataUrl
 import com.openword.app.ui.theme.LocalOpenWordColors
 import com.openword.app.ui.viewmodel.UsernameCheckState
 
@@ -113,6 +115,7 @@ fun OnboardingScreen(
         avatarDataUrl: String?,
         languageCode: String,
         difficulty: String,
+        pendingAvatarBytes: ByteArray?,
     ) -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
@@ -125,7 +128,8 @@ fun OnboardingScreen(
     var step by remember { mutableIntStateOf(1) }
     var displayName by remember { mutableStateOf(initialDisplayName.takeIf { it != "Learner" }.orEmpty()) }
     var username by remember { mutableStateOf("") }
-    var avatarDataUrl by remember { mutableStateOf<String?>(null) }
+    var croppedAvatarBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var selectedLangCode by remember { mutableStateOf("es") }
     var selectedDifficulty by remember { mutableStateOf("beginner") }
 
@@ -133,8 +137,24 @@ fun OnboardingScreen(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            avatarDataUrl = encodeImageUriToDataUrl(context, uri)
+            pendingCropUri = uri
         }
+    }
+    val requestPhotoPick = rememberGalleryPermissionHandler {
+        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    val cropTarget = pendingCropUri
+    if (cropTarget != null) {
+        ImageCropperScreen(
+            imageUri = cropTarget,
+            onSaveCroppedJpeg = { bytes ->
+                croppedAvatarBytes = bytes
+                pendingCropUri = null
+            },
+            onCancel = { pendingCropUri = null },
+        )
+        return
     }
 
     Column(
@@ -222,16 +242,15 @@ fun OnboardingScreen(
                             .clip(CircleShape)
                             .background(colors.bgInteractive)
                             .border(2.dp, colors.cyan.copy(alpha = 0.6f), CircleShape)
-                            .clickable {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
+                            .clickable { requestPhotoPick() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (avatarDataUrl != null) {
-                            AsyncImage(
-                                model = avatarDataUrl,
+                        val previewBmp = remember(croppedAvatarBytes) {
+                            croppedAvatarBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+                        }
+                        if (previewBmp != null) {
+                            Image(
+                                bitmap = previewBmp,
                                 contentDescription = "Selected Avatar",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -249,11 +268,7 @@ fun OnboardingScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
+                        modifier = Modifier.clickable { requestPhotoPick() },
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AddAPhoto,
@@ -262,7 +277,7 @@ fun OnboardingScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = if (avatarDataUrl == null) "Add Profile Photo (Optional)" else "Change Photo",
+                            text = if (croppedAvatarBytes == null) "Add Profile Photo (Optional)" else "Change Photo",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.cyan,
                         )
@@ -494,9 +509,10 @@ fun OnboardingScreen(
                         onComplete(
                             displayName,
                             username,
-                            avatarDataUrl,
+                            null,
                             selectedLangCode,
                             selectedDifficulty,
+                            croppedAvatarBytes,
                         )
                     },
                     enabled = !isLoading,

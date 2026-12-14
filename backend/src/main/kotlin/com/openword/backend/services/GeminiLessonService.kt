@@ -10,6 +10,9 @@ import com.openword.backend.models.ExerciseDto
 import com.openword.backend.models.GeneratedLessonPayload
 import com.openword.backend.models.GuidebookRuleDto
 import com.openword.backend.models.MatchPairDto
+import com.openword.backend.models.QuestionGuideDto
+import com.openword.backend.models.WordGlossDto
+import com.openword.backend.security.GeminiRateLimitException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -30,6 +33,9 @@ import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.slf4j.LoggerFactory
+import java.text.Normalizer
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 
 @Serializable
@@ -96,6 +102,7 @@ class GeminiLessonService(
         cefrLevel: String,
         lessonNumber: Int,
         focusArea: String,
+        introducedVocab: List<String> = emptyList(),
     ): GeneratedLessonPayload {
         // 1. Check lesson row directly
         val existingOnLesson = transaction {
@@ -127,13 +134,13 @@ class GeminiLessonService(
             val parsed = runCatching {
                 json.decodeFromJsonElement(GeneratedLessonPayload.serializer(), cachedElement)
             }.getOrNull()
-            if (parsed != null && parsed.exercises.isNotEmpty()) {
+            if (parsed != null && parsed.exercises.isNotEmpty() && parsed.exercises.any { it.questionGuide != null }) {
                 saveLessonAndGuidebook(lessonId, chapterId, cachedElement, parsed.guidebook)
                 return parsed
             }
         }
 
-        // 3. Generate via Google Gemini API (with resilient fallback if API unavailable)
+        // 3. Generate via Google Gemini API (throws GeminiRateLimitException on 429; falls back if no API key or transient error)
         val generated = callGeminiForLesson(
             languageCode = languageCode,
             languageName = languageName,
@@ -144,9 +151,11 @@ class GeminiLessonService(
             cefrLevel = cefrLevel,
             lessonNumber = lessonNumber,
             focusArea = focusArea,
+            introducedVocab = introducedVocab,
         ) ?: buildFallbackLesson(
             languageCode = languageCode,
             languageName = languageName,
+            difficultyTier = difficultyTier,
             chapterNumber = chapterNumber,
             chapterTitle = chapterTitle,
             chapterType = chapterType,
@@ -254,21 +263,22 @@ class GeminiLessonService(
         cefrLevel: String,
         lessonNumber: Int,
         focusArea: String,
+        introducedVocab: List<String> = emptyList(),
     ): GeneratedLessonPayload? {
         if (envConfig.geminiApiKey.isBlank()) return null
 
         val translitRule = when (languageCode) {
-            "ja" -> "ALWAYS include Hiragana/Romaji in promptTransliteration for Japanese prompts."
-            "zh" -> "ALWAYS include Pinyin with tone marks in promptTransliteration for Mandarin prompts."
-            "ko" -> "ALWAYS include Revised Romanization in promptTransliteration for Korean prompts."
-            "ur" -> "ALWAYS include Latin Romanization in promptTransliteration for Urdu prompts, and use authentic Urdu Nastaliq/Arabic script in prompt."
-            else -> "Set promptTransliteration to null."
+            "ja" -> "ALWAYS include Hiragana/Romaji in promptTransliteration and wordBreakdown[].transliteration for Japanese."
+            "zh" -> "ALWAYS include Pinyin with tone marks in promptTransliteration and wordBreakdown[].transliteration for Mandarin."
+            "ko" -> "ALWAYS include Revised Romanization in promptTransliteration and wordBreakdown[].transliteration for Korean."
+            "ur" -> "ALWAYS include Latin Romanization in promptTransliteration and wordBreakdown[].transliteration for Urdu, and use authentic Urdu Nastaliq/Arabic script in prompt."
+            else -> "Set promptTransliteration to null unless helpful."
         }
 
         val grammarRule = if (chapterType == "grammar") {
             "This is a dedicated 6th-level GRAMMAR MASTERY chapter. At least 4 exercises MUST be fill_in_blank or word_bank focusing on verb conjugation, syntax, particles/cases, or tense accuracy."
         } else {
-            "This is a STANDARD chapter focusing on practical vocabulary, conversation, listening, and reading."
+            "This is a STANDARD chapter focusing on practical vocabulary, conversation, listening, and reading, WITH an inline 'micro_grammar_tip' card right before phrase building."
         }
 
         val checkpointRule = if (lessonNumber == 15) {
@@ -277,15 +287,49 @@ class GeminiLessonService(
             ""
         }
 
+        val vocabListSnippet = if (introducedVocab.isEmpty()) {
+            "None yet — this learner is starting from zero words!"
+        } else {
+            introducedVocab.takeLast(80).joinToString(", ")
+        }
+
+        val beginnerArcRule = if (difficultyTier == "beginner") {
+            """
+            MANDATORY ZERO-ASSUMPTION BEGINNER 4-STEP ARC:
+            Assume a Level 1 beginner knows ZERO words and ZERO grammar beyond previously taught words: [$vocabListSnippet].
+            1) Questions 1-2 MUST use type="new_word_intro": introduce 1 foundational word per card (newWordTarget, newWordTransliteration, newWordMeaning, newWordPartOfSpeech, newWordUsageExample, newWordUsageEnglish, ttsText=newWordTarget, correctAnswer="continue").
+            2) Questions 3-4 MUST be single-word recognition (multiple_choice or match_pairs) using ONLY those newly introduced words and previously taught words.
+            3) Question 5 MUST be type="micro_grammar_tip": teach how to combine the words just learned (microGrammarTitle, microGrammarBody, microGrammarExample, correctAnswer="continue") before asking for phrases.
+            4) Questions 6-8 MUST build gentle 2-4 word phrases strictly from [$vocabListSnippet] + this lesson's new words. NEVER include unseen words!
+            """.trimIndent()
+        } else {
+            """
+            Previously introduced vocabulary context: [$vocabListSnippet].
+            Optionally open with 1 concise 'new_word_intro' or 'micro_grammar_tip' card if helpful, then mix advanced exercises.
+            """.trimIndent()
+        }
+
+        val wordBreakdownRule = if (languageCode == "en") {
+            "For EVERY exercise, include wordBreakdown with simple learner-friendly definitions/synonyms and partOfSpeech for key words."
+        } else {
+            "For EVERY exercise displaying a $languageName word/sentence, include wordBreakdown listing every word's meaning in English, transliteration (for ja/zh/ko/ur, else null), and partOfSpeech."
+        }
+
         val prompt = """
             Create an interactive Duolingo-style language lesson in strict JSON for OpenWord.
             Target Language: $languageName (code=$languageCode)
             Difficulty Tier: $difficultyTier (CEFR: $cefrLevel)
             Level/Chapter: $chapterNumber — "$chapterTitle" ($chapterType)
             Lesson $lessonNumber/15 — Focus: $focusArea
+            $beginnerArcRule
             $grammarRule
             $checkpointRule
             $translitRule
+            $wordBreakdownRule
+
+            CRITICAL NON-SPOILER GUIDE RULE:
+            - EVERY exercise MUST carry a unique "questionGuide": {"title": "...", "hint": "...", "patternExample": "...", "keyRule": "..."}.
+            - NEVER include the exact target answer ("correctAnswer") or verbatim solution inside questionGuide.hint, title, or patternExample! Give structural/grammatical clues instead.
 
             Return ONLY valid JSON matching this exact structure:
             {
@@ -304,7 +348,7 @@ class GeminiLessonService(
               "exercises": [
                 {
                   "id": "ex1",
-                  "type": "multiple_choice | word_bank | match_pairs | fill_in_blank | listening | speaking | free_typing | mini_dialogue",
+                  "type": "new_word_intro | micro_grammar_tip | multiple_choice | word_bank | match_pairs | fill_in_blank | listening | speaking | free_typing | mini_dialogue",
                   "instruction": "Short user instruction",
                   "prompt": "Question or target sentence",
                   "promptTransliteration": "Optional romanization or null",
@@ -313,15 +357,28 @@ class GeminiLessonService(
                   "wordBank": ["word1", "word2", "word3", "distractor"],
                   "pairs": [{"id": "p1", "left": "target", "right": "english"}],
                   "dialogue": [{"speaker": "A", "targetLine": "...", "transliteration": null, "englishLine": "..."}],
-                  "correctAnswer": "Exact canonical answer string",
+                  "correctAnswer": "Exact canonical answer string (or 'continue' for intro/tip cards, 'matched' for match_pairs)",
                   "acceptedAnswers": ["canonical", "alternative without punctuation"],
-                  "grammarNote": "1-sentence tip shown on feedback"
+                  "grammarNote": "1-sentence tip shown on feedback",
+                  "newWordTarget": "Single target word for new_word_intro else null",
+                  "newWordTransliteration": "Transliteration else null",
+                  "newWordMeaning": "Clear English meaning else null",
+                  "newWordPartOfSpeech": "noun | verb | greeting | adjective | etc. else null",
+                  "newWordUsageExample": "Short 2-4 word example else null",
+                  "newWordUsageEnglish": "Translation of example else null",
+                  "microGrammarTitle": "Short title for micro_grammar_tip else null",
+                  "microGrammarBody": "1-2 sentence combination rule else null",
+                  "microGrammarExample": "Tiny example showing pattern else null",
+                  "wordBreakdown": [{"word": "hola", "transliteration": null, "meaning": "hello", "partOfSpeech": "greeting"}],
+                  "questionGuide": {"title": "Unique tip title", "hint": "Non-spoiler clue for THIS question only", "patternExample": "Different example showing the grammar pattern", "keyRule": "Concise rule"},
+                  "taughtWords": ["word1", "word2"]
                 }
               ]
             }
 
             Requirements:
-            - Generate 8 varied exercises mixing multiple_choice, word_bank, match_pairs (4 pairs), fill_in_blank, listening, speaking, and free_typing.
+            - Generate 8-9 items in exercises.
+            - For new_word_intro and micro_grammar_tip, set correctAnswer to "continue".
             - For match_pairs, set correctAnswer to "matched".
             - For word_bank, correctAnswer must be the space-joined words from wordBank in the right order.
             - For multiple_choice and fill_in_blank, options must contain 4 choices including exact correctAnswer.
@@ -336,19 +393,62 @@ class GeminiLessonService(
 
         if (parsed.exercises.isEmpty()) return null
         val sanitizedExercises = parsed.exercises.mapIndexed { idx, ex ->
+            val cleanGuide = sanitizeQuestionGuide(ex.questionGuide, ex.correctAnswer, idx, languageName)
             ex.copy(
                 id = ex.id.ifBlank { "ex_${idx + 1}" },
                 acceptedAnswers = (ex.acceptedAnswers + ex.correctAnswer).distinct().filter { it.isNotBlank() },
+                questionGuide = cleanGuide,
             )
         }
         return parsed.copy(exercises = sanitizedExercises)
+    }
+
+    private fun sanitizeQuestionGuide(
+        guide: QuestionGuideDto?,
+        correctAnswer: String,
+        index: Int,
+        languageName: String,
+    ): QuestionGuideDto {
+        val base = guide ?: QuestionGuideDto(
+            title = "Clue #${index + 1}",
+            hint = "Check word order, verb ending, and how the key vocabulary fits this $languageName context.",
+            patternExample = null,
+            keyRule = "Match meaning and sentence role step-by-step.",
+        )
+        val normAnswer = normalizeForSpoilerCheck(correctAnswer)
+        if (normAnswer.length < 3 || normAnswer in setOf("matched", "continue")) {
+            return base
+        }
+
+        val hintSpoiled = normalizeForSpoilerCheck(base.hint).contains(normAnswer)
+        val patternSpoiled = base.patternExample?.let { normalizeForSpoilerCheck(it).contains(normAnswer) } == true
+        val titleSpoiled = normalizeForSpoilerCheck(base.title).contains(normAnswer)
+
+        return base.copy(
+            title = if (titleSpoiled) "Grammar & Meaning Tip" else base.title,
+            hint = if (hintSpoiled) {
+                "Focus on the word order and core vocabulary pattern introduced in this lesson—avoid literal word-by-word guessing."
+            } else {
+                base.hint
+            },
+            patternExample = if (patternSpoiled) null else base.patternExample,
+        )
+    }
+
+    private fun normalizeForSpoilerCheck(input: String): String {
+        val nfd = Normalizer.normalize(input, Normalizer.Form.NFD)
+        return nfd.replace(Regex("\\p{M}+"), "")
+            .lowercase()
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
     }
 
     private suspend fun callGeminiRawJson(prompt: String): String? {
         val model = envConfig.geminiModel.ifBlank { "gemini-2.5-flash" }
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${envConfig.geminiApiKey}"
 
-        return runCatching {
+        return try {
             val response = client.post(url) {
                 contentType(ContentType.Application.Json)
                 setBody(
@@ -357,8 +457,25 @@ class GeminiLessonService(
                     ),
                 )
             }
+            if (response.status.value == 429) {
+                val bodyPreview = runCatching { response.bodyAsText() }.getOrDefault("")
+                val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
+                    ?: Regex("retry.*?(\\d+)", RegexOption.IGNORE_CASE).find(bodyPreview)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                    ?: 60L
+                val clamped = retryAfter.coerceIn(15L, 86_400L)
+                val refillAt = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(clamped).toString()
+                throw GeminiRateLimitException(
+                    retryAfterSeconds = clamped,
+                    nextRefillAt = refillAt,
+                )
+            }
             if (!response.status.isSuccess()) {
-                logger.warn("Gemini API returned HTTP {}: {}", response.status, response.bodyAsText().take(250))
+                val errBody = runCatching { response.bodyAsText() }.getOrDefault("")
+                if (errBody.contains("RESOURCE_EXHAUSTED", ignoreCase = true)) {
+                    val refillAt = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(60L).toString()
+                    throw GeminiRateLimitException(retryAfterSeconds = 60L, nextRefillAt = refillAt)
+                }
+                logger.warn("Gemini API returned HTTP {}: {}", response.status, errBody.take(250))
                 return null
             }
             val bodyText = response.bodyAsText()
@@ -370,7 +487,9 @@ class GeminiLessonService(
                 .removePrefix("```")
                 .removeSuffix("```")
                 .trim()
-        }.getOrElse { ex ->
+        } catch (rateEx: GeminiRateLimitException) {
+            throw rateEx
+        } catch (ex: Throwable) {
             logger.warn("Gemini request failed: {}", ex.message)
             null
         }
@@ -396,6 +515,7 @@ class GeminiLessonService(
     private fun buildFallbackLesson(
         languageCode: String,
         languageName: String,
+        difficultyTier: String,
         chapterNumber: Int,
         chapterTitle: String,
         chapterType: String,
@@ -405,76 +525,76 @@ class GeminiLessonService(
 
         val samples = when (languageCode) {
             "es" -> listOf(
-                SamplePhrase("Buenos días, ¿cómo estás?", null, "Good morning, how are you?"),
-                SamplePhrase("Quiero un café, por favor.", null, "I want a coffee, please."),
-                SamplePhrase("Estoy aprendiendo español hoy.", null, "I am learning Spanish today."),
-                SamplePhrase("Muchas gracias por tu ayuda.", null, "Thank you very much for your help."),
+                SamplePhrase("Buenos días", null, "Good morning"),
+                SamplePhrase("agua", null, "water"),
+                SamplePhrase("Quiero agua, por favor.", null, "I want water, please."),
+                SamplePhrase("Muchas gracias.", null, "Thank you very much."),
             )
             "fr" -> listOf(
-                SamplePhrase("Bonjour, comment allez-vous ?", null, "Hello, how are you?"),
-                SamplePhrase("Je voudrais un café, s'il vous plaît.", null, "I would like a coffee, please."),
-                SamplePhrase("J'apprends le français tous les jours.", null, "I learn French every day."),
-                SamplePhrase("Merci beaucoup pour votre aide.", null, "Thank you very much for your help."),
+                SamplePhrase("Bonjour", null, "Hello"),
+                SamplePhrase("eau", null, "water"),
+                SamplePhrase("Je voudrais de l'eau.", null, "I would like water."),
+                SamplePhrase("Merci beaucoup.", null, "Thank you very much."),
             )
             "ja" -> listOf(
-                SamplePhrase("おはようございます。", "Ohayō gozaimasu.", "Good morning."),
+                SamplePhrase("おはようございます", "Ohayō gozaimasu", "Good morning"),
+                SamplePhrase("水", "Mizu", "water"),
                 SamplePhrase("水をください。", "Mizu o kudasai.", "Water, please."),
-                SamplePhrase("日本語を勉強しています。", "Nihongo o benkyō shite imasu.", "I am studying Japanese."),
                 SamplePhrase("ありがとうございます。", "Arigatō gozaimasu.", "Thank you very much."),
             )
             "de" -> listOf(
-                SamplePhrase("Guten Morgen, wie geht es Ihnen?", null, "Good morning, how are you?"),
-                SamplePhrase("Ich möchte einen Kaffee, bitte.", null, "I would like a coffee, please."),
-                SamplePhrase("Ich lerne jeden Tag Deutsch.", null, "I learn German every day."),
-                SamplePhrase("Vielen Dank für Ihre Hilfe.", null, "Thank you very much for your help."),
+                SamplePhrase("Guten Morgen", null, "Good morning"),
+                SamplePhrase("Wasser", null, "water"),
+                SamplePhrase("Ich möchte Wasser, bitte.", null, "I would like water, please."),
+                SamplePhrase("Vielen Dank.", null, "Thank you very much."),
             )
             "ko" -> listOf(
-                SamplePhrase("안녕하세요, 잘 지내세요?", "Annyeonghaseyo, jal jinaeseyo?", "Hello, how are you?"),
-                SamplePhrase("커피 한 잔 주세요.", "Keopi han jan juseyo.", "One cup of coffee, please."),
-                SamplePhrase("저는 한국어를 배우고 있어요.", "Jeoneun hangugeoreul baeugo isseoyo.", "I am learning Korean."),
-                SamplePhrase("도와주셔서 감사합니다.", "Dowajusyeoseo gamsahamnida.", "Thank you for helping me."),
+                SamplePhrase("안녕하세요", "Annyeonghaseyo", "Hello"),
+                SamplePhrase("물", "Mul", "water"),
+                SamplePhrase("물 주세요.", "Mul juseyo.", "Water, please."),
+                SamplePhrase("감사합니다.", "Gamsahamnida.", "Thank you."),
             )
             "it" -> listOf(
-                SamplePhrase("Buongiorno, come sta?", null, "Good morning, how are you?"),
-                SamplePhrase("Vorrei un caffè, per favore.", null, "I would like a coffee, please."),
-                SamplePhrase("Sto imparando l'italiano ogni giorno.", null, "I am learning Italian every day."),
-                SamplePhrase("Grazie mille per il tuo aiuto.", null, "Thank you so much for your help."),
+                SamplePhrase("Buongiorno", null, "Good morning"),
+                SamplePhrase("acqua", null, "water"),
+                SamplePhrase("Vorrei dell'acqua.", null, "I would like some water."),
+                SamplePhrase("Grazie mille.", null, "Thank you very much."),
             )
             "zh" -> listOf(
-                SamplePhrase("你好，你今天怎么样？", "Nǐ hǎo, nǐ jīntiān zěnmeyàng?", "Hello, how are you today?"),
-                SamplePhrase("请给我一杯咖啡。", "Qǐng gěi wǒ yī bēi kāfēi.", "Please give me a cup of coffee."),
-                SamplePhrase("我每天学习中文。", "Wǒ měitiān xuéxí Zhōngwén.", "I study Mandarin Chinese every day."),
-                SamplePhrase("非常感谢你的帮助。", "Fēicháng gǎnxiè nǐ de bāngzhù.", "Thank you very much for your help."),
+                SamplePhrase("你好", "Nǐ hǎo", "Hello"),
+                SamplePhrase("水", "Shuǐ", "water"),
+                SamplePhrase("请给我水。", "Qǐng gěi wǒ shuǐ.", "Please give me water."),
+                SamplePhrase("非常感谢。", "Fēicháng gǎnxiè.", "Thank you very much."),
             )
             "pt" -> listOf(
-                SamplePhrase("Bom dia, tudo bem com você?", null, "Good morning, how are you?"),
-                SamplePhrase("Eu gostaria de um café, por favor.", null, "I would like a coffee, please."),
-                SamplePhrase("Estou aprendendo português hoje.", null, "I am learning Portuguese today."),
-                SamplePhrase("Muito obrigado pela sua ajuda.", null, "Thank you very much for your help."),
+                SamplePhrase("Bom dia", null, "Good morning"),
+                SamplePhrase("água", null, "water"),
+                SamplePhrase("Quero água, por favor.", null, "I want water, please."),
+                SamplePhrase("Muito obrigado.", null, "Thank you very much."),
             )
             "ur" -> listOf(
-                SamplePhrase("السلام علیکم، آپ کیسے ہیں؟", "Assalamu Alaikum, aap kaise hain?", "Peace be upon you, how are you?"),
-                SamplePhrase("مجھے ایک کپ چائے چاہیے۔", "Mujhe aik cup chai chahiye.", "I would like a cup of tea."),
-                SamplePhrase("میں روزانہ اردو سیکھ رہا ہوں۔", "Main rozana Urdu seekh raha hoon.", "I am learning Urdu every day."),
-                SamplePhrase("آپ کی مدد کا بہت شکریہ۔", "Aap ki madad ka bohat shukriya.", "Thank you very much for your help."),
+                SamplePhrase("السلام علیکم", "Assalamu Alaikum", "Peace be upon you (Hello)"),
+                SamplePhrase("پانی", "Pani", "water"),
+                SamplePhrase("مجھے پانی چاہیے۔", "Mujhe pani chahiye.", "I want water."),
+                SamplePhrase("بہت شکریہ۔", "Bohat shukriya.", "Thank you very much."),
             )
             else -> listOf(
-                SamplePhrase("Good morning, how are things going?", null, "Friendly greeting"),
-                SamplePhrase("Could I have a coffee, please?", null, "Polite request"),
-                SamplePhrase("I practice English every single day.", null, "Daily habit statement"),
-                SamplePhrase("Thank you so much for your help.", null, "Grateful response"),
+                SamplePhrase("Greeting", null, "A polite hello when meeting someone"),
+                SamplePhrase("Essential", null, "Very important or necessary"),
+                SamplePhrase("Water is essential every morning.", null, "Everyday clear statement"),
+                SamplePhrase("Thank you kindly.", null, "Warm polite gratitude"),
             )
         }
 
         val guidebook = ChapterGuidebookDto(
-            summary = "Level $chapterNumber ($chapterTitle) builds essential $languageName fluency through guided listening, matching, speaking, and ${if (chapterType == "grammar") "core grammar" else "conversational"} recall.",
+            summary = "Level $chapterNumber ($chapterTitle) builds essential $languageName fluency step-by-step—introducing new words before gentle phrase building.",
             rules = listOf(
                 GuidebookRuleDto(
                     title = "Core Pattern — Level $chapterNumber",
                     explanation = "Practice natural rhythm, polite phrasing, and word order in $languageName.",
-                    exampleTarget = samples[0].target,
-                    exampleTransliteration = samples[0].translit,
-                    exampleEnglish = samples[0].english,
+                    exampleTarget = samples[2].target,
+                    exampleTransliteration = samples[2].translit,
+                    exampleEnglish = samples[2].english,
                 ),
             ),
         )
@@ -482,90 +602,145 @@ class GeminiLessonService(
         val exList = mutableListOf(
             ExerciseDto(
                 id = "fb_1",
+                type = "new_word_intro",
+                instruction = "Meet your first new word",
+                prompt = samples[0].target,
+                promptTransliteration = samples[0].translit,
+                ttsText = samples[0].target,
+                correctAnswer = "continue",
+                acceptedAnswers = listOf("continue"),
+                newWordTarget = samples[0].target,
+                newWordTransliteration = samples[0].translit,
+                newWordMeaning = samples[0].english,
+                newWordPartOfSpeech = "greeting",
+                newWordUsageExample = samples[0].target,
+                newWordUsageEnglish = samples[0].english,
+                wordBreakdown = listOf(WordGlossDto(samples[0].target, samples[0].translit, samples[0].english, "greeting")),
+                questionGuide = QuestionGuideDto("New Word", "Tap the speaker or Snail button to hear the rhythm before continuing.", null, "Zero-assumption vocabulary card"),
+                taughtWords = listOf(samples[0].target),
+            ),
+            ExerciseDto(
+                id = "fb_2",
+                type = "new_word_intro",
+                instruction = "Learn one essential noun",
+                prompt = samples[1].target,
+                promptTransliteration = samples[1].translit,
+                ttsText = samples[1].target,
+                correctAnswer = "continue",
+                acceptedAnswers = listOf("continue"),
+                newWordTarget = samples[1].target,
+                newWordTransliteration = samples[1].translit,
+                newWordMeaning = samples[1].english,
+                newWordPartOfSpeech = "noun",
+                newWordUsageExample = samples[2].target,
+                newWordUsageEnglish = samples[2].english,
+                wordBreakdown = listOf(WordGlossDto(samples[1].target, samples[1].translit, samples[1].english, "noun")),
+                questionGuide = QuestionGuideDto("Sound & Meaning", "Notice how clearly this noun fits inside polite requests.", null, "Everyday noun"),
+                taughtWords = listOf(samples[1].target),
+            ),
+            ExerciseDto(
+                id = "fb_3",
                 type = "multiple_choice",
-                instruction = "Choose the best meaning",
+                instruction = "Recognize what you just learned",
                 prompt = samples[0].target,
                 promptTransliteration = samples[0].translit,
                 ttsText = samples[0].target,
                 options = listOf(samples[0].english, samples[1].english, samples[2].english, samples[3].english),
                 correctAnswer = samples[0].english,
                 acceptedAnswers = listOf(samples[0].english),
-                grammarNote = "Polite everyday greetings set the tone for natural conversation.",
+                grammarNote = "Polite everyday greetings open natural conversation.",
+                wordBreakdown = listOf(WordGlossDto(samples[0].target, samples[0].translit, samples[0].english, "greeting")),
+                questionGuide = QuestionGuideDto("Greeting Cue", "Think back to the first word card shown at the start of this lesson.", null, "Everyday greeting"),
             ),
             ExerciseDto(
-                id = "fb_2",
-                type = "listening",
-                instruction = "Listen carefully and select what you hear",
-                prompt = "Tap Play to listen in $languageName",
-                promptTransliteration = samples[1].translit,
-                ttsText = samples[1].target,
-                options = listOf(samples[1].english, samples[0].english, samples[2].english, samples[3].english),
-                correctAnswer = samples[1].english,
-                acceptedAnswers = listOf(samples[1].english),
-                grammarNote = "Use the 0.65x slow audio toggle anytime to hear syllable boundaries.",
+                id = "fb_4",
+                type = "micro_grammar_tip",
+                instruction = "Quick word-order insight",
+                prompt = samples[2].target,
+                promptTransliteration = samples[2].translit,
+                ttsText = samples[2].target,
+                correctAnswer = "continue",
+                acceptedAnswers = listOf("continue"),
+                microGrammarTitle = "Building Polite Requests in $languageName",
+                microGrammarBody = "Combine the noun you just learned (${samples[1].target}) with a polite request marker so you sound natural from day one.",
+                microGrammarExample = "${samples[2].target} = ${samples[2].english}",
+                wordBreakdown = listOf(
+                    WordGlossDto(samples[1].target, samples[1].translit, samples[1].english, "noun"),
+                    WordGlossDto(samples[2].target, samples[2].translit, samples[2].english, "phrase"),
+                ),
+                questionGuide = QuestionGuideDto("Pattern Preview", "Use this combination pattern in the phrase drills coming next.", null, "Polite request framing"),
             ),
             ExerciseDto(
-                id = "fb_3",
+                id = "fb_5",
                 type = "match_pairs",
-                instruction = "Match each $languageName phrase to its meaning",
+                instruction = "Match each $languageName word or phrase",
                 prompt = "Tap pairs to connect",
                 pairs = samples.mapIndexed { idx, s -> MatchPairDto("p_${idx + 1}", s.target, s.english) },
                 correctAnswer = "matched",
                 acceptedAnswers = listOf("matched"),
                 grammarNote = "Connecting sound and meaning builds rapid recall.",
+                questionGuide = QuestionGuideDto("Pair Matching", "Start with the shortest noun and greeting you unlocked first, then eliminate the rest.", null, "Active recognition"),
             ),
             ExerciseDto(
-                id = "fb_4",
+                id = "fb_6",
+                type = "listening",
+                instruction = "Listen carefully and select what you hear",
+                prompt = "Tap Play or Snail (0.55x) to listen",
+                promptTransliteration = samples[2].translit,
+                ttsText = samples[2].target,
+                options = listOf(samples[2].english, samples[0].english, samples[1].english, samples[3].english),
+                correctAnswer = samples[2].english,
+                acceptedAnswers = listOf(samples[2].english),
+                grammarNote = "Use the Snail button anytime to hear clear syllable boundaries at 0.55x speed.",
+                wordBreakdown = listOf(WordGlossDto(samples[1].target, samples[1].translit, samples[1].english, "noun")),
+                questionGuide = QuestionGuideDto("Listening Clue", "Listen for the key noun meaning '${samples[1].english}' inside the spoken phrase.", null, "Audio focus"),
+            ),
+            ExerciseDto(
+                id = "fb_7",
                 type = "word_bank",
                 instruction = "Arrange the words to translate",
                 prompt = samples[2].english,
                 promptTransliteration = samples[2].translit,
                 ttsText = samples[2].target,
-                wordBank = (samples[2].target.split(" ") + listOf("extra")).shuffled(),
+                wordBank = (samples[2].target.split(" ") + listOf("hoy")).distinct().shuffled(),
                 correctAnswer = samples[2].target,
                 acceptedAnswers = listOf(samples[2].target),
-                grammarNote = "Notice how the verb and time expression sit cleanly in sentence order.",
+                grammarNote = "Notice how the noun sits right inside the polite request pattern.",
+                wordBreakdown = listOf(WordGlossDto(samples[2].target, samples[2].translit, samples[2].english, "phrase")),
+                questionGuide = QuestionGuideDto("Sentence Order Clue", "Follow the word order from the micro-grammar tip—there is 1 extra distractor word.", null, "Subject/polite frame + noun"),
             ),
             ExerciseDto(
-                id = "fb_5",
+                id = "fb_8",
                 type = "speaking",
-                instruction = "Speak this phrase aloud",
+                instruction = "Speak this polite phrase aloud",
                 prompt = samples[3].target,
                 promptTransliteration = samples[3].translit,
                 ttsText = samples[3].target,
                 correctAnswer = samples[3].target,
                 acceptedAnswers = listOf(samples[3].target),
-                grammarNote = "Tap 'Can't speak now' if you are in a quiet space.",
-            ),
-            ExerciseDto(
-                id = "fb_6",
-                type = "free_typing",
-                instruction = "Type the English translation",
-                prompt = samples[1].target,
-                promptTransliteration = samples[1].translit,
-                ttsText = samples[1].target,
-                correctAnswer = samples[1].english,
-                acceptedAnswers = listOf(samples[1].english, samples[1].english.removeSuffix(".")),
-                grammarNote = "Polite request phrasing works across cafes, transit, and shops.",
+                grammarNote = "Tap 'Can't speak now' anytime if you are in a quiet space.",
+                wordBreakdown = listOf(WordGlossDto(samples[3].target, samples[3].translit, samples[3].english, "expression")),
+                questionGuide = QuestionGuideDto("Pronunciation Tip", "Play the Snail (0.55x) audio once first, then mirror the cadence clearly.", null, "Tone & rhythm"),
             ),
         )
 
         if (lessonNumber == 15) {
             exList.add(
                 ExerciseDto(
-                    id = "fb_7",
+                    id = "fb_9",
                     type = "mini_dialogue",
                     instruction = "Read the mini-dialogue and answer the checkpoint",
-                    prompt = "What did the speaker politely ask for?",
+                    prompt = "What did Speaker B politely request?",
                     dialogue = listOf(
                         DialogueTurnDto("A", samples[0].target, samples[0].translit, samples[0].english),
-                        DialogueTurnDto("B", samples[1].target, samples[1].translit, samples[1].english),
+                        DialogueTurnDto("B", samples[2].target, samples[2].translit, samples[2].english),
                         DialogueTurnDto("A", samples[3].target, samples[3].translit, samples[3].english),
                     ),
-                    options = listOf(samples[1].english, samples[2].english, samples[0].english, samples[3].english),
-                    correctAnswer = samples[1].english,
-                    acceptedAnswers = listOf(samples[1].english),
+                    options = listOf(samples[2].english, samples[0].english, samples[3].english, samples[1].english),
+                    correctAnswer = samples[2].english,
+                    acceptedAnswers = listOf(samples[2].english),
                     grammarNote = "Dialogue checkpoints confirm comprehension in real conversational context.",
+                    questionGuide = QuestionGuideDto("Dialogue Check", "Focus specifically on Speaker B's second line in the conversation card.", null, "Reading comprehension"),
                 ),
             )
         }

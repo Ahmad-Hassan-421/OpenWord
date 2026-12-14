@@ -25,10 +25,14 @@ data class UserDto(
     val timezone: String,
     val currentStreak: Int,
     val longestStreak: Int,
+    val currentPerfectStreak: Int = 0,
+    val bestPerfectStreak: Int = 0,
+    val bestAnswerStreak: Int = 0,
     val lastLessonCompletedDate: String?,
     val totalXp: Int,
-    val hearts: Int,
     val onboardingCompleted: Boolean,
+    val privacyPolicyAcceptedAt: String? = null,
+    val privacyPolicyVersion: String = "1.0",
 )
 
 @Serializable
@@ -73,6 +77,8 @@ data class SignUpRequest(
     val password: String,
     val displayName: String? = null,
     val timezone: String? = null,
+    val privacyPolicyAccepted: Boolean = false,
+    val privacyPolicyVersion: String = "1.0",
 )
 
 @Serializable

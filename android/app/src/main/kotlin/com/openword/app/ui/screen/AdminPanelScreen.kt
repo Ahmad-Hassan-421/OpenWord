@@ -1,12 +1,14 @@
 package com.openword.app.ui.screen
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,19 +17,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +42,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,216 +51,461 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.openword.app.R
+import com.openword.app.core.model.ArchivedUserDto
 import com.openword.app.core.model.DifficultyChangeRequestDto
 import com.openword.app.ui.components.ErrorBanner
+import com.openword.app.ui.components.ListRowSkeleton
+import com.openword.app.ui.components.LocalToastController
+import com.openword.app.ui.components.OpenWordAlertDialog
+import com.openword.app.ui.components.OpenWordEmptyState
 import com.openword.app.ui.theme.LocalOpenWordColors
+
+private sealed interface AdminRow {
+    data class RequestItem(val item: DifficultyChangeRequestDto) : AdminRow
+    data class ArchivedUsersHeader(val count: Int) : AdminRow
+    data class ArchivedUserItem(val user: ArchivedUserDto) : AdminRow
+    data object ArchivedUsersEmpty : AdminRow
+}
 
 @Composable
 fun AdminPanelScreen(
     requests: List<DifficultyChangeRequestDto>,
+    archivedUsers: List<ArchivedUserDto>,
+    lastArchivedRequestId: String?,
     isLoading: Boolean,
+    hasMore: Boolean = false,
     successMessage: String?,
     errorMessage: String?,
     onLoadRequests: (statusFilter: String) -> Unit,
+    onLoadMoreRequests: (statusFilter: String) -> Unit = {},
+    onLoadArchivedUsers: () -> Unit,
     onApprove: (id: String, note: String?, currentFilter: String) -> Unit,
     onReject: (id: String, note: String?, currentFilter: String) -> Unit,
+    onArchiveRequest: (id: String, currentFilter: String) -> Unit,
+    onRestoreRequest: (id: String, currentFilter: String) -> Unit,
+    onPurgeRequest: (id: String, currentFilter: String) -> Unit,
+    onRestoreUser: (userId: String) -> Unit,
+    onPurgeUser: (userId: String) -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
+    val toast = LocalToastController.current
+    val listState = rememberLazyListState()
     var statusFilter by remember { mutableStateOf("pending") }
     var decisionTarget by remember { mutableStateOf<Pair<DifficultyChangeRequestDto, Boolean>?>(null) }
 
     LaunchedEffect(statusFilter) {
         onLoadRequests(statusFilter)
+        if (statusFilter == "archived") {
+            onLoadArchivedUsers()
+        }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bgPrimary)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AdminPanelSettings,
-                contentDescription = "Admin Panel",
-                tint = colors.amber,
-                modifier = Modifier.size(30.dp),
-            )
-            Column {
-                Text(
-                    text = "Admin Difficulty Queue",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.textPrimary,
+    LaunchedEffect(successMessage, lastArchivedRequestId) {
+        if (!successMessage.isNullOrBlank()) {
+            if (!lastArchivedRequestId.isNullOrBlank()) {
+                toast.showInfo(
+                    message = successMessage,
+                    actionLabel = "UNDO",
+                    onAction = { onRestoreRequest(lastArchivedRequestId, statusFilter) },
                 )
-                Text(
-                    text = "Approvals trigger forward-only roadmap updates & email/push alerts",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
+            } else {
+                toast.showSuccess(successMessage)
             }
         }
+    }
 
-        // Filter Chips
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("pending" to "Pending", "all" to "All Requests").forEach { (key, label) ->
-                val sel = statusFilter == key
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (sel) colors.indigo else colors.bgElevated)
-                        .border(1.dp, if (sel) colors.cyan else colors.glassStroke, RoundedCornerShape(10.dp))
-                        .clickable { statusFilter = key }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
+    val flatRows = remember(requests, archivedUsers, statusFilter) {
+        buildList {
+            requests.forEach { add(AdminRow.RequestItem(it)) }
+            if (statusFilter == "archived") {
+                add(AdminRow.ArchivedUsersHeader(archivedUsers.size))
+                if (archivedUsers.isEmpty()) {
+                    add(AdminRow.ArchivedUsersEmpty)
+                } else {
+                    archivedUsers.forEach { add(AdminRow.ArchivedUserItem(it)) }
+                }
+            }
+        }
+    }
+
+    val shouldLoadMore by remember(flatRows.size, hasMore, isLoading) {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            hasMore && !isLoading && requests.isNotEmpty() && lastVisible >= flatRows.size - 2
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) {
+            onLoadMoreRequests(statusFilter)
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgPrimary),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(key = "admin_header", contentType = "header") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AdminPanelSettings,
+                    contentDescription = "Admin Panel",
+                    tint = colors.amber,
+                    modifier = Modifier.size(30.dp),
+                )
+                Column {
                     Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (sel) Color.White else colors.textSecondary,
+                        text = "Admin Control Queue",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "Forward-only difficulty approvals, archives & account recovery",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
                     )
                 }
             }
         }
 
-        ErrorBanner(errorMessage)
-
-        if (!successMessage.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.emerald.copy(alpha = 0.14f))
-                    .padding(12.dp),
-            ) {
-                Text(text = successMessage, color = colors.emerald, style = MaterialTheme.typography.bodyMedium)
+        item(key = "admin_filter_chips", contentType = "chips") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "pending" to "Pending",
+                    "all" to "All",
+                    "archived" to "Archived / Restore",
+                ).forEach { (key, label) ->
+                    val sel = statusFilter == key
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) colors.indigo else colors.bgElevated)
+                            .border(1.dp, if (sel) colors.cyan else colors.glassStroke, RoundedCornerShape(10.dp))
+                            .clickable { statusFilter = key }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (sel) Color.White else colors.textSecondary,
+                        )
+                    }
+                }
             }
         }
 
-        if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 28.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = colors.cyan)
+        if (!errorMessage.isNullOrBlank()) {
+            item(key = "admin_error_banner", contentType = "error") {
+                ErrorBanner(errorMessage)
             }
-        } else if (requests.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-                border = BorderStroke(1.dp, colors.glassStroke),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "No ${if (statusFilter == "pending") "pending " else ""}difficulty change requests right now.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(20.dp),
-                )
+        }
+
+        if (isLoading && requests.isEmpty()) {
+            item(key = "admin_skeleton", contentType = "skeleton") {
+                ListRowSkeleton(count = 4)
             }
         } else {
-            requests.forEach { item ->
-                val statusColor = when (item.status) {
-                    "approved" -> colors.emerald
-                    "rejected" -> colors.coral
-                    else -> colors.amber
+            if (requests.isEmpty() && statusFilter != "archived") {
+                item(key = "admin_empty_requests", contentType = "empty") {
+                    OpenWordEmptyState(
+                        title = "Queue Clear",
+                        subtitle = "No $statusFilter difficulty change requests.",
+                        icon = Icons.Rounded.Inbox,
+                    )
                 }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text(
-                                    text = "${item.userDisplayName} (@${item.userUsername})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.textPrimary,
-                                )
-                                Text(
-                                    text = item.userEmail,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textSecondary,
-                                )
+            } else {
+                if (requests.isEmpty() && statusFilter == "archived") {
+                    item(key = "admin_empty_archived_reqs", contentType = "empty") {
+                        Text(
+                            text = "No archived difficulty requests.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+                items(
+                    items = flatRows,
+                    key = { row ->
+                        when (row) {
+                            is AdminRow.RequestItem -> "req_${row.item.id}"
+                            is AdminRow.ArchivedUsersHeader -> "arch_hdr"
+                            is AdminRow.ArchivedUserItem -> "usr_${row.user.id}"
+                            AdminRow.ArchivedUsersEmpty -> "arch_empty"
+                        }
+                    },
+                    contentType = { row ->
+                        when (row) {
+                            is AdminRow.RequestItem -> "request_item"
+                            is AdminRow.ArchivedUsersHeader -> "archived_header"
+                            is AdminRow.ArchivedUserItem -> "archived_user"
+                            AdminRow.ArchivedUsersEmpty -> "archived_empty"
+                        }
+                    },
+                ) { row ->
+                    when (row) {
+                        is AdminRow.RequestItem -> {
+                            val item = row.item
+                            val statusColor = when (item.status) {
+                                "approved" -> colors.emerald
+                                "rejected" -> colors.coral
+                                else -> colors.amber
                             }
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
+                                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.bgInteractive)
+                                                    .border(1.dp, colors.cyan.copy(alpha = 0.5f), CircleShape),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (!item.userAvatarUrl.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = item.userAvatarUrl,
+                                                        contentDescription = "User Avatar",
+                                                        placeholder = painterResource(id = R.drawable.ic_default_avatar),
+                                                        error = painterResource(id = R.drawable.ic_default_avatar),
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                } else {
+                                                    Image(
+                                                        painter = painterResource(id = R.drawable.ic_default_avatar),
+                                                        contentDescription = "Default Avatar",
+                                                        contentScale = ContentScale.Fit,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                }
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = "${item.userDisplayName} (@${item.userUsername})",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = colors.textPrimary,
+                                                )
+                                                Text(
+                                                    text = item.userEmail,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.textSecondary,
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = item.status.uppercase(),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = statusColor,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "${item.languageName} • Level ${item.currentChapterAtRequest}: ${item.currentDifficulty.uppercase()} → ${item.requestedDifficulty.uppercase()}",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = colors.cyan,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+
+                                    if (!item.reason.isNullOrBlank()) {
+                                        Text(
+                                            text = "Reason: ${item.reason}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+
+                                    if (!item.adminNote.isNullOrBlank()) {
+                                        Text(
+                                            text = "Admin Note: ${item.adminNote}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = statusColor,
+                                        )
+                                    }
+
+                                    if (statusFilter == "archived") {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { onRestoreRequest(item.id, statusFilter) },
+                                                border = BorderStroke(1.dp, colors.emerald),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f),
+                                            ) {
+                                                Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Restore", color = colors.emerald)
+                                            }
+                                            Button(
+                                                onClick = { onPurgeRequest(item.id, statusFilter) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = colors.coral, contentColor = Color.White),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f),
+                                            ) {
+                                                Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Purge", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    } else {
+                                        if (item.status == "pending") {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { decisionTarget = item to false },
+                                                    border = BorderStroke(1.dp, colors.coral),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.coral, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Reject", color = colors.coral)
+                                                }
+
+                                                Button(
+                                                    onClick = { decisionTarget = item to true },
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = colors.emerald,
+                                                        contentColor = colors.bgPrimary,
+                                                    ),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Approve", fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onArchiveRequest(item.id, statusFilter) },
+                                            border = BorderStroke(1.dp, colors.glassStroke),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Icon(Icons.Rounded.Archive, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Soft-Archive Request", color = colors.textSecondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        is AdminRow.ArchivedUsersHeader -> {
                             Text(
-                                text = item.status.uppercase(),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = statusColor,
-                                fontWeight = FontWeight.Bold,
+                                text = "Deactivated Accounts (${row.count})",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.amber,
+                                modifier = Modifier.padding(top = 8.dp),
                             )
                         }
 
-                        Text(
-                            text = "${item.languageName} • Level ${item.currentChapterAtRequest}: ${item.currentDifficulty.uppercase()} → ${item.requestedDifficulty.uppercase()}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.cyan,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-
-                        if (!item.reason.isNullOrBlank()) {
+                        AdminRow.ArchivedUsersEmpty -> {
                             Text(
-                                text = "Reason: ${item.reason}",
+                                text = "No deactivated user accounts.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary,
                             )
                         }
 
-                        if (!item.adminNote.isNullOrBlank()) {
-                            Text(
-                                text = "Admin Note: ${item.adminNote}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = statusColor,
-                            )
-                        }
-
-                        if (item.status == "pending") {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
+                        is AdminRow.ArchivedUserItem -> {
+                            val u = row.user
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
+                                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.5f)),
+                                shape = RoundedCornerShape(18.dp),
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                OutlinedButton(
-                                    onClick = { decisionTarget = item to false },
-                                    border = BorderStroke(1.dp, colors.coral),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.coral, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Reject", color = colors.coral)
-                                }
-
-                                Button(
-                                    onClick = { decisionTarget = item to true },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = colors.emerald,
-                                        contentColor = colors.bgPrimary,
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Approve", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "${u.displayName} (@${u.username})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                    )
+                                    Text(
+                                        text = "${u.email} • ${u.totalXp} XP • ${u.currentStreak}d streak",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textSecondary,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { onRestoreUser(u.id) },
+                                            border = BorderStroke(1.dp, colors.emerald),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text("Restore User", color = colors.emerald)
+                                        }
+                                        Button(
+                                            onClick = { onPurgeUser(u.id) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.coral, contentColor = Color.White),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text("Purge Permanently", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            if (hasMore) {
+                item(key = "admin_pagination_footer", contentType = "loader") {
+                    if (isLoading) {
+                        ListRowSkeleton(count = 2)
+                    } else {
+                        OutlinedButton(
+                            onClick = { onLoadMoreRequests(statusFilter) },
+                            border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Load More Requests", color = colors.cyan)
                         }
                     }
                 }
@@ -265,65 +517,42 @@ fun AdminPanelScreen(
     if (pendingDecision != null) {
         val (item, isApprove) = pendingDecision
         var note by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { decisionTarget = null },
-            containerColor = colors.bgElevated,
-            title = {
-                Text(
-                    text = if (isApprove) "Approve Difficulty Change?" else "Reject Difficulty Request?",
-                    color = colors.textPrimary,
-                )
+        OpenWordAlertDialog(
+            title = if (isApprove) "Approve Difficulty Change?" else "Reject Difficulty Request?",
+            message = if (isApprove) {
+                "Updates ${item.userDisplayName}'s ${item.languageName} plan to ${item.requestedDifficulty.uppercase()} strictly from Level ${item.currentChapterAtRequest} forward (preserving completed levels)."
+            } else {
+                "Optionally include feedback explaining why this request was declined."
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (isApprove) {
-                            "This updates ${item.userDisplayName}'s ${item.languageName} plan to ${item.requestedDifficulty.uppercase()} strictly from Level ${item.currentChapterAtRequest} forward (preserving completed levels)."
-                        } else {
-                            "Optionally include feedback explaining why this request was declined."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                    )
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        label = { Text("Admin Note (Optional)") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.bgInteractive,
-                            unfocusedContainerColor = colors.bgInteractive,
-                            focusedBorderColor = colors.cyan,
-                            unfocusedBorderColor = colors.glassStroke,
-                            focusedTextColor = colors.textPrimary,
-                            unfocusedTextColor = colors.textPrimary,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            confirmText = if (isApprove) "Confirm Approve" else "Confirm Reject",
+            dismissText = "Cancel",
+            icon = if (isApprove) Icons.Rounded.Check else Icons.Rounded.Close,
+            isDestructive = !isApprove,
+            onConfirm = {
+                val cleanNote = note.trim().ifBlank { null }
+                if (isApprove) {
+                    onApprove(item.id, cleanNote, statusFilter)
+                } else {
+                    onReject(item.id, cleanNote, statusFilter)
                 }
+                decisionTarget = null
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val cleanNote = note.trim().ifBlank { null }
-                        if (isApprove) {
-                            onApprove(item.id, cleanNote, statusFilter)
-                        } else {
-                            onReject(item.id, cleanNote, statusFilter)
-                        }
-                        decisionTarget = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isApprove) colors.emerald else colors.coral,
-                        contentColor = colors.bgPrimary,
+            onDismiss = { decisionTarget = null },
+            extraContent = {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Admin Note (Optional)") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.bgInteractive,
+                        unfocusedContainerColor = colors.bgInteractive,
+                        focusedBorderColor = colors.cyan,
+                        unfocusedBorderColor = colors.glassStroke,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
                     ),
-                ) {
-                    Text(if (isApprove) "Confirm Approve" else "Confirm Reject", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { decisionTarget = null }) {
-                    Text("Cancel", color = colors.textSecondary)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
             },
         )
     }

@@ -8,15 +8,22 @@ import com.openword.backend.models.ApiErrorResponse
 import com.openword.backend.models.ApiMessageResponse
 import com.openword.backend.models.AuthResponse
 import com.openword.backend.security.PasswordValidator
+import com.openword.backend.services.AvatarCleanupHook
+import com.openword.backend.services.AvatarStorageService
 import com.openword.backend.services.BrevoEmailService
 import com.openword.backend.services.CurriculumPlannerService
 import com.openword.backend.services.FirebaseNotificationService
 import com.openword.backend.services.StreakService
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.PartData
+import io.ktor.http.content.forEachPart
 import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.respond
+import io.ktor.utils.io.toByteArray
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
@@ -26,7 +33,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.SortOrder
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insertAndGetId
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -63,6 +72,7 @@ data class DifficultyChangeRequestDto(
     val userDisplayName: String,
     val userUsername: String,
     val userEmail: String,
+    val userAvatarUrl: String? = null,
     val enrollmentId: String,
     val languageName: String,
     val currentDifficulty: String,
@@ -80,13 +90,124 @@ data class AdminDecisionRequest(
     val adminNote: String? = null,
 )
 
+@Serializable
+data class ArchivedUserDto(
+    val id: String,
+    val email: String,
+    val displayName: String,
+    val username: String,
+    val totalXp: Int,
+    val currentStreak: Int,
+    val deletedAt: String,
+)
+
+@Serializable
+data class PagedDifficultyRequestsResponse(
+    val items: List<DifficultyChangeRequestDto>,
+    val page: Int,
+    val pageSize: Int,
+    val hasMore: Boolean,
+)
+
+@Serializable
+data class AvatarUploadResponse(
+    val avatarUrl: String,
+    val user: com.openword.backend.models.UserDto,
+    val enrollments: List<com.openword.backend.models.EnrollmentDto>,
+    val activeEnrollment: com.openword.backend.models.EnrollmentDto? = null,
+)
+
 private val notifyScope = CoroutineScope(Dispatchers.IO)
 
 fun Route.profileAndAdminRoutes(
     brevoEmailService: BrevoEmailService,
     firebaseService: FirebaseNotificationService,
+    avatarStorageService: AvatarStorageService,
 ) {
     authenticate("auth-jwt") {
+        post("/api/profile/avatar") {
+            val userId = call.authenticatedUserId()
+                ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiErrorResponse("unauthorized", "Unauthorized"))
+
+            val multipart = call.receiveMultipart(formFieldLimit = 3 * 1024 * 1024)
+            var fileBytes: ByteArray? = null
+            var fileContentType: String? = null
+
+            multipart.forEachPart { part ->
+                if (part is PartData.FileItem && (part.name == "avatar" || part.name == "file" || fileBytes == null)) {
+                    fileContentType = part.contentType?.toString()
+                    fileBytes = part.provider().toByteArray()
+                }
+                part.dispose()
+            }
+
+            val bytes = fileBytes ?: return@post call.respond(
+                HttpStatusCode.BadRequest,
+                ApiErrorResponse("missing_file", "Please attach an avatar image file."),
+            )
+
+            val uploaded = avatarStorageService.uploadAvatar(userId, bytes, fileContentType)
+            val previousKey = transaction {
+                val oldKey = UsersTable.selectAll()
+                    .where { UsersTable.id eq userId }
+                    .singleOrNull()
+                    ?.get(UsersTable.avatarObjectKey)
+
+                UsersTable.update({ UsersTable.id eq userId }) {
+                    it[avatarUrl] = uploaded.publicUrl
+                    it[avatarObjectKey] = uploaded.objectKey
+                    it[updatedAt] = OffsetDateTime.now()
+                }
+                oldKey
+            }
+
+            if (!previousKey.isNullOrBlank() && previousKey != uploaded.objectKey) {
+                avatarStorageService.deleteObjectQuietly(previousKey)
+            }
+
+            val snapshot = fetchUserSnapshot(userId)!!
+            call.respond(
+                HttpStatusCode.OK,
+                AvatarUploadResponse(
+                    avatarUrl = uploaded.publicUrl,
+                    user = snapshot.first,
+                    enrollments = snapshot.second,
+                    activeEnrollment = snapshot.third,
+                ),
+            )
+        }
+
+        delete("/api/profile/avatar") {
+            val userId = call.authenticatedUserId()
+                ?: return@delete call.respond(HttpStatusCode.Unauthorized, ApiErrorResponse("unauthorized", "Unauthorized"))
+
+            val oldKey = transaction {
+                val existing = UsersTable.selectAll()
+                    .where { UsersTable.id eq userId }
+                    .singleOrNull()
+                    ?.get(UsersTable.avatarObjectKey)
+
+                UsersTable.update({ UsersTable.id eq userId }) {
+                    it[avatarUrl] = null
+                    it[avatarObjectKey] = null
+                    it[updatedAt] = OffsetDateTime.now()
+                }
+                existing
+            }
+
+            avatarStorageService.deleteObjectQuietly(oldKey)
+            val snapshot = fetchUserSnapshot(userId)!!
+            call.respond(
+                HttpStatusCode.OK,
+                AuthResponse(
+                    token = "",
+                    user = snapshot.first,
+                    enrollments = snapshot.second,
+                    activeEnrollment = snapshot.third,
+                ),
+            )
+        }
+
         put("/api/profile") {
             val userId = call.authenticatedUserId()
                 ?: return@put call.respond(HttpStatusCode.Unauthorized, ApiErrorResponse("unauthorized", "Unauthorized"))
@@ -104,11 +225,16 @@ fun Route.profileAndAdminRoutes(
                 return@put
             }
 
-            transaction {
+            val oldKeyToDelete = transaction {
+                val oldKey = UsersTable.selectAll()
+                    .where { UsersTable.id eq userId }
+                    .singleOrNull()
+                    ?.get(UsersTable.avatarObjectKey)
                 UsersTable.update({ UsersTable.id eq userId }) {
                     it[UsersTable.displayName] = displayName
                     if (req.resetAvatarToDefault) {
                         it[UsersTable.avatarUrl] = null
+                        it[UsersTable.avatarObjectKey] = null
                     } else if (avatarUrl != null) {
                         it[UsersTable.avatarUrl] = avatarUrl
                     }
@@ -117,7 +243,9 @@ fun Route.profileAndAdminRoutes(
                     }
                     it[updatedAt] = OffsetDateTime.now()
                 }
+                if (req.resetAvatarToDefault) oldKey else null
             }
+            avatarStorageService.deleteObjectQuietly(oldKeyToDelete)
 
             val snapshot = fetchUserSnapshot(userId)!!
             call.respond(
@@ -179,6 +307,7 @@ fun Route.profileAndAdminRoutes(
                                 userDisplayName = row[UsersTable.displayName],
                                 userUsername = row[UsersTable.username],
                                 userEmail = row[UsersTable.email],
+                                userAvatarUrl = row[UsersTable.avatarUrl],
                                 enrollmentId = row[DifficultyChangeRequestsTable.enrollmentId].value.toString(),
                                 languageName = row[LanguagesTable.name],
                                 currentDifficulty = row[DifficultyChangeRequestsTable.currentDifficulty],
@@ -266,14 +395,22 @@ fun Route.profileAndAdminRoutes(
                 }
 
                 val statusFilter = call.request.queryParameters["status"]?.lowercase() ?: "pending"
-                val items = transaction {
+                val page = (call.request.queryParameters["page"]?.toIntOrNull() ?: 1).coerceAtLeast(1)
+                val pageSize = (call.request.queryParameters["pageSize"]?.toIntOrNull() ?: 25).coerceIn(1, 100)
+                val offset = ((page - 1) * pageSize).toLong()
+
+                val paged = transaction {
                     val base = (DifficultyChangeRequestsTable innerJoin UsersTable innerJoin LanguagesTable)
-                    val query = if (statusFilter == "all") {
-                        base.selectAll()
-                    } else {
-                        base.selectAll().where { DifficultyChangeRequestsTable.status eq statusFilter }
+                    val query = when (statusFilter) {
+                        "archived" -> base.selectAll().where { DifficultyChangeRequestsTable.deletedAt.isNotNull() }
+                        "all" -> base.selectAll().where { DifficultyChangeRequestsTable.deletedAt.isNull() }
+                        else -> base.selectAll().where {
+                            (DifficultyChangeRequestsTable.status eq statusFilter) and
+                                DifficultyChangeRequestsTable.deletedAt.isNull()
+                        }
                     }
-                    query.orderBy(DifficultyChangeRequestsTable.createdAt, SortOrder.DESC)
+                    val rows = query.orderBy(DifficultyChangeRequestsTable.createdAt, SortOrder.DESC)
+                        .limit(pageSize + 1, offset)
                         .map { row ->
                             DifficultyChangeRequestDto(
                                 id = row[DifficultyChangeRequestsTable.id].value.toString(),
@@ -281,6 +418,7 @@ fun Route.profileAndAdminRoutes(
                                 userDisplayName = row[UsersTable.displayName],
                                 userUsername = row[UsersTable.username],
                                 userEmail = row[UsersTable.email],
+                                userAvatarUrl = row[UsersTable.avatarUrl],
                                 enrollmentId = row[DifficultyChangeRequestsTable.enrollmentId].value.toString(),
                                 languageName = row[LanguagesTable.name],
                                 currentDifficulty = row[DifficultyChangeRequestsTable.currentDifficulty],
@@ -293,8 +431,14 @@ fun Route.profileAndAdminRoutes(
                                 createdAt = row[DifficultyChangeRequestsTable.createdAt].toString(),
                             )
                         }
+                    PagedDifficultyRequestsResponse(
+                        items = rows.take(pageSize),
+                        page = page,
+                        pageSize = pageSize,
+                        hasMore = rows.size > pageSize,
+                    )
                 }
-                call.respond(HttpStatusCode.OK, items)
+                call.respond(HttpStatusCode.OK, paged)
             }
 
             post("/{id}/approve") {
@@ -428,6 +572,137 @@ fun Route.profileAndAdminRoutes(
                     return@post
                 }
                 call.respond(HttpStatusCode.OK, ApiMessageResponse(success = true, message = "Request rejected."))
+            }
+
+            post("/{id}/soft-delete") {
+                if (!call.isAdminPrincipal()) {
+                    call.respond(HttpStatusCode.Forbidden, ApiErrorResponse("forbidden", "Admin access required."))
+                    return@post
+                }
+                val reqId = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("invalid_id", "Invalid request ID"))
+
+                val updated = transaction {
+                    DifficultyChangeRequestsTable.update({ DifficultyChangeRequestsTable.id eq reqId }) {
+                        it[deletedAt] = OffsetDateTime.now()
+                    }
+                }
+                if (updated == 0) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("not_found", "Request not found."))
+                    return@post
+                }
+                call.respond(HttpStatusCode.OK, ApiMessageResponse(success = true, message = "Request archived."))
+            }
+
+            post("/{id}/restore") {
+                if (!call.isAdminPrincipal()) {
+                    call.respond(HttpStatusCode.Forbidden, ApiErrorResponse("forbidden", "Admin access required."))
+                    return@post
+                }
+                val reqId = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("invalid_id", "Invalid request ID"))
+
+                val updated = transaction {
+                    DifficultyChangeRequestsTable.update({ DifficultyChangeRequestsTable.id eq reqId }) {
+                        it[deletedAt] = null
+                    }
+                }
+                if (updated == 0) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("not_found", "Request not found."))
+                    return@post
+                }
+                call.respond(HttpStatusCode.OK, ApiMessageResponse(success = true, message = "Request restored."))
+            }
+
+            delete("/{id}/purge") {
+                if (!call.isAdminPrincipal()) {
+                    call.respond(HttpStatusCode.Forbidden, ApiErrorResponse("forbidden", "Admin access required."))
+                    return@delete
+                }
+                val reqId = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                    ?: return@delete call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("invalid_id", "Invalid request ID"))
+
+                val deleted = transaction {
+                    DifficultyChangeRequestsTable.deleteWhere { DifficultyChangeRequestsTable.id eq reqId }
+                }
+                if (deleted == 0) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("not_found", "Request not found."))
+                    return@delete
+                }
+                call.respond(HttpStatusCode.OK, ApiMessageResponse(success = true, message = "Request permanently purged."))
+            }
+        }
+
+        route("/api/admin/users") {
+            get("/archived") {
+                if (!call.isAdminPrincipal()) {
+                    call.respond(HttpStatusCode.Forbidden, ApiErrorResponse("forbidden", "Admin access required."))
+                    return@get
+                }
+                val archivedUsers = transaction {
+                    UsersTable.selectAll()
+                        .where { UsersTable.deletedAt.isNotNull() }
+                        .orderBy(UsersTable.deletedAt, SortOrder.DESC)
+                        .map { row ->
+                            ArchivedUserDto(
+                                id = row[UsersTable.id].value.toString(),
+                                email = row[UsersTable.email],
+                                displayName = row[UsersTable.displayName],
+                                username = row[UsersTable.username],
+                                totalXp = row[UsersTable.totalXp],
+                                currentStreak = row[UsersTable.currentStreak],
+                                deletedAt = row[UsersTable.deletedAt].toString(),
+                            )
+                        }
+                }
+                call.respond(HttpStatusCode.OK, archivedUsers)
+            }
+
+            post("/{id}/restore") {
+                if (!call.isAdminPrincipal()) {
+                    call.respond(HttpStatusCode.Forbidden, ApiErrorResponse("forbidden", "Admin access required."))
+                    return@post
+                }
+                val targetId = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                    ?: return@post call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("invalid_id", "Invalid user ID"))
+
+                val updated = transaction {
+                    UsersTable.update({ UsersTable.id eq targetId }) {
+                        it[deletedAt] = null
+                        it[updatedAt] = OffsetDateTime.now()
+                    }
+                }
+                if (updated == 0) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("not_found", "User not found."))
+                    return@post
+                }
+                call.respond(HttpStatusCode.OK, ApiMessageResponse(success = true, message = "User account restored."))
+            }
+
+            delete("/{id}/purge") {
+                if (!call.isAdminPrincipal()) {
+                    call.respond(HttpStatusCode.Forbidden, ApiErrorResponse("forbidden", "Admin access required."))
+                    return@delete
+                }
+                val targetId = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull()
+                    ?: return@delete call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("invalid_id", "Invalid user ID"))
+
+                val objectKey = transaction {
+                    UsersTable.selectAll().where { UsersTable.id eq targetId }.singleOrNull()
+                        ?.get(UsersTable.avatarObjectKey)
+                }
+                if (!objectKey.isNullOrBlank()) {
+                    runCatching { AvatarCleanupHook.deleteObjectByKey?.invoke(objectKey) }
+                }
+
+                val deleted = transaction {
+                    UsersTable.deleteWhere { UsersTable.id eq targetId }
+                }
+                if (deleted == 0) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("not_found", "User not found."))
+                    return@delete
+                }
+                call.respond(HttpStatusCode.OK, ApiMessageResponse(success = true, message = "User permanently purged."))
             }
         }
     }

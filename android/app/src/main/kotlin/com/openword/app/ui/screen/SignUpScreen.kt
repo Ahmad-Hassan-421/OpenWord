@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +47,8 @@ import com.openword.app.ui.theme.LocalOpenWordColors
 fun SignUpScreen(
     isLoading: Boolean,
     errorMessage: String?,
-    onSignUp: (email: String, password: String) -> Unit,
+    onSignUp: (email: String, password: String, privacyPolicyAccepted: Boolean) -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
     onNavigateToLogin: () -> Unit,
     onClearError: () -> Unit,
 ) {
@@ -54,11 +57,12 @@ fun SignUpScreen(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var privacyAccepted by remember { mutableStateOf(false) }
 
     val strength = evaluatePasswordStrength(password)
     val emailValid = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
     val passwordsMatch = confirmPassword.isNotEmpty() && password == confirmPassword
-    val canSubmit = !isLoading && emailValid && strength.isValid && passwordsMatch
+    val canSubmit = !isLoading && emailValid && strength.isValid && passwordsMatch && privacyAccepted
 
     Column(
         modifier = Modifier
@@ -125,8 +129,43 @@ fun SignUpScreen(
                 supportingText = if (confirmPassword.isNotBlank() && !passwordsMatch) "Passwords do not match" else null,
             )
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(
+                    checked = privacyAccepted,
+                    onCheckedChange = { privacyAccepted = it },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.cyan,
+                        uncheckedColor = colors.textSecondary,
+                        checkmarkColor = colors.bgPrimary,
+                    ),
+                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "I have read and agree to the OpenWord ",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+            Text(
+                text = "Read OpenWord Privacy Policy →",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.cyan,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(start = 48.dp)
+                    .clickable { onOpenPrivacyPolicy() },
+            )
+
             Button(
-                onClick = { onSignUp(email, password) },
+                onClick = { onSignUp(email, password, privacyAccepted) },
                 enabled = canSubmit,
                 modifier = Modifier
                     .fillMaxWidth()

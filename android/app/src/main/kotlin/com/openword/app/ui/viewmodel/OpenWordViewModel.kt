@@ -8,25 +8,33 @@ import androidx.lifecycle.viewModelScope
 import com.openword.app.core.model.AddEnrollmentRequestDto
 import com.openword.app.core.model.AdminDecisionRequestDto
 import com.openword.app.core.model.AppUpdateInfoDto
+import com.openword.app.core.model.ArchivedUserDto
 import com.openword.app.core.model.ChangePasswordRequestDto
 import com.openword.app.core.model.ChapterDetailDto
 import com.openword.app.core.model.ChaptersPageDto
 import com.openword.app.core.model.CompleteOnboardingRequestDto
+import com.openword.app.core.model.ContactSupportRequestDto
 import com.openword.app.core.model.CreateDifficultyRequestDto
 import com.openword.app.core.model.DifficultyChangeRequestDto
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.ExtendCurriculumRequestDto
+import com.openword.app.core.model.HardDeleteAccountRequestDto
 import com.openword.app.core.model.LanguageDto
 import com.openword.app.core.model.LoginRequestDto
 import com.openword.app.core.model.RequestOtpRequestDto
 import com.openword.app.core.model.ResetPasswordRequestDto
 import com.openword.app.core.model.SignUpRequestDto
 import com.openword.app.core.model.UpdateProfileRequestDto
+import com.openword.app.core.model.UserMistakeDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.model.VerifyOtpRequestDto
 import com.openword.app.core.network.ApiClient
+import com.openword.app.core.network.ApiErrorType
+import com.openword.app.core.network.ApiResult
+import com.openword.app.core.network.safeApiCall
 import com.openword.app.core.storage.SessionStore
 import com.openword.app.notifications.FcmTokenSync
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,8 +44,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.TimeZone
 
@@ -79,7 +90,9 @@ data class OpenWordUiState(
     val expandedChapterNumber: Int? = null,
     val expandedChapterDetail: ChapterDetailDto? = null,
     val isRoadmapLoading: Boolean = false,
+    val isLoadingMoreChapters: Boolean = false,
     val roadmapError: String? = null,
+    val roadmapErrorType: ApiErrorType? = null,
     val milestoneReachedChapter: Int? = null,
     val showMilestoneNewLanguagePrompt: Boolean = false,
     val showAddLanguageModal: Boolean = false,
@@ -88,9 +101,26 @@ data class OpenWordUiState(
     val accountMessage: String? = null,
     val accountError: String? = null,
     val isSavingAccount: Boolean = false,
+    val isUploadingAvatar: Boolean = false,
     val myDifficultyRequests: List<DifficultyChangeRequestDto> = emptyList(),
     val adminDifficultyRequests: List<DifficultyChangeRequestDto> = emptyList(),
+    val adminDifficultyRequestsPage: Int = 1,
+    val adminDifficultyRequestsHasMore: Boolean = false,
+    val adminArchivedUsers: List<ArchivedUserDto> = emptyList(),
+    val adminLastArchivedRequestId: String? = null,
     val isAdminLoading: Boolean = false,
+    val mistakes: List<UserMistakeDto> = emptyList(),
+    val mistakesPage: Int = 1,
+    val mistakesHasMore: Boolean = false,
+    val isMistakesLoading: Boolean = false,
+    val mistakesError: String? = null,
+    val mistakesErrorType: ApiErrorType? = null,
+    val exportedDataJson: String? = null,
+    val isExportingData: Boolean = false,
+    val shouldPromptNotificationPermission: Boolean = false,
+    val aiCooldownRetrySeconds: Long? = null,
+    val aiCooldownNextRefillAt: String? = null,
+    val supportEmail: String = "",
     val appUpdateInfo: AppUpdateInfoDto? = null,
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
@@ -105,6 +135,19 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         OpenWordUiState(soundEnabled = sessionStore.isSoundEnabled()),
     )
     val uiState: StateFlow<OpenWordUiState> = _uiState.asStateFlow()
+
+    private val globalCoroutineExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        _uiState.update {
+            it.copy(
+                isBootstrapping = false,
+                isAuthLoading = false,
+                isRoadmapLoading = false,
+                isAdminLoading = false,
+                isSavingAccount = false,
+                accountError = throwable.message ?: "An unexpected error occurred.",
+            )
+        }
+    }
 
     private var usernameCheckJob: Job? = null
 
@@ -221,13 +264,22 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     fun signUp(
         email: String,
         password: String,
+        privacyPolicyAccepted: Boolean,
         onSuccess: () -> Unit,
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isAuthLoading = true, authError = null) }
             val tz = TimeZone.getDefault().id
             runCatching {
-                api.signUp(SignUpRequestDto(email = email.trim(), password = password, timezone = tz))
+                api.signUp(
+                    SignUpRequestDto(
+                        email = email.trim(),
+                        password = password,
+                        timezone = tz,
+                        privacyPolicyAccepted = privacyPolicyAccepted,
+                        privacyPolicyVersion = "1.0",
+                    ),
+                )
             }.onSuccess { auth ->
                 if (auth.token.isNotBlank()) sessionStore.saveToken(auth.token)
                 FcmTokenSync.syncIfAvailable(getApplication(), sessionStore)
@@ -303,13 +355,14 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         avatarUrl: String?,
         languageCode: String,
         difficulty: String,
+        pendingAvatarBytes: ByteArray? = null,
         onSuccess: () -> Unit,
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isAuthLoading = true, authError = null) }
             val tz = TimeZone.getDefault().id
             runCatching {
-                api.completeOnboarding(
+                val auth = api.completeOnboarding(
                     CompleteOnboardingRequestDto(
                         displayName = displayName.trim(),
                         username = username.trim().lowercase(),
@@ -319,6 +372,20 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                         timezone = tz,
                     ),
                 )
+                if (pendingAvatarBytes != null && pendingAvatarBytes.isNotEmpty()) {
+                    runCatching {
+                        val reqBody = pendingAvatarBytes.toRequestBody("image/jpeg".toMediaType())
+                        val part = MultipartBody.Part.createFormData("avatar", "avatar.jpg", reqBody)
+                        api.uploadAvatar(part)
+                    }.getOrNull()?.let { uploaded ->
+                        return@runCatching auth.copy(
+                            user = uploaded.user,
+                            enrollments = uploaded.enrollments,
+                            activeEnrollment = uploaded.activeEnrollment,
+                        )
+                    }
+                }
+                auth
             }.onSuccess { auth ->
                 _uiState.update {
                     it.copy(
@@ -327,6 +394,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                         user = auth.user,
                         enrollments = auth.enrollments,
                         activeEnrollment = auth.activeEnrollment,
+                        shouldPromptNotificationPermission = !sessionStore.hasPromptedNotificationPermission(),
                     )
                 }
                 auth.activeEnrollment?.let { loadRoadmapForEnrollment(it) }
@@ -469,29 +537,116 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         offsetOverride: Int? = null,
         focusCurrentChapter: Boolean = true,
     ) {
-        viewModelScope.launch {
-            val targetOffset = offsetOverride ?: (((enrollment.currentChapterNumber - 1) / 60) * 60)
-            _uiState.update { it.copy(isRoadmapLoading = true, roadmapError = null) }
-            runCatching {
-                api.getChaptersPage(enrollment.id, offset = targetOffset, limit = 60)
-            }.onSuccess { page ->
-                _uiState.update {
-                    it.copy(
-                        isRoadmapLoading = false,
-                        chaptersPage = page,
-                    )
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            val existing = _uiState.value.chaptersPage
+            val keepWindow = offsetOverride == null &&
+                existing != null &&
+                existing.enrollmentId == enrollment.id &&
+                existing.chapters.isNotEmpty()
+            val targetOffset = offsetOverride ?: if (keepWindow) {
+                (existing!!.chapters.first().chapterNumber - 1).coerceAtLeast(0)
+            } else {
+                ((enrollment.currentChapterNumber - 1) / 10) * 10
+            }
+            val targetLimit = if (keepWindow) {
+                val endChNeeded = maxOf(
+                    existing!!.chapters.last().chapterNumber,
+                    ((enrollment.currentChapterNumber - 1) / 10 + 1) * 10,
+                )
+                (endChNeeded - targetOffset).coerceIn(10, 120)
+            } else {
+                10
+            }
+
+            _uiState.update { it.copy(isRoadmapLoading = true, roadmapError = null, roadmapErrorType = null) }
+            when (val res = safeApiCall { api.getChaptersPage(enrollment.id, offset = targetOffset, limit = targetLimit) }) {
+                is ApiResult.Success -> {
+                    val page = res.data
+                    _uiState.update {
+                        it.copy(
+                            isRoadmapLoading = false,
+                            chaptersPage = page,
+                        )
+                    }
+                    val chToExpand = if (focusCurrentChapter) page.currentChapterNumber else _uiState.value.expandedChapterNumber
+                    if (chToExpand != null && page.chapters.any { c -> c.chapterNumber == chToExpand }) {
+                        openChapterDetail(enrollment.id, chToExpand)
+                    }
                 }
-                val chToExpand = if (focusCurrentChapter) page.currentChapterNumber else _uiState.value.expandedChapterNumber
-                if (chToExpand != null && page.chapters.any { c -> c.chapterNumber == chToExpand }) {
-                    openChapterDetail(enrollment.id, chToExpand)
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isRoadmapLoading = false,
+                            roadmapError = res.message,
+                            roadmapErrorType = res.type,
+                        )
+                    }
                 }
-            }.onFailure { ex ->
-                _uiState.update {
-                    it.copy(
-                        isRoadmapLoading = false,
-                        roadmapError = ApiClient.extractErrorMessage(ex),
-                    )
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun loadNext10Chapters() {
+        val enrollment = _uiState.value.activeEnrollment ?: return
+        val currentPage = _uiState.value.chaptersPage ?: return
+        if (_uiState.value.isLoadingMoreChapters || !currentPage.hasMore) return
+
+        val nextOffset = (currentPage.chapters.lastOrNull()?.chapterNumber ?: currentPage.offset + currentPage.limit)
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            _uiState.update { it.copy(isLoadingMoreChapters = true) }
+            when (val res = safeApiCall { api.getChaptersPage(enrollment.id, offset = nextOffset, limit = 10) }) {
+                is ApiResult.Success -> {
+                    val incoming = res.data
+                    _uiState.update { state ->
+                        val existingChapters = state.chaptersPage?.chapters.orEmpty()
+                        val merged = (existingChapters + incoming.chapters).distinctBy { it.chapterNumber }
+                        state.copy(
+                            isLoadingMoreChapters = false,
+                            chaptersPage = incoming.copy(
+                                offset = existingChapters.firstOrNull()?.chapterNumber?.minus(1) ?: incoming.offset,
+                                chapters = merged,
+                            ),
+                        )
+                    }
                 }
+                is ApiResult.Error -> {
+                    _uiState.update { it.copy(isLoadingMoreChapters = false) }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun loadPrevious10Chapters() {
+        val enrollment = _uiState.value.activeEnrollment ?: return
+        val currentPage = _uiState.value.chaptersPage ?: return
+        val firstCh = currentPage.chapters.firstOrNull()?.chapterNumber ?: return
+        if (_uiState.value.isLoadingMoreChapters || firstCh <= 1) return
+
+        val prevOffset = (firstCh - 11).coerceAtLeast(0)
+        val fetchCount = (firstCh - 1) - prevOffset
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            _uiState.update { it.copy(isLoadingMoreChapters = true) }
+            when (val res = safeApiCall { api.getChaptersPage(enrollment.id, offset = prevOffset, limit = fetchCount) }) {
+                is ApiResult.Success -> {
+                    val incoming = res.data
+                    _uiState.update { state ->
+                        val existing = state.chaptersPage ?: incoming
+                        val merged = (incoming.chapters + existing.chapters).distinctBy { it.chapterNumber }
+                        state.copy(
+                            isLoadingMoreChapters = false,
+                            chaptersPage = existing.copy(
+                                offset = prevOffset,
+                                chapters = merged,
+                            ),
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _uiState.update { it.copy(isLoadingMoreChapters = false) }
+                }
+                ApiResult.Loading -> Unit
             }
         }
     }
@@ -527,29 +682,45 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun clearAiCooldown() {
+        _uiState.update { it.copy(aiCooldownRetrySeconds = null, aiCooldownNextRefillAt = null) }
+    }
+
     fun extendCurriculum100() {
         val active = _uiState.value.activeEnrollment ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isExtendingCurriculum = true, roadmapError = null) }
-            runCatching {
-                api.extendCurriculum(ExtendCurriculumRequestDto(active.id))
-            }.onSuccess { res ->
-                _uiState.update {
-                    it.copy(
-                        isExtendingCurriculum = false,
-                        milestoneReachedChapter = null,
-                        activeEnrollment = res.activeEnrollment ?: it.activeEnrollment,
-                    )
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            _uiState.update {
+                it.copy(
+                    isExtendingCurriculum = true,
+                    roadmapError = null,
+                    aiCooldownRetrySeconds = null,
+                    aiCooldownNextRefillAt = null,
+                )
+            }
+            when (val res = safeApiCall { api.extendCurriculum(ExtendCurriculumRequestDto(active.id)) }) {
+                is ApiResult.Success -> {
+                    val data = res.data
+                    _uiState.update {
+                        it.copy(
+                            isExtendingCurriculum = false,
+                            milestoneReachedChapter = null,
+                            activeEnrollment = data.activeEnrollment ?: it.activeEnrollment,
+                        )
+                    }
+                    refreshUserSnapshot()
+                    data.activeEnrollment?.let { loadRoadmapForEnrollment(it, focusCurrentChapter = true) }
                 }
-                refreshUserSnapshot()
-                res.activeEnrollment?.let { loadRoadmapForEnrollment(it, focusCurrentChapter = true) }
-            }.onFailure { ex ->
-                _uiState.update {
-                    it.copy(
-                        isExtendingCurriculum = false,
-                        roadmapError = ApiClient.extractErrorMessage(ex),
-                    )
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isExtendingCurriculum = false,
+                            roadmapError = res.message,
+                            aiCooldownRetrySeconds = if (res.type == ApiErrorType.GEMINI_QUOTA) (res.retryAfterSeconds ?: 60L) else null,
+                            aiCooldownNextRefillAt = if (res.type == ApiErrorType.GEMINI_QUOTA) res.nextRefillAt else null,
+                        )
+                    }
                 }
+                ApiResult.Loading -> Unit
             }
         }
     }
@@ -641,6 +812,59 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(soundEnabled = enabled) }
     }
 
+    fun uploadCroppedAvatar(jpegBytes: ByteArray, onUploaded: () -> Unit = {}) {
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            _uiState.update { it.copy(isUploadingAvatar = true, accountError = null, accountMessage = null) }
+            when (
+                val res = safeApiCall {
+                    val reqBody = jpegBytes.toRequestBody("image/jpeg".toMediaType())
+                    val part = MultipartBody.Part.createFormData("avatar", "avatar.jpg", reqBody)
+                    api.uploadAvatar(part)
+                }
+            ) {
+                is ApiResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isUploadingAvatar = false,
+                            user = res.data.user,
+                            enrollments = res.data.enrollments,
+                            activeEnrollment = res.data.activeEnrollment,
+                            accountMessage = "Profile picture saved to Neon Object Storage.",
+                        )
+                    }
+                    onUploaded()
+                }
+                is ApiResult.Error -> {
+                    _uiState.update { it.copy(isUploadingAvatar = false, accountError = res.message) }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun deleteAvatar() {
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            _uiState.update { it.copy(isUploadingAvatar = true, accountError = null, accountMessage = null) }
+            when (val res = safeApiCall { api.deleteAvatar() }) {
+                is ApiResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isUploadingAvatar = false,
+                            user = res.data.user,
+                            enrollments = res.data.enrollments,
+                            activeEnrollment = res.data.activeEnrollment,
+                            accountMessage = "Profile picture reset to default avatar.",
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _uiState.update { it.copy(isUploadingAvatar = false, accountError = res.message) }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
     fun updateProfile(
         displayName: String,
         avatarUrl: String?,
@@ -724,18 +948,109 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun loadAdminDifficultyRequests(statusFilter: String = "pending") {
-        viewModelScope.launch {
+    fun loadAdminDifficultyRequests(statusFilter: String = "pending", page: Int = 1) {
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
             _uiState.update { it.copy(isAdminLoading = true, accountError = null) }
-            runCatching { api.getAdminDifficultyRequests(statusFilter) }
-                .onSuccess { list ->
-                    _uiState.update { it.copy(isAdminLoading = false, adminDifficultyRequests = list) }
-                }
-                .onFailure { ex ->
-                    _uiState.update {
-                        it.copy(isAdminLoading = false, accountError = ApiClient.extractErrorMessage(ex))
+            when (val res = safeApiCall { api.getAdminDifficultyRequests(statusFilter, page = page, pageSize = 25) }) {
+                is ApiResult.Success -> {
+                    val paged = res.data
+                    _uiState.update { state ->
+                        val merged = if (page <= 1) {
+                            paged.items
+                        } else {
+                            (state.adminDifficultyRequests + paged.items).distinctBy { it.id }
+                        }
+                        state.copy(
+                            isAdminLoading = false,
+                            adminDifficultyRequests = merged,
+                            adminDifficultyRequestsPage = paged.page,
+                            adminDifficultyRequestsHasMore = paged.hasMore,
+                        )
                     }
                 }
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(isAdminLoading = false, accountError = res.message)
+                    }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun markNotificationPermissionPrompted() {
+        sessionStore.setPromptedNotificationPermission()
+        _uiState.update { it.copy(shouldPromptNotificationPermission = false) }
+    }
+
+    fun exportUserData() {
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            _uiState.update { it.copy(isExportingData = true, accountError = null) }
+            when (val res = safeApiCall { api.exportUserData() }) {
+                is ApiResult.Success -> {
+                    val pretty = ApiClient.json.encodeToString(
+                        com.openword.app.core.model.UserExportDataDto.serializer(),
+                        res.data,
+                    )
+                    _uiState.update { it.copy(isExportingData = false, exportedDataJson = pretty) }
+                }
+                is ApiResult.Error -> {
+                    _uiState.update { it.copy(isExportingData = false, accountError = res.message) }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun clearExportedData() {
+        _uiState.update { it.copy(exportedDataJson = null) }
+    }
+
+    fun loadMistakes(page: Int = 1) {
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            _uiState.update { it.copy(isMistakesLoading = true, mistakesError = null, mistakesErrorType = null) }
+            when (val res = safeApiCall { api.getMistakes(page = page, pageSize = 25) }) {
+                is ApiResult.Success -> {
+                    val paged = res.data
+                    _uiState.update { state ->
+                        val merged = if (page <= 1) {
+                            paged.items
+                        } else {
+                            (state.mistakes + paged.items).distinctBy { it.id }
+                        }
+                        state.copy(
+                            isMistakesLoading = false,
+                            mistakes = merged,
+                            mistakesPage = paged.page,
+                            mistakesHasMore = paged.hasMore,
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _uiState.update {
+                        it.copy(isMistakesLoading = false, mistakesError = res.message, mistakesErrorType = res.type)
+                    }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun archiveMistake(id: String, onArchived: (undo: () -> Unit) -> Unit) {
+        viewModelScope.launch(globalCoroutineExceptionHandler) {
+            when (safeApiCall { api.softDeleteMistake(id) }) {
+                is ApiResult.Success -> {
+                    loadMistakes(page = 1)
+                    onArchived {
+                        viewModelScope.launch(globalCoroutineExceptionHandler) {
+                            api.restoreMistake(id)
+                            loadMistakes(page = 1)
+                        }
+                    }
+                }
+                is ApiResult.Error -> Unit
+                ApiResult.Loading -> Unit
+            }
         }
     }
 
@@ -847,6 +1162,130 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }
+        }
+    }
+
+    fun loadSupportInfo() {
+        viewModelScope.launch {
+            runCatching { api.getSupportInfo() }.onSuccess { info ->
+                _uiState.update { it.copy(supportEmail = info.supportEmail) }
+            }
+        }
+    }
+
+    fun submitContactSupport(name: String, email: String, subject: String, message: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingAccount = true, accountError = null, accountMessage = null) }
+            runCatching {
+                api.submitContactSupport(ContactSupportRequestDto(name, email, subject, message))
+            }.onSuccess { res ->
+                _uiState.update { it.copy(isSavingAccount = false, accountMessage = res.message) }
+            }.onFailure { ex ->
+                _uiState.update { it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex)) }
+            }
+        }
+    }
+
+    fun softDeleteAccount(onDone: () -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingAccount = true, accountError = null) }
+            runCatching { api.softDeleteAccount() }
+                .onSuccess {
+                    logout(onDone)
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun hardDeleteAccount(password: String, confirmationText: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingAccount = true, accountError = null) }
+            runCatching {
+                api.hardDeleteAccount(HardDeleteAccountRequestDto(password, confirmationText))
+            }.onSuccess {
+                logout(onDone)
+            }.onFailure { ex ->
+                _uiState.update { it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex)) }
+            }
+        }
+    }
+
+    fun loadAdminArchivedUsers() {
+        viewModelScope.launch {
+            runCatching { api.getArchivedUsers() }
+                .onSuccess { list -> _uiState.update { it.copy(adminArchivedUsers = list) } }
+        }
+    }
+
+    fun restoreArchivedUser(userId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminLoading = true, accountError = null, accountMessage = null) }
+            runCatching { api.restoreArchivedUser(userId) }
+                .onSuccess { res ->
+                    _uiState.update { it.copy(isAdminLoading = false, accountMessage = res.message) }
+                    loadAdminArchivedUsers()
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(isAdminLoading = false, accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun purgeArchivedUser(userId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminLoading = true, accountError = null, accountMessage = null) }
+            runCatching { api.purgeArchivedUser(userId) }
+                .onSuccess { res ->
+                    _uiState.update { it.copy(isAdminLoading = false, accountMessage = res.message) }
+                    loadAdminArchivedUsers()
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(isAdminLoading = false, accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun softDeleteAdminRequest(id: String, statusFilter: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminLoading = true, accountError = null, accountMessage = null) }
+            runCatching { api.softDeleteDifficultyRequest(id) }
+                .onSuccess { res ->
+                    _uiState.update { it.copy(accountMessage = res.message, adminLastArchivedRequestId = id) }
+                    loadAdminDifficultyRequests(statusFilter)
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(isAdminLoading = false, accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun restoreAdminRequest(id: String, statusFilter: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminLoading = true, accountError = null, accountMessage = null) }
+            runCatching { api.restoreDifficultyRequest(id) }
+                .onSuccess { res ->
+                    _uiState.update { it.copy(accountMessage = res.message, adminLastArchivedRequestId = null) }
+                    loadAdminDifficultyRequests(statusFilter)
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(isAdminLoading = false, accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun purgeAdminRequest(id: String, statusFilter: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminLoading = true, accountError = null, accountMessage = null) }
+            runCatching { api.purgeDifficultyRequest(id) }
+                .onSuccess { res ->
+                    _uiState.update { it.copy(accountMessage = res.message) }
+                    loadAdminDifficultyRequests(statusFilter)
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(isAdminLoading = false, accountError = ApiClient.extractErrorMessage(ex)) }
+                }
         }
     }
 

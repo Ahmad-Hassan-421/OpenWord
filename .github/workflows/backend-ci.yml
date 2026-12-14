@@ -28,7 +28,7 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Backend Tests and Fat JAR Build
+      - name: Verify Backend Tests & Fat JAR
         working-directory: backend
         run: |
           chmod +x gradlew

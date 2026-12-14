@@ -22,11 +22,15 @@ import io.ktor.server.routing.route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 
 private val prefetchScope = CoroutineScope(Dispatchers.IO)
@@ -41,8 +45,14 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                 val enrollmentId = runCatching { UUID.fromString(call.parameters["enrollmentId"]) }.getOrNull()
                     ?: return@get call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("invalid_id", "Invalid enrollmentId"))
 
-                val offset = (call.request.queryParameters["offset"]?.toIntOrNull() ?: 0).coerceAtLeast(0)
-                val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 60).coerceIn(1, 150)
+                val pageParam = call.request.queryParameters["page"]?.toIntOrNull()?.coerceAtLeast(1)
+                val pageSizeParam = call.request.queryParameters["pageSize"]?.toIntOrNull()?.coerceIn(1, 150)
+                val limit = pageSizeParam ?: (call.request.queryParameters["limit"]?.toIntOrNull() ?: 10).coerceIn(1, 150)
+                val offset = if (pageParam != null) {
+                    (pageParam - 1) * limit
+                } else {
+                    (call.request.queryParameters["offset"]?.toIntOrNull() ?: 0).coerceAtLeast(0)
+                }
 
                 val page = transaction {
                     val enrollmentRow = (UserLanguageEnrollmentsTable innerJoin LanguagesTable)
@@ -54,6 +64,7 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                         .singleOrNull() ?: return@transaction null
 
                     val currentChapter = enrollmentRow[UserLanguageEnrollmentsTable.currentChapterNumber]
+                    val totalUnlocked = enrollmentRow[UserLanguageEnrollmentsTable.totalChaptersUnlocked]
                     val chapters = ChaptersTable
                         .selectAll()
                         .where { ChaptersTable.enrollmentId eq enrollmentId }
@@ -71,6 +82,8 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                                 cefrLevel = ch[ChaptersTable.cefrLevel],
                                 isCompleted = ch[ChaptersTable.isCompleted],
                                 lessonsCompletedCount = ch[ChaptersTable.lessonsCompletedCount],
+                                totalQuestionsAnswered = ch[ChaptersTable.totalQuestionsAnswered],
+                                totalCorrectFirstTry = ch[ChaptersTable.totalCorrectFirstTry],
                                 isUnlocked = chNum <= currentChapter || ch[ChaptersTable.isCompleted],
                             )
                         }
@@ -84,9 +97,12 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                         difficulty = enrollmentRow[UserLanguageEnrollmentsTable.difficulty],
                         currentChapterNumber = currentChapter,
                         currentLessonNumber = enrollmentRow[UserLanguageEnrollmentsTable.currentLessonNumber],
-                        totalChaptersUnlocked = enrollmentRow[UserLanguageEnrollmentsTable.totalChaptersUnlocked],
+                        totalChaptersUnlocked = totalUnlocked,
                         offset = offset,
                         limit = limit,
+                        page = (offset / limit.coerceAtLeast(1)) + 1,
+                        pageSize = limit,
+                        hasMore = (offset + chapters.size) < totalUnlocked,
                         chapters = chapters,
                     )
                 }
@@ -236,8 +252,17 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                     .single()
             }
 
+            if (call.request.queryParameters["mockQuota"]?.equals("true", ignoreCase = true) == true) {
+                throw com.openword.backend.security.GeminiRateLimitException(
+                    retryAfterSeconds = 45L,
+                    nextRefillAt = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(45L).toString(),
+                )
+            }
+
             val lessonId = lessonRow[LessonsTable.id].value
             val focusArea = lessonRow[LessonsTable.focusArea]
+            val introducedVocab = enrollmentRow[UserLanguageEnrollmentsTable.introducedVocabJson].orEmpty()
+
             val payload = geminiLessonService.getOrGenerateLesson(
                 lessonId = lessonId,
                 chapterId = chapterId,
@@ -250,6 +275,7 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                 cefrLevel = cefr,
                 lessonNumber = lessonNum,
                 focusArea = focusArea,
+                introducedVocab = introducedVocab,
             )
 
             // Pre-fetch next lesson asynchronously in background for snappy UX

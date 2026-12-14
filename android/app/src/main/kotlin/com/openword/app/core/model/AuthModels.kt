@@ -28,6 +28,8 @@ data class SignUpRequestDto(
     val password: String,
     val displayName: String? = null,
     val timezone: String? = null,
+    val privacyPolicyAccepted: Boolean = false,
+    val privacyPolicyVersion: String = "1.0",
 )
 
 @Serializable

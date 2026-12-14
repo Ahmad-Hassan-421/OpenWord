@@ -13,10 +13,14 @@ data class UserSummary(
     val timezone: String = "UTC",
     val currentStreak: Int = 0,
     val longestStreak: Int = 0,
+    val currentPerfectStreak: Int = 0,
+    val bestPerfectStreak: Int = 0,
+    val bestAnswerStreak: Int = 0,
     val lastLessonCompletedDate: String? = null,
     val totalXp: Int = 0,
-    val hearts: Int = 5,
     val onboardingCompleted: Boolean = false,
+    val privacyPolicyAcceptedAt: String? = null,
+    val privacyPolicyVersion: String = "1.0",
 ) {
     val isAdmin: Boolean get() = role.equals("admin", ignoreCase = true)
 }

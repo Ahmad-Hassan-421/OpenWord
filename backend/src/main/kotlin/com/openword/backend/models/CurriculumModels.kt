@@ -13,6 +13,8 @@ data class ChapterSummaryDto(
     val cefrLevel: String,
     val isCompleted: Boolean,
     val lessonsCompletedCount: Int,
+    val totalQuestionsAnswered: Int = 0,
+    val totalCorrectFirstTry: Int = 0,
     val isUnlocked: Boolean,
 )
 
@@ -29,6 +31,9 @@ data class ChaptersPageResponse(
     val totalChaptersUnlocked: Int,
     val offset: Int,
     val limit: Int,
+    val page: Int = 1,
+    val pageSize: Int = limit,
+    val hasMore: Boolean = false,
     val chapters: List<ChapterSummaryDto>,
 )
 
@@ -82,12 +87,28 @@ data class MatchPairDto(
 )
 
 @Serializable
+data class WordGlossDto(
+    val word: String,
+    val transliteration: String? = null,
+    val meaning: String,
+    val partOfSpeech: String? = null,
+)
+
+@Serializable
+data class QuestionGuideDto(
+    val title: String,
+    val hint: String,
+    val patternExample: String? = null,
+    val keyRule: String? = null,
+)
+
+@Serializable
 data class ExerciseDto(
     val id: String,
     /**
      * Supported types:
-     * word_bank | multiple_choice | match_pairs | fill_in_blank |
-     * listening | speaking | free_typing | mini_dialogue
+     * new_word_intro | micro_grammar_tip | word_bank | multiple_choice |
+     * match_pairs | fill_in_blank | listening | speaking | free_typing | mini_dialogue
      */
     val type: String,
     val instruction: String,
@@ -101,6 +122,18 @@ data class ExerciseDto(
     val correctAnswer: String,
     val acceptedAnswers: List<String> = emptyList(),
     val grammarNote: String? = null,
+    val newWordTarget: String? = null,
+    val newWordTransliteration: String? = null,
+    val newWordMeaning: String? = null,
+    val newWordPartOfSpeech: String? = null,
+    val newWordUsageExample: String? = null,
+    val newWordUsageEnglish: String? = null,
+    val microGrammarTitle: String? = null,
+    val microGrammarBody: String? = null,
+    val microGrammarExample: String? = null,
+    val wordBreakdown: List<WordGlossDto> = emptyList(),
+    val questionGuide: QuestionGuideDto? = null,
+    val taughtWords: List<String> = emptyList(),
 )
 
 @Serializable

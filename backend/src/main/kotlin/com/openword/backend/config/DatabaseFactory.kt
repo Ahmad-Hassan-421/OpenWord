@@ -1,11 +1,14 @@
 package com.openword.backend.config
 
 import com.openword.backend.db.ALL_TABLES
+import com.openword.backend.db.SchemaMigrationsTable
 import com.openword.backend.db.SeedData
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.insertIgnore
+import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.slf4j.LoggerFactory
@@ -63,7 +66,34 @@ object DatabaseFactory {
             Database.connect(ds)
 
             transaction {
-                SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
+                SchemaUtils.createMissingTablesAndColumns(SchemaMigrationsTable)
+
+                val v2Applied = SchemaMigrationsTable
+                    .selectAll()
+                    .where { SchemaMigrationsTable.id eq "v2_clean_slate_001" }
+                    .count() > 0
+
+                if (!v2Applied) {
+                    logger.warn("Applying OpenWord v2.0 clean-slate migration (wiping test users, preserving languages & lesson_cache)...")
+                    val tm = TransactionManager.current()
+                    var usersTableExists = false
+                    tm.exec("SELECT to_regclass('public.users') IS NOT NULL") { rs ->
+                        if (rs.next()) usersTableExists = rs.getBoolean(1)
+                    }
+                    if (usersTableExists) {
+                        tm.exec("TRUNCATE TABLE users CASCADE;")
+                        tm.exec("ALTER TABLE users DROP COLUMN IF EXISTS hearts;")
+                        tm.exec("ALTER TABLE users DROP COLUMN IF EXISTS hearts_updated_at;")
+                    }
+                    SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
+                    SchemaMigrationsTable.insertIgnore {
+                        it[id] = "v2_clean_slate_001"
+                    }
+                    logger.info("OpenWord v2.0 clean-slate migration applied successfully.")
+                } else {
+                    SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
+                }
+
                 TransactionManager.current().exec(
                     "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username));",
                 )
@@ -71,7 +101,7 @@ object DatabaseFactory {
             }
 
             initError = null
-            logger.info("Connected to Neon PostgreSQL and verified all 11 OpenWord schema tables.")
+            logger.info("Connected to Neon PostgreSQL and verified all OpenWord v2.0 schema tables.")
         } catch (ex: Exception) {
             initError = ex.message ?: "Unknown database initialization error"
             logger.error("Failed to initialize Neon PostgreSQL database: {}", initError, ex)

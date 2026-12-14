@@ -201,6 +201,57 @@ class BrevoEmailService(
         )
     }
 
+    suspend fun sendSupportMessageToAdmin(
+        senderName: String,
+        senderEmail: String,
+        subject: String,
+        messageBody: String,
+        userId: UUID? = null,
+    ): Boolean {
+        val adminEmail = envConfig.adminEmail.trim()
+        if (adminEmail.isBlank() || envConfig.brevoApiKey.isBlank() || envConfig.brevoSenderEmail.isBlank()) {
+            logger.warn("Brevo or ADMIN_EMAIL not configured; support message saved to DB without email forward.")
+            return false
+        }
+
+        val html = wrapEmailTemplate(
+            eyebrow = "OPENWORD SUPPORT MESSAGE",
+            headline = "Support Inquiry: ${escapeHtml(subject)}",
+            bodyHtml = """
+                <p style="margin:0 0 12px;color:#CBD5E1;font-size:14px;">
+                    <strong>From:</strong> ${escapeHtml(senderName)} (&lt;${escapeHtml(senderEmail)}&gt;)
+                </p>
+                <div style="background:#1C2340;border:1px solid #2A3359;border-radius:14px;padding:16px;margin:14px 0;color:#E2E8F0;font-size:14px;line-height:1.6;white-space:pre-wrap;">${escapeHtml(messageBody)}</div>
+            """.trimIndent(),
+        )
+
+        return runCatching {
+            val response = client.post("https://api.brevo.com/v3/smtp/email") {
+                header("api-key", envConfig.brevoApiKey)
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BrevoEmailPayload(
+                        sender = BrevoSender(
+                            email = envConfig.brevoSenderEmail,
+                            name = envConfig.brevoSenderName.ifBlank { "OpenWord Support" },
+                        ),
+                        to = listOf(BrevoRecipient(email = adminEmail, name = "OpenWord Admin")),
+                        subject = "[OpenWord Support] $subject",
+                        htmlContent = html,
+                    ),
+                )
+            }
+            val ok = response.status.isSuccess()
+            if (userId != null) {
+                logEmail(userId, "support_contact", if (ok) "sent" else "failed_${response.status.value}")
+            }
+            ok
+        }.getOrElse { ex ->
+            logger.error("Failed to forward support message via Brevo: {}", ex.message)
+            false
+        }
+    }
+
     private suspend fun sendAndLog(
         userId: UUID,
         emailType: String,

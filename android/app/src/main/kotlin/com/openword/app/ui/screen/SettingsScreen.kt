@@ -24,15 +24,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LockReset
+import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,6 +71,7 @@ import com.openword.app.core.model.AppUpdateInfoDto
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.ui.components.ErrorBanner
+import com.openword.app.ui.components.OpenWordAlertDialog
 import com.openword.app.ui.components.OpenWordTextField
 import com.openword.app.ui.components.PasswordStrengthMeter
 import com.openword.app.ui.components.evaluatePasswordStrength
@@ -90,6 +97,12 @@ fun SettingsScreen(
     onChangePassword: (current: String, newPw: String) -> Unit,
     onCheckUpdates: () -> Unit,
     onDownloadInstallUpdate: (url: String, fileName: String?) -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenFaq: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenContact: () -> Unit,
+    onSoftDeleteAccount: () -> Unit,
+    onHardDeleteAccount: (password: String, confirmationText: String) -> Unit,
     onReplaySplash: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -98,6 +111,8 @@ fun SettingsScreen(
 
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showTimezoneDialog by remember { mutableStateOf(false) }
+    var showSoftDeleteDialog by remember { mutableStateOf(false) }
+    var showHardDeleteDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -402,6 +417,154 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // Help & Legal Section
+        Card(
+            colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
+            border = BorderStroke(1.dp, colors.glassStroke),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Help & Legal",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
+                )
+                SettingsActionRow(
+                    icon = { Icon(Icons.Rounded.HelpOutline, contentDescription = null, tint = colors.amber) },
+                    title = "FAQs",
+                    subtitle = "Streaks, 5+1 grammar, unlimited tries & AI cooldowns",
+                    onClick = onOpenFaq,
+                )
+                SettingsActionRow(
+                    icon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = colors.cyan) },
+                    title = "Contact Us",
+                    subtitle = "Send a support message or copy support email",
+                    onClick = onOpenContact,
+                )
+                SettingsActionRow(
+                    icon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null, tint = colors.emerald) },
+                    title = "Privacy Policy",
+                    subtitle = "How OpenWord stores and protects your data",
+                    onClick = onOpenPrivacyPolicy,
+                )
+                SettingsActionRow(
+                    icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.violet) },
+                    title = "About OpenWord",
+                    subtitle = "Version ${AppConfig.versionName} • 10 Languages",
+                    onClick = onOpenAbout,
+                )
+            }
+        }
+
+        // Account Danger Zone (Soft Delete & Hard Delete)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
+            border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Account Danger Zone",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.coral,
+                )
+                Text(
+                    text = "Deactivate hides your account until restored by an admin. Permanent deletion erases all progress and stored avatar immediately.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+                OutlinedButton(
+                    onClick = { showSoftDeleteDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Rounded.PauseCircleOutline, contentDescription = null, tint = colors.amber, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Deactivate Account (Soft Delete)", color = colors.amber, fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = { showHardDeleteDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.coral,
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Delete Account Permanently", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    if (showSoftDeleteDialog) {
+        OpenWordAlertDialog(
+            title = "Deactivate Account?",
+            message = "Your profile will be hidden and active sessions logged out until an admin restores your account.",
+            confirmText = "Deactivate",
+            dismissText = "Cancel",
+            icon = Icons.Rounded.PauseCircleOutline,
+            isDestructive = true,
+            isLoading = isSavingAccount,
+            onConfirm = {
+                showSoftDeleteDialog = false
+                onSoftDeleteAccount()
+            },
+            onDismiss = { showSoftDeleteDialog = false },
+        )
+    }
+
+    if (showHardDeleteDialog) {
+        var confirmText by remember { mutableStateOf("") }
+        var password by remember { mutableStateOf("") }
+        var showPw by remember { mutableStateOf(false) }
+
+        OpenWordAlertDialog(
+            title = "Delete Account Permanently?",
+            message = "This permanently deletes your OpenWord account, all enrolled language progress, and your avatar. Type DELETE and enter your password to confirm.",
+            confirmText = "Permanently Delete",
+            dismissText = "Cancel",
+            icon = Icons.Rounded.DeleteForever,
+            isDestructive = true,
+            isLoading = isSavingAccount,
+            confirmEnabled = confirmText.trim() == "DELETE" && password.isNotBlank(),
+            onConfirm = {
+                showHardDeleteDialog = false
+                onHardDeleteAccount(password, confirmText)
+            },
+            onDismiss = { showHardDeleteDialog = false },
+            extraContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OpenWordTextField(
+                        value = confirmText,
+                        onValueChange = { confirmText = it },
+                        label = "Type DELETE to confirm",
+                        placeholder = "DELETE",
+                    )
+                    OpenWordTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = "Current Password",
+                        isPassword = true,
+                        passwordVisible = showPw,
+                        onTogglePassword = { showPw = !showPw },
+                        keyboardType = KeyboardType.Password,
+                    )
+                }
+            },
+        )
     }
 
     if (showChangePasswordDialog) {
@@ -410,11 +573,19 @@ fun SettingsScreen(
         var showPw by remember { mutableStateOf(false) }
         val strength = evaluatePasswordStrength(newPw)
 
-        AlertDialog(
-            onDismissRequest = { showChangePasswordDialog = false },
-            containerColor = colors.bgElevated,
-            title = { Text("Change Password", color = colors.textPrimary) },
-            text = {
+        OpenWordAlertDialog(
+            title = "Change Password",
+            confirmText = "Update",
+            dismissText = "Cancel",
+            icon = Icons.Rounded.LockReset,
+            isLoading = isSavingAccount,
+            confirmEnabled = currentPw.isNotBlank() && strength.isValid,
+            onConfirm = {
+                onChangePassword(currentPw, newPw)
+                showChangePasswordDialog = false
+            },
+            onDismiss = { showChangePasswordDialog = false },
+            extraContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OpenWordTextField(
                         value = currentPw,
@@ -437,23 +608,6 @@ fun SettingsScreen(
                     PasswordStrengthMeter(newPw)
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onChangePassword(currentPw, newPw)
-                        showChangePasswordDialog = false
-                    },
-                    enabled = !isSavingAccount && currentPw.isNotBlank() && strength.isValid,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.cyan, contentColor = colors.bgPrimary),
-                ) {
-                    Text("Update")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { showChangePasswordDialog = false }) {
-                    Text("Cancel", color = colors.textSecondary)
-                }
-            },
         )
     }
 
@@ -470,11 +624,14 @@ fun SettingsScreen(
             "Asia/Shanghai",
             "America/Sao_Paulo",
         )
-        AlertDialog(
-            onDismissRequest = { showTimezoneDialog = false },
-            containerColor = colors.bgElevated,
-            title = { Text("Select Timezone", color = colors.textPrimary) },
-            text = {
+        OpenWordAlertDialog(
+            title = "Select Timezone",
+            confirmText = "Close",
+            dismissText = null,
+            icon = Icons.Rounded.Public,
+            onConfirm = { showTimezoneDialog = false },
+            onDismiss = { showTimezoneDialog = false },
+            extraContent = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -496,11 +653,6 @@ fun SettingsScreen(
                                 .padding(10.dp),
                         )
                     }
-                }
-            },
-            confirmButton = {
-                OutlinedButton(onClick = { showTimezoneDialog = false }) {
-                    Text("Close", color = colors.textSecondary)
                 }
             },
         )

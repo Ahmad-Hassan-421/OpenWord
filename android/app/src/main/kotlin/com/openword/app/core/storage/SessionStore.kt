@@ -43,9 +43,16 @@ class SessionStore(context: Context) {
         prefs.edit().putBoolean(KEY_SOUND, enabled).apply()
     }
 
+    fun hasPromptedNotificationPermission(): Boolean = prefs.getBoolean(KEY_NOTIF_PROMPTED, false)
+
+    fun setPromptedNotificationPermission() {
+        prefs.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply()
+    }
+
     companion object {
         private const val KEY_JWT = "jwt_token"
         private const val KEY_FCM = "fcm_token"
         private const val KEY_SOUND = "sound_enabled"
+        private const val KEY_NOTIF_PROMPTED = "notif_prompted"
     }
 }

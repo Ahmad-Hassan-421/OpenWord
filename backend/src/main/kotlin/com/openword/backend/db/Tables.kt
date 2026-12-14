@@ -1,9 +1,12 @@
 package com.openword.backend.db
 
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.dao.id.UUIDTable
 import org.jetbrains.exposed.sql.ReferenceOption
+import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.javatime.CurrentTimestampWithTimeZone
 import org.jetbrains.exposed.sql.javatime.date
 import org.jetbrains.exposed.sql.javatime.timestampWithTimeZone
@@ -14,22 +17,34 @@ private val jsonFormat = Json {
     encodeDefaults = true
 }
 
+object SchemaMigrationsTable : Table("schema_migrations") {
+    val id = varchar("id", 100)
+    val appliedAt = timestampWithTimeZone("applied_at").defaultExpression(CurrentTimestampWithTimeZone)
+    override val primaryKey = PrimaryKey(id)
+}
+
 object UsersTable : UUIDTable("users") {
     val email = text("email").uniqueIndex("idx_users_email")
     val passwordHash = text("password_hash")
     val displayName = text("display_name")
     val username = text("username").uniqueIndex("idx_users_username")
     val avatarUrl = text("avatar_url").nullable()
+    val avatarObjectKey = varchar("avatar_object_key", 512).nullable()
     val role = varchar("role", 20).default("user")
     val timezone = varchar("timezone", 64).default("UTC")
     val currentStreak = integer("current_streak").default(0)
     val longestStreak = integer("longest_streak").default(0)
+    val currentPerfectStreak = integer("current_perfect_streak").default(0)
+    val bestPerfectStreak = integer("best_perfect_streak").default(0)
+    val bestAnswerStreak = integer("best_answer_streak").default(0)
     val lastLessonCompletedDate = date("last_lesson_completed_date").nullable()
     val totalXp = integer("total_xp").default(0)
-    val hearts = integer("hearts").default(5)
-    val heartsUpdatedAt = timestampWithTimeZone("hearts_updated_at").defaultExpression(CurrentTimestampWithTimeZone)
     val onboardingCompleted = bool("onboarding_completed").default(false)
+    val privacyPolicyAcceptedAt = timestampWithTimeZone("privacy_policy_accepted_at")
+        .defaultExpression(CurrentTimestampWithTimeZone)
+    val privacyPolicyVersion = varchar("privacy_policy_version", 20).default("1.0")
     val fcmToken = text("fcm_token").nullable()
+    val deletedAt = timestampWithTimeZone("deleted_at").nullable()
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
     val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
 }
@@ -62,6 +77,11 @@ object UserLanguageEnrollmentsTable : UUIDTable("user_language_enrollments") {
     val totalChaptersUnlocked = integer("total_chapters_unlocked").default(500)
     val languageXp = integer("language_xp").default(0)
     val isActive = bool("is_active").default(true)
+    val introducedVocabJson = jsonb(
+        "introduced_vocab_json",
+        jsonFormat,
+        ListSerializer(String.serializer()),
+    ).default(emptyList())
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
 
     init {
@@ -81,6 +101,8 @@ object ChaptersTable : UUIDTable("chapters") {
     val cefrLevel = varchar("cefr_level", 10)
     val isCompleted = bool("is_completed").default(false)
     val lessonsCompletedCount = integer("lessons_completed_count").default(0)
+    val totalQuestionsAnswered = integer("total_questions_answered").default(0)
+    val totalCorrectFirstTry = integer("total_correct_first_try").default(0)
     val guidebookJson = jsonb("guidebook_json", jsonFormat, JsonElement.serializer()).nullable()
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
 
@@ -133,6 +155,7 @@ object UserMistakesTable : UUIDTable("user_mistakes") {
     val correctAnswer = text("correct_answer")
     val grammarNote = text("grammar_note").nullable()
     val mastered = bool("mastered").default(false)
+    val deletedAt = timestampWithTimeZone("deleted_at").nullable()
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
 
     init {
@@ -152,6 +175,7 @@ object DifficultyChangeRequestsTable : UUIDTable("difficulty_change_requests") {
     val adminNote = text("admin_note").nullable()
     val reviewedBy = reference("reviewed_by", UsersTable, onDelete = ReferenceOption.SET_NULL).nullable()
     val reviewedAt = timestampWithTimeZone("reviewed_at").nullable()
+    val deletedAt = timestampWithTimeZone("deleted_at").nullable()
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
 
     init {
@@ -178,7 +202,17 @@ object FriendInvitesTable : UUIDTable("friend_invites") {
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
 }
 
+object SupportMessagesTable : UUIDTable("support_messages") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.SET_NULL).nullable()
+    val name = text("name")
+    val email = text("email")
+    val subject = text("subject")
+    val message = text("message")
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+}
+
 val ALL_TABLES = arrayOf(
+    SchemaMigrationsTable,
     UsersTable,
     PasswordResetOtpsTable,
     LanguagesTable,
@@ -190,4 +224,5 @@ val ALL_TABLES = arrayOf(
     DifficultyChangeRequestsTable,
     EmailLogsTable,
     FriendInvitesTable,
+    SupportMessagesTable,
 )
