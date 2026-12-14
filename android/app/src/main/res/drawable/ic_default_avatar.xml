@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Deep dark circular backdrop -->
+    <path
+        android:fillColor="#13182B"
+        android:pathData="M60,60m-60,0a60,60 0,1 1,120 0a60,60 0,1 1,-120 0" />
+    <!-- Subtle indigo ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1CC5DC"
+        android:strokeWidth="3"
+        android:pathData="M60,60m-56,0a56,56 0,1 1,112 0a56,56 0,1 1,-112 0" />
+    <!-- Stylized head -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M60,30a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z" />
+    <!-- Stylized shoulders -->
+    <path
+        android:fillColor="#2C3192"
+        android:pathData="M26,104c2,-18 16,-28 34,-28s32,10 34,28c-10,8 -21,12 -34,12s-24,-4 -34,-12z" />
+    <!-- Accent highlight on shoulders -->
+    <path
+        android:fillColor="#1CC5DC"
+        android:fillAlpha="0.35"
+        android:pathData="M42,78c5,-2 11,-3 18,-3s13,1 18,3c-5,4 -11,6 -18,6s-13,-2 -18,-6z" />
+</vector>

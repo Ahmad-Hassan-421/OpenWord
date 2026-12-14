@@ -1,0 +1,529 @@
+package com.openword.app.ui.screen
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.openword.app.R
+import com.openword.app.core.model.LanguageDto
+import com.openword.app.ui.components.ErrorBanner
+import com.openword.app.ui.components.OpenWordTextField
+import com.openword.app.ui.components.encodeImageUriToDataUrl
+import com.openword.app.ui.theme.LocalOpenWordColors
+import com.openword.app.ui.viewmodel.UsernameCheckState
+
+private data class DifficultyOption(
+    val id: String,
+    val title: String,
+    val cefrRange: String,
+    val description: String,
+)
+
+private val difficultyOptions = listOf(
+    DifficultyOption(
+        id = "beginner",
+        title = "Beginner",
+        cefrRange = "A1 → C1",
+        description = "Start from scripts, pronunciation, and survival phrases across 500 progressive levels.",
+    ),
+    DifficultyOption(
+        id = "intermediate",
+        title = "Intermediate",
+        cefrRange = "B1 → C2",
+        description = "Skip basics. Jump into real conversations, idioms, and workplace fluency.",
+    ),
+    DifficultyOption(
+        id = "advanced",
+        title = "Advanced",
+        cefrRange = "C1 → C2+",
+        description = "Master formal vs. casual registers, native-speed listening, and nuanced expression.",
+    ),
+    DifficultyOption(
+        id = "fluent",
+        title = "Fluent Speaker",
+        cefrRange = "C2+ Mastery",
+        description = "Refine executive eloquence, regional dialects, literature, and cultural subtext.",
+    ),
+)
+
+@Composable
+fun OnboardingScreen(
+    initialDisplayName: String,
+    languages: List<LanguageDto>,
+    usernameCheck: UsernameCheckState,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onLoadLanguages: () -> Unit,
+    onCheckUsername: (String) -> Unit,
+    onComplete: (
+        displayName: String,
+        username: String,
+        avatarDataUrl: String?,
+        languageCode: String,
+        difficulty: String,
+    ) -> Unit,
+) {
+    val colors = LocalOpenWordColors.current
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        onLoadLanguages()
+    }
+
+    var step by remember { mutableIntStateOf(1) }
+    var displayName by remember { mutableStateOf(initialDisplayName.takeIf { it != "Learner" }.orEmpty()) }
+    var username by remember { mutableStateOf("") }
+    var avatarDataUrl by remember { mutableStateOf<String?>(null) }
+    var selectedLangCode by remember { mutableStateOf("es") }
+    var selectedDifficulty by remember { mutableStateOf("beginner") }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            avatarDataUrl = encodeImageUriToDataUrl(context, uri)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF141B3B), colors.bgPrimary, colors.bgPrimary),
+                ),
+            )
+            .systemBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // Step Progress Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (step > 1) {
+                Row(
+                    modifier = Modifier.clickable { step -= 1 },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = colors.cyan,
+                    )
+                    Text("Back", color = colors.cyan, style = MaterialTheme.typography.labelLarge)
+                }
+            } else {
+                Spacer(modifier = Modifier.size(24.dp))
+            }
+            Text(
+                text = "Step $step of 3",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.amber,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            (1..3).forEach { idx ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (idx <= step) colors.cyan else colors.bgInteractive),
+                )
+            }
+        }
+
+        ErrorBanner(errorMessage)
+
+        when (step) {
+            1 -> {
+                Text(
+                    text = "Set Up Your Learner Identity",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "Choose your Display Name for inside the app and a unique @username for friends.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+
+                // Optional Avatar Picker
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clip(CircleShape)
+                            .background(colors.bgInteractive)
+                            .border(2.dp, colors.cyan.copy(alpha = 0.6f), CircleShape)
+                            .clickable {
+                                photoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (avatarDataUrl != null) {
+                            AsyncImage(
+                                model = avatarDataUrl,
+                                contentDescription = "Selected Avatar",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_default_avatar),
+                                contentDescription = "Default Avatar",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.clickable {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddAPhoto,
+                            contentDescription = "Choose Photo",
+                            tint = colors.cyan,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (avatarDataUrl == null) "Add Profile Photo (Optional)" else "Change Photo",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.cyan,
+                        )
+                    }
+                }
+
+                OpenWordTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = "Display Name",
+                    placeholder = "e.g. Alex",
+                    supportingText = "Shown in your top bar and profile",
+                )
+
+                OpenWordTextField(
+                    value = username,
+                    onValueChange = { raw ->
+                        val cleaned = raw.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(24)
+                        username = cleaned
+                        onCheckUsername(cleaned)
+                    },
+                    label = "Unique Username",
+                    placeholder = "e.g. alex_learns",
+                    isError = usernameCheck.available == false,
+                    supportingText = usernameCheck.message ?: "3–24 chars: letters, numbers, underscores",
+                    trailingContent = {
+                        when {
+                            usernameCheck.isChecking -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = colors.cyan,
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                            usernameCheck.available == true -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Available",
+                                    tint = colors.emerald,
+                                )
+                            }
+                            usernameCheck.available == false -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Error,
+                                    contentDescription = "Unavailable",
+                                    tint = colors.coral,
+                                )
+                            }
+                        }
+                    },
+                )
+
+                val step1Valid = displayName.trim().length >= 2 && usernameCheck.available == true
+                Button(
+                    onClick = { step = 2 },
+                    enabled = step1Valid,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.indigo,
+                        contentColor = Color.White,
+                        disabledContainerColor = colors.bgInteractive,
+                        disabledContentColor = colors.textMuted,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text("Continue to Languages", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            2 -> {
+                Text(
+                    text = "Pick Your First Language",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "You can add and learn all 10 languages simultaneously anytime from Settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    languages.forEach { lang ->
+                        val selected = lang.code == selectedLangCode
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedLangCode = lang.code },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selected) colors.bgInteractive else colors.bgElevated,
+                            ),
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) colors.cyan else colors.glassStroke,
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = lang.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = colors.textPrimary,
+                                        )
+                                        Text(
+                                            text = lang.nativeName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.cyan,
+                                        )
+                                        if (lang.isRtl) {
+                                            Text(
+                                                text = "RTL",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.amber,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(colors.amber.copy(alpha = 0.16f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = lang.description,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textSecondary,
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = colors.cyan,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { step = 3 },
+                    enabled = languages.isNotEmpty(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.indigo,
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text("Choose Proficiency Tier", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            else -> {
+                Text(
+                    text = "Select Starting Difficulty",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "This shapes your 500-level roadmap (every 6th level is a dedicated Grammar Mastery chapter).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    difficultyOptions.forEach { opt ->
+                        val selected = opt.id == selectedDifficulty
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedDifficulty = opt.id },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selected) colors.bgInteractive else colors.bgElevated,
+                            ),
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) colors.amber else colors.glassStroke,
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = opt.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                    )
+                                    Text(
+                                        text = opt.cefrRange,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) colors.amber else colors.cyan,
+                                    )
+                                }
+                                Text(
+                                    text = opt.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        onComplete(
+                            displayName,
+                            username,
+                            avatarDataUrl,
+                            selectedLangCode,
+                            selectedDifficulty,
+                        )
+                    },
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.emerald,
+                        contentColor = colors.bgPrimary,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = colors.bgPrimary,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(
+                            text = "Generate My 500-Level Roadmap",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

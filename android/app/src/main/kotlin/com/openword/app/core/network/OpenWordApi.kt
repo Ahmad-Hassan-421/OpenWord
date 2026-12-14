@@ -1,0 +1,134 @@
+package com.openword.app.core.network
+
+import com.openword.app.core.model.AddEnrollmentRequestDto
+import com.openword.app.core.model.AdminDecisionRequestDto
+import com.openword.app.core.model.ApiMessageDto
+import com.openword.app.core.model.AppUpdateInfoDto
+import com.openword.app.core.model.AuthResponseDto
+import com.openword.app.core.model.ChangePasswordRequestDto
+import com.openword.app.core.model.ChapterDetailDto
+import com.openword.app.core.model.ChaptersPageDto
+import com.openword.app.core.model.CheckUsernameResponseDto
+import com.openword.app.core.model.CompleteLessonRequestDto
+import com.openword.app.core.model.CompleteLessonResponseDto
+import com.openword.app.core.model.CompleteOnboardingRequestDto
+import com.openword.app.core.model.CreateDifficultyRequestDto
+import com.openword.app.core.model.DifficultyChangeRequestDto
+import com.openword.app.core.model.ExplainMistakeRequestDto
+import com.openword.app.core.model.ExplainMistakeResponseDto
+import com.openword.app.core.model.ExtendCurriculumRequestDto
+import com.openword.app.core.model.ExtendCurriculumResponseDto
+import com.openword.app.core.model.LanguageDto
+import com.openword.app.core.model.LessonDetailDto
+import com.openword.app.core.model.LoginRequestDto
+import com.openword.app.core.model.RegisterFcmTokenRequestDto
+import com.openword.app.core.model.RequestOtpRequestDto
+import com.openword.app.core.model.ResetPasswordRequestDto
+import com.openword.app.core.model.SignUpRequestDto
+import com.openword.app.core.model.UpdateProfileRequestDto
+import com.openword.app.core.model.VerifyOtpRequestDto
+import com.openword.app.core.model.VerifyOtpResponseDto
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface OpenWordApi {
+
+    @GET("api/languages")
+    suspend fun getLanguages(): List<LanguageDto>
+
+    @GET("api/auth/check-username")
+    suspend fun checkUsername(@Query("username") username: String): CheckUsernameResponseDto
+
+    @POST("api/auth/signup")
+    suspend fun signUp(@Body request: SignUpRequestDto): AuthResponseDto
+
+    @POST("api/auth/login")
+    suspend fun login(@Body request: LoginRequestDto): AuthResponseDto
+
+    @GET("api/auth/me")
+    suspend fun getMe(): AuthResponseDto
+
+    @POST("api/auth/forgot-password/request-otp")
+    suspend fun requestPasswordOtp(@Body request: RequestOtpRequestDto): ApiMessageDto
+
+    @POST("api/auth/forgot-password/verify-otp")
+    suspend fun verifyPasswordOtp(@Body request: VerifyOtpRequestDto): VerifyOtpResponseDto
+
+    @POST("api/auth/forgot-password/reset")
+    suspend fun resetPassword(@Body request: ResetPasswordRequestDto): ApiMessageDto
+
+    @POST("api/onboarding/complete")
+    suspend fun completeOnboarding(@Body request: CompleteOnboardingRequestDto): AuthResponseDto
+
+    @POST("api/notifications/fcm-token")
+    suspend fun registerFcmToken(@Body request: RegisterFcmTokenRequestDto): ApiMessageDto
+
+    @GET("api/curriculum/{enrollmentId}/chapters")
+    suspend fun getChaptersPage(
+        @Path("enrollmentId") enrollmentId: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int = 60,
+    ): ChaptersPageDto
+
+    @GET("api/curriculum/{enrollmentId}/chapters/{chapterNumber}")
+    suspend fun getChapterDetail(
+        @Path("enrollmentId") enrollmentId: String,
+        @Path("chapterNumber") chapterNumber: Int,
+    ): ChapterDetailDto
+
+    @GET("api/lessons/{enrollmentId}/{chapterNumber}/{lessonNumber}")
+    suspend fun getLessonDetail(
+        @Path("enrollmentId") enrollmentId: String,
+        @Path("chapterNumber") chapterNumber: Int,
+        @Path("lessonNumber") lessonNumber: Int,
+    ): LessonDetailDto
+
+    @POST("api/lessons/complete")
+    suspend fun completeLesson(@Body request: CompleteLessonRequestDto): CompleteLessonResponseDto
+
+    @POST("api/ai/explain")
+    suspend fun explainMistake(@Body request: ExplainMistakeRequestDto): ExplainMistakeResponseDto
+
+    @POST("api/curriculum/extend")
+    suspend fun extendCurriculum(@Body request: ExtendCurriculumRequestDto): ExtendCurriculumResponseDto
+
+    @POST("api/enrollments")
+    suspend fun addEnrollment(@Body request: AddEnrollmentRequestDto): AuthResponseDto
+
+    @POST("api/enrollments/{enrollmentId}/activate")
+    suspend fun activateEnrollment(@Path("enrollmentId") enrollmentId: String): AuthResponseDto
+
+    @PUT("api/profile")
+    suspend fun updateProfile(@Body request: UpdateProfileRequestDto): AuthResponseDto
+
+    @POST("api/profile/change-password")
+    suspend fun changePassword(@Body request: ChangePasswordRequestDto): ApiMessageDto
+
+    @GET("api/difficulty-requests")
+    suspend fun getMyDifficultyRequests(): List<DifficultyChangeRequestDto>
+
+    @POST("api/difficulty-requests")
+    suspend fun createDifficultyRequest(@Body request: CreateDifficultyRequestDto): ApiMessageDto
+
+    @GET("api/admin/difficulty-requests")
+    suspend fun getAdminDifficultyRequests(@Query("status") status: String = "pending"): List<DifficultyChangeRequestDto>
+
+    @POST("api/admin/difficulty-requests/{id}/approve")
+    suspend fun approveDifficultyRequest(
+        @Path("id") id: String,
+        @Body request: AdminDecisionRequestDto,
+    ): ApiMessageDto
+
+    @POST("api/admin/difficulty-requests/{id}/reject")
+    suspend fun rejectDifficultyRequest(
+        @Path("id") id: String,
+        @Body request: AdminDecisionRequestDto,
+    ): ApiMessageDto
+
+    @GET("api/app/latest-release")
+    suspend fun getLatestAppRelease(): AppUpdateInfoDto
+}

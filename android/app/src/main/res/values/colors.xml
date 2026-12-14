@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#242980</color>
+    <color name="openword_bg_primary">#0B0E1A</color>
+    <color name="openword_bg_elevated">#13182B</color>
+    <color name="openword_bg_interactive">#1C2340</color>
+    <color name="openword_indigo">#2C3192</color>
+    <color name="openword_cyan">#1CC5DC</color>
+    <color name="openword_coral">#F44D3A</color>
+    <color name="openword_amber">#FBB03B</color>
+    <color name="openword_emerald">#22C55E</color>
+</resources>

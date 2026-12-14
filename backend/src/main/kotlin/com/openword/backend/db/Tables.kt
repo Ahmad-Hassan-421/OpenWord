@@ -1,0 +1,193 @@
+package com.openword.backend.db
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import org.jetbrains.exposed.dao.id.UUIDTable
+import org.jetbrains.exposed.sql.ReferenceOption
+import org.jetbrains.exposed.sql.javatime.CurrentTimestampWithTimeZone
+import org.jetbrains.exposed.sql.javatime.date
+import org.jetbrains.exposed.sql.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.sql.json.jsonb
+
+private val jsonFormat = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+object UsersTable : UUIDTable("users") {
+    val email = text("email").uniqueIndex("idx_users_email")
+    val passwordHash = text("password_hash")
+    val displayName = text("display_name")
+    val username = text("username").uniqueIndex("idx_users_username")
+    val avatarUrl = text("avatar_url").nullable()
+    val role = varchar("role", 20).default("user")
+    val timezone = varchar("timezone", 64).default("UTC")
+    val currentStreak = integer("current_streak").default(0)
+    val longestStreak = integer("longest_streak").default(0)
+    val lastLessonCompletedDate = date("last_lesson_completed_date").nullable()
+    val totalXp = integer("total_xp").default(0)
+    val hearts = integer("hearts").default(5)
+    val heartsUpdatedAt = timestampWithTimeZone("hearts_updated_at").defaultExpression(CurrentTimestampWithTimeZone)
+    val onboardingCompleted = bool("onboarding_completed").default(false)
+    val fcmToken = text("fcm_token").nullable()
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+    val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
+}
+
+object PasswordResetOtpsTable : UUIDTable("password_reset_otps") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val email = text("email").index("idx_otp_email")
+    val otpHash = text("otp_hash")
+    val attempts = integer("attempts").default(0)
+    val expiresAt = timestampWithTimeZone("expires_at")
+    val usedAt = timestampWithTimeZone("used_at").nullable()
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+}
+
+object LanguagesTable : UUIDTable("languages") {
+    val code = varchar("code", 10).uniqueIndex("idx_languages_code")
+    val name = text("name")
+    val nativeName = text("native_name")
+    val isRtl = bool("is_rtl").default(false)
+    val ttsLocale = varchar("tts_locale", 20)
+    val description = text("description")
+}
+
+object UserLanguageEnrollmentsTable : UUIDTable("user_language_enrollments") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val languageId = reference("language_id", LanguagesTable, onDelete = ReferenceOption.CASCADE)
+    val difficulty = varchar("difficulty", 20)
+    val currentChapterNumber = integer("current_chapter_number").default(1)
+    val currentLessonNumber = integer("current_lesson_number").default(1)
+    val totalChaptersUnlocked = integer("total_chapters_unlocked").default(500)
+    val languageXp = integer("language_xp").default(0)
+    val isActive = bool("is_active").default(true)
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    init {
+        uniqueIndex("uq_enrollment_user_language", userId, languageId)
+        index("idx_enrollment_user_active", false, userId, isActive)
+    }
+}
+
+object ChaptersTable : UUIDTable("chapters") {
+    val enrollmentId = reference("enrollment_id", UserLanguageEnrollmentsTable, onDelete = ReferenceOption.CASCADE)
+    val languageId = reference("language_id", LanguagesTable, onDelete = ReferenceOption.CASCADE)
+    val chapterNumber = integer("chapter_number")
+    val title = text("title")
+    val description = text("description")
+    val chapterType = varchar("chapter_type", 20) // "standard" | "grammar"
+    val difficultyTier = varchar("difficulty_tier", 20)
+    val cefrLevel = varchar("cefr_level", 10)
+    val isCompleted = bool("is_completed").default(false)
+    val lessonsCompletedCount = integer("lessons_completed_count").default(0)
+    val guidebookJson = jsonb("guidebook_json", jsonFormat, JsonElement.serializer()).nullable()
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    init {
+        uniqueIndex("uq_chapter_enrollment_num", enrollmentId, chapterNumber)
+        index("idx_chapters_enrollment_completed", false, enrollmentId, isCompleted)
+    }
+}
+
+object LessonsTable : UUIDTable("lessons") {
+    val chapterId = reference("chapter_id", ChaptersTable, onDelete = ReferenceOption.CASCADE)
+    val sectionNumber = integer("section_number") // 1..3
+    val lessonNumber = integer("lesson_number") // 1..15
+    val title = text("title")
+    val focusArea = text("focus_area")
+    val exercisesJson = jsonb("exercises_json", jsonFormat, JsonElement.serializer()).nullable()
+    val isCompleted = bool("is_completed").default(false)
+    val bestAccuracy = integer("best_accuracy").default(0)
+    val completedAt = timestampWithTimeZone("completed_at").nullable()
+
+    init {
+        uniqueIndex("uq_lesson_chapter_num", chapterId, lessonNumber)
+    }
+}
+
+object LessonCacheTable : UUIDTable("lesson_cache") {
+    val languageCode = varchar("language_code", 10)
+    val difficultyTier = varchar("difficulty_tier", 20)
+    val chapterNumber = integer("chapter_number")
+    val chapterType = varchar("chapter_type", 20)
+    val lessonNumber = integer("lesson_number")
+    val exercisesJson = jsonb("exercises_json", jsonFormat, JsonElement.serializer())
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    init {
+        uniqueIndex(
+            "uq_lesson_cache_key",
+            languageCode,
+            difficultyTier,
+            chapterNumber,
+            lessonNumber,
+        )
+    }
+}
+
+object UserMistakesTable : UUIDTable("user_mistakes") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val languageId = reference("language_id", LanguagesTable, onDelete = ReferenceOption.CASCADE)
+    val promptText = text("prompt_text")
+    val correctAnswer = text("correct_answer")
+    val grammarNote = text("grammar_note").nullable()
+    val mastered = bool("mastered").default(false)
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    init {
+        index("idx_mistakes_user_lang", false, userId, languageId, mastered)
+    }
+}
+
+object DifficultyChangeRequestsTable : UUIDTable("difficulty_change_requests") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val enrollmentId = reference("enrollment_id", UserLanguageEnrollmentsTable, onDelete = ReferenceOption.CASCADE)
+    val languageId = reference("language_id", LanguagesTable, onDelete = ReferenceOption.CASCADE)
+    val currentDifficulty = varchar("current_difficulty", 20)
+    val requestedDifficulty = varchar("requested_difficulty", 20)
+    val currentChapterAtRequest = integer("current_chapter_at_request")
+    val reason = text("reason").nullable()
+    val status = varchar("status", 20).default("pending") // "pending" | "approved" | "rejected"
+    val adminNote = text("admin_note").nullable()
+    val reviewedBy = reference("reviewed_by", UsersTable, onDelete = ReferenceOption.SET_NULL).nullable()
+    val reviewedAt = timestampWithTimeZone("reviewed_at").nullable()
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    init {
+        index("idx_diff_requests_status", false, status, createdAt)
+    }
+}
+
+object EmailLogsTable : UUIDTable("email_logs") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val emailType = varchar("email_type", 30) // "welcome" | "otp_reset" | "streak_reminder" | "difficulty_approved"
+    val sentDate = date("sent_date")
+    val status = varchar("status", 30)
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    init {
+        index("idx_email_logs_dedup", false, userId, emailType, sentDate)
+    }
+}
+
+object FriendInvitesTable : UUIDTable("friend_invites") {
+    val senderId = reference("sender_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val inviteCode = varchar("invite_code", 40).uniqueIndex("idx_friend_invite_code")
+    val status = varchar("status", 20).default("pending")
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+}
+
+val ALL_TABLES = arrayOf(
+    UsersTable,
+    PasswordResetOtpsTable,
+    LanguagesTable,
+    UserLanguageEnrollmentsTable,
+    ChaptersTable,
+    LessonsTable,
+    LessonCacheTable,
+    UserMistakesTable,
+    DifficultyChangeRequestsTable,
+    EmailLogsTable,
+    FriendInvitesTable,
+)

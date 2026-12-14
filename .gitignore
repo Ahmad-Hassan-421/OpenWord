@@ -1,0 +1,31 @@
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+android/local.properties
+**/google-services.json
+*firebase*adminsdk*.json
+*.keystore
+*.jks
+*.pem
+
+# Gradle & Build outputs
+.gradle/
+**/build/
+**/.gradle/
+backend/out/
+android/.cxx/
+android/app/release/
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+*.hprof
+captures/
+.navigation/
