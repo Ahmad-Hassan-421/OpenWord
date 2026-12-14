@@ -29,7 +29,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.openword.app"
+        applicationId = "com.openword.ap"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
