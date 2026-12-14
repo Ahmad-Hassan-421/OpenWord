@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openword.app.core.model.CompleteLessonResponseDto
 import com.openword.app.ui.components.CelebrationConfettiOverlay
@@ -158,6 +159,8 @@ fun LessonCompleteScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.bgPrimary,
                         fontWeight = FontWeight.ExtraBold,
+                        softWrap = false,
+                        maxLines = 1,
                     )
                 }
             }
@@ -211,6 +214,9 @@ fun LessonCompleteScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -235,6 +241,8 @@ fun LessonCompleteScreen(
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.cyan,
                             fontWeight = FontWeight.ExtraBold,
+                            softWrap = false,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -260,6 +268,9 @@ fun LessonCompleteScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
                             ) {
                                 Icon(Icons.Rounded.Bolt, contentDescription = null, tint = colors.amber)
                                 Column {
@@ -276,6 +287,8 @@ fun LessonCompleteScreen(
                                 style = MaterialTheme.typography.titleLarge,
                                 color = colors.amber,
                                 fontWeight = FontWeight.ExtraBold,
+                                softWrap = false,
+                                maxLines = 1,
                             )
                         }
                         if (result.isPerfectLesson && result.currentPerfectStreak > 0) {
@@ -378,6 +391,9 @@ fun LessonCompleteScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -402,6 +418,8 @@ fun LessonCompleteScreen(
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.amber,
                             fontWeight = FontWeight.ExtraBold,
+                            softWrap = false,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -424,6 +442,9 @@ fun LessonCompleteScreen(
                     text = if (result.chapterCompleted) "Celebrate Level $chapterNumber Mastery!" else "Continue Roadmap",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    softWrap = false,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

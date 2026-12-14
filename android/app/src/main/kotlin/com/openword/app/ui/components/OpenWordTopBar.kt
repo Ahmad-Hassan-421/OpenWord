@@ -1,7 +1,6 @@
 package com.openword.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,13 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import com.openword.app.R
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.ui.navigation.TopNavTab
@@ -99,32 +94,18 @@ fun OpenWordTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (!user.avatarUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = user.avatarUrl,
-                            contentDescription = "Profile Avatar",
-                            placeholder = painterResource(id = R.drawable.ic_default_avatar),
-                            error = painterResource(id = R.drawable.ic_default_avatar),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape),
-                        )
-                    } else {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_default_avatar),
-                            contentDescription = "Default Profile Avatar",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape),
-                        )
-                    }
+                    OpenWordAvatar(
+                        avatarUrl = user.avatarUrl,
+                        contentDescription = "Profile Avatar",
+                        size = 32.dp,
+                        borderWidth = 0.dp,
+                    )
 
                     Text(
                         text = user.displayName.ifBlank { "Learner" },
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.textPrimary,
+                        softWrap = false,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.width(82.dp),
@@ -299,6 +280,8 @@ fun OpenWordTopBar(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (selected) Color.White else colors.textSecondary,
+                                softWrap = false,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -332,6 +315,8 @@ private fun StatusCounterPill(
             style = MaterialTheme.typography.labelLarge,
             color = accent,
             fontWeight = FontWeight.Bold,
+            softWrap = false,
+            maxLines = 1,
         )
     }
 }

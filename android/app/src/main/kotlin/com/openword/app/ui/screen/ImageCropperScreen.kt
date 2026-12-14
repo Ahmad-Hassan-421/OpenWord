@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,23 +49,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.theme.LocalOpenWordColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,6 +79,7 @@ import kotlin.math.roundToInt
 fun ImageCropperScreen(
     imageUri: Uri,
     isUploading: Boolean = false,
+    errorMessage: String? = null,
     onSaveCroppedJpeg: (ByteArray) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -107,23 +111,16 @@ fun ImageCropperScreen(
                     BitmapFactory.decodeStream(it, null, opts)
                 } ?: error("Could not decode selected image")
 
-                val exifRot = runCatching {
+                val orientation = runCatching {
                     context.contentResolver.openInputStream(imageUri)?.use { stream ->
-                        when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                            else -> 0f
-                        }
-                    } ?: 0f
-                }.getOrDefault(0f)
+                        ExifInterface(stream).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL,
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
-                if (exifRot != 0f) {
-                    val m = Matrix().apply { postRotate(exifRot) }
-                    Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
-                } else {
-                    decoded
-                }
+                applyExifOrientation(decoded, orientation)
             }.onSuccess { bmp ->
                 sourceBitmap = bmp
             }.onFailure { ex ->
@@ -144,6 +141,9 @@ fun ImageCropperScreen(
 
     val displayImageBitmap = remember(rotatedBitmap) { rotatedBitmap?.asImageBitmap() }
 
+    var latestCropDiameter by remember { mutableFloatStateOf(500f) }
+    var latestBaseScale by remember { mutableFloatStateOf(1f) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -155,7 +155,7 @@ fun ImageCropperScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedButton(
@@ -163,10 +163,11 @@ fun ImageCropperScreen(
                 enabled = !isUploading && !isProcessingCrop,
                 border = BorderStroke(1.dp, colors.glassStroke),
                 shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Cancel", color = colors.textSecondary)
+                Text("Cancel", color = colors.textSecondary, softWrap = false, maxLines = 1)
             }
 
             Text(
@@ -174,22 +175,30 @@ fun ImageCropperScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-
-            Spacer(modifier = Modifier.width(72.dp))
         }
 
-        // Interactive Crop Stage
+        if (!errorMessage.isNullOrBlank()) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                ErrorBanner(errorMessage)
+            }
+        }
+
+        // Interactive Crop Stage (clean unobstructed circle stage above controls)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
             val density = LocalDensity.current
             val stageW = with(density) { maxWidth.toPx() }
             val stageH = with(density) { maxHeight.toPx() }
-            val cropDiameter = minOf(stageW, stageH) * 0.78f
+            val cropDiameter = (minOf(stageW, stageH) * 0.80f).coerceAtLeast(120f)
             val cropRadius = cropDiameter / 2f
 
             if (loadError != null) {
@@ -197,6 +206,7 @@ fun ImageCropperScreen(
                     text = loadError ?: "Unable to load photo",
                     color = colors.coral,
                     style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(24.dp),
                 )
             } else if (displayImageBitmap == null || rotatedBitmap == null) {
                 CircularProgressIndicator(color = colors.cyan)
@@ -204,18 +214,19 @@ fun ImageCropperScreen(
                 val rotW = rotatedBitmap.width.toFloat()
                 val rotH = rotatedBitmap.height.toFloat()
                 val baseScale = maxOf(cropDiameter / rotW, cropDiameter / rotH)
+                latestCropDiameter = cropDiameter
+                latestBaseScale = baseScale
 
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .pointerInput(rotatedBitmap, cropRadius) {
                             detectTransformGestures { _, pan, gestureZoom, _ ->
                                 val nextZoom = (zoom * gestureZoom).coerceIn(1f, 4f)
                                 val scaledW = rotW * baseScale * nextZoom
                                 val scaledH = rotH * baseScale * nextZoom
-                                val maxPanX = ((scaledW - cropDiameter) / 2f).coerceAtLeast(0f) + cropRadius * 0.35f
-                                val maxPanY = ((scaledH - cropDiameter) / 2f).coerceAtLeast(0f) + cropRadius * 0.35f
+                                val maxPanX = ((scaledW - cropDiameter) / 2f).coerceAtLeast(0f) + cropRadius * 0.25f
+                                val maxPanY = ((scaledH - cropDiameter) / 2f).coerceAtLeast(0f) + cropRadius * 0.25f
                                 val rawPan = panOffset + pan
                                 zoom = nextZoom
                                 panOffset = Offset(
@@ -230,6 +241,7 @@ fun ImageCropperScreen(
                     val drawW = (rotW * totalScale).roundToInt().coerceAtLeast(1)
                     val drawH = (rotH * totalScale).roundToInt().coerceAtLeast(1)
 
+                    // 1. Render target Bitmap FIRST so center crop circle is 100% visible
                     withTransform({
                         translate(stageCenter.x + panOffset.x, stageCenter.y + panOffset.y)
                     }) {
@@ -240,38 +252,59 @@ fun ImageCropperScreen(
                         )
                     }
 
-                    // Dimmed outer scrim + clear circular crop window
-                    drawRect(color = Color.Black.copy(alpha = 0.68f))
-                    drawCircle(
-                        color = Color.Transparent,
-                        radius = cropRadius,
-                        center = stageCenter,
-                        blendMode = BlendMode.Clear,
-                    )
+                    // 2. Render dimmed outer scrim strictly OUTSIDE the circle using ClipOp.Difference
+                    //    (avoids BlendMode.Clear blacking out the underlying bitmap layer on Android GPUs)
+                    val circlePath = Path().apply {
+                        addOval(Rect(center = stageCenter, radius = cropRadius))
+                    }
+                    clipPath(circlePath, clipOp = ClipOp.Difference) {
+                        drawRect(color = Color.Black.copy(alpha = 0.65f))
+                    }
 
-                    // Subtle rule-of-thirds grid inside circle
-                    val gridThird = cropDiameter / 3f
-                    val left = stageCenter.x - cropRadius
-                    val top = stageCenter.y - cropRadius
-                    val gridColor = Color.White.copy(alpha = 0.22f)
-                    for (i in 1..2) {
-                        val xLine = left + gridThird * i
-                        val yLine = top + gridThird * i
+                    // 3. Rule-of-thirds + subtle crosshair clipped strictly INSIDE the circle
+                    clipPath(circlePath, clipOp = ClipOp.Intersect) {
+                        val gridThird = cropDiameter / 3f
+                        val left = stageCenter.x - cropRadius
+                        val top = stageCenter.y - cropRadius
+                        val gridColor = Color.White.copy(alpha = 0.28f)
+                        for (i in 1..2) {
+                            val xLine = left + gridThird * i
+                            val yLine = top + gridThird * i
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(xLine, top),
+                                end = Offset(xLine, top + cropDiameter),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(left, yLine),
+                                end = Offset(left + cropDiameter, yLine),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                        val crossHalf = 12.dp.toPx()
                         drawLine(
-                            color = gridColor,
-                            start = Offset(xLine, top + cropRadius * 0.18f),
-                            end = Offset(xLine, top + cropDiameter - cropRadius * 0.18f),
-                            strokeWidth = 1.dp.toPx(),
+                            color = Color.White.copy(alpha = 0.45f),
+                            start = Offset(stageCenter.x - crossHalf, stageCenter.y),
+                            end = Offset(stageCenter.x + crossHalf, stageCenter.y),
+                            strokeWidth = 1.2.dp.toPx(),
                         )
                         drawLine(
-                            color = gridColor,
-                            start = Offset(left + cropRadius * 0.18f, yLine),
-                            end = Offset(left + cropDiameter - cropRadius * 0.18f, yLine),
-                            strokeWidth = 1.dp.toPx(),
+                            color = Color.White.copy(alpha = 0.45f),
+                            start = Offset(stageCenter.x, stageCenter.y - crossHalf),
+                            end = Offset(stageCenter.x, stageCenter.y + crossHalf),
+                            strokeWidth = 1.2.dp.toPx(),
                         )
                     }
 
-                    // Luminous crop ring
+                    // 4. Crisp outer white halo + inner cyan crop border
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.45f),
+                        radius = cropRadius + 1.5.dp.toPx(),
+                        center = stageCenter,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
                     drawCircle(
                         color = colors.cyan,
                         radius = cropRadius,
@@ -279,104 +312,137 @@ fun ImageCropperScreen(
                         style = Stroke(width = 2.5.dp.toPx()),
                     )
                 }
+            }
+        }
 
-                // Controls overlay at bottom
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(colors.bgElevated.copy(alpha = 0.94f))
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Bottom Controls Panel (placed outside BoxWithConstraints so circle is never obscured)
+        if (loadError == null && rotatedBitmap != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.bgElevated)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Pinch to zoom (${"%.1f".format(zoom)}x) & drag to center your photo",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = "Pinch to zoom (${"%.1f".format(zoom)}x) & drag to center your photo",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                rotationDegrees = (rotationDegrees + 90) % 360
-                                panOffset = Offset.Zero
-                            },
-                            enabled = !isUploading && !isProcessingCrop,
-                            border = BorderStroke(1.dp, colors.glassStroke),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Rounded.RotateRight, contentDescription = "Rotate 90", tint = colors.cyan, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Rotate 90°", color = colors.textPrimary)
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                rotationDegrees = 0
-                                zoom = 1f
-                                panOffset = Offset.Zero
-                            },
-                            enabled = !isUploading && !isProcessingCrop,
-                            border = BorderStroke(1.dp, colors.glassStroke),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Reset", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reset", color = colors.textSecondary)
-                        }
-                    }
-
-                    Button(
+                    OutlinedButton(
                         onClick = {
-                            if (isProcessingCrop || isUploading) return@Button
-                            isProcessingCrop = true
-                            val bmpToCrop = rotatedBitmap
-                            val capturedZoom = zoom
-                            val capturedPan = panOffset
-                            scope.launch {
-                                val jpegBytes = withContext(Dispatchers.Default) {
-                                    renderCroppedSquareJpeg(
-                                        bitmap = bmpToCrop,
-                                        cropDiameter = cropDiameter,
-                                        baseScale = baseScale,
-                                        zoom = capturedZoom,
-                                        panOffset = capturedPan,
-                                    )
-                                }
-                                isProcessingCrop = false
-                                onSaveCroppedJpeg(jpegBytes)
-                            }
+                            rotationDegrees = (rotationDegrees + 90) % 360
+                            panOffset = Offset.Zero
                         },
                         enabled = !isUploading && !isProcessingCrop,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.emerald,
-                            contentColor = colors.bgPrimary,
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
+                        border = BorderStroke(1.dp, colors.glassStroke),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        if (isUploading || isProcessingCrop) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = colors.bgPrimary, strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(if (isUploading) "Uploading to Neon Storage..." else "Cropping...", fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Save Photo", fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.RotateRight, contentDescription = "Rotate 90", tint = colors.cyan, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Rotate 90°", color = colors.textPrimary, softWrap = false, maxLines = 1)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            rotationDegrees = 0
+                            zoom = 1f
+                            panOffset = Offset.Zero
+                        },
+                        enabled = !isUploading && !isProcessingCrop,
+                        border = BorderStroke(1.dp, colors.glassStroke),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reset", color = colors.textSecondary, softWrap = false, maxLines = 1)
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        if (isProcessingCrop || isUploading) return@Button
+                        isProcessingCrop = true
+                        val bmpToCrop = rotatedBitmap
+                        val capturedZoom = zoom
+                        val capturedPan = panOffset
+                        val capturedDiameter = latestCropDiameter
+                        val capturedBaseScale = latestBaseScale
+                        scope.launch {
+                            val jpegBytes = withContext(Dispatchers.Default) {
+                                renderCroppedSquareJpeg(
+                                    bitmap = bmpToCrop,
+                                    cropDiameter = capturedDiameter,
+                                    baseScale = capturedBaseScale,
+                                    zoom = capturedZoom,
+                                    panOffset = capturedPan,
+                                )
+                            }
+                            isProcessingCrop = false
+                            onSaveCroppedJpeg(jpegBytes)
                         }
+                    },
+                    enabled = !isUploading && !isProcessingCrop,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.emerald,
+                        contentColor = colors.bgPrimary,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    if (isUploading || isProcessingCrop) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = colors.bgPrimary, strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (isUploading) "Uploading Photo..." else "Cropping...",
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Save Photo", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                     }
                 }
             }
         }
     }
+}
+
+private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    val m = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            m.postRotate(90f)
+            m.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            m.postRotate(270f)
+            m.postScale(-1f, 1f)
+        }
+        else -> return bitmap
+    }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
 }
 
 private fun renderCroppedSquareJpeg(

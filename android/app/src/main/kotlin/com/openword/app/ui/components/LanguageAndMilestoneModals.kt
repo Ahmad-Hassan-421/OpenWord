@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.openword.app.core.model.EnrollmentDto
@@ -95,6 +98,7 @@ fun MilestoneCompletionDialog(
                     contentColor = colors.bgPrimary,
                 ),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 if (isExtending) {
                     CircularProgressIndicator(
@@ -103,9 +107,15 @@ fun MilestoneCompletionDialog(
                         strokeWidth = 2.dp,
                     )
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("Generating 100 Levels...")
+                    Text("Generating 100 Levels...", softWrap = false, maxLines = 1)
                 } else {
-                    Text("Yes, Generate 100 More Levels", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Yes, Generate 100 More Levels",
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         },
@@ -115,8 +125,14 @@ fun MilestoneCompletionDialog(
                 enabled = !isExtending,
                 border = BorderStroke(1.dp, colors.glassStroke),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Text("No, I'm Done for Now", color = colors.textSecondary)
+                Text(
+                    text = "No, I'm Done for Now",
+                    color = colors.textSecondary,
+                    softWrap = false,
+                    maxLines = 1,
+                )
             }
         },
     )
@@ -161,8 +177,14 @@ fun LearnNewLanguagePromptDialog(
                     contentColor = colors.bgPrimary,
                 ),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Text("Yes, Pick a Language", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Yes, Pick a Language",
+                    fontWeight = FontWeight.Bold,
+                    softWrap = false,
+                    maxLines = 1,
+                )
             }
         },
         dismissButton = {
@@ -170,8 +192,9 @@ fun LearnNewLanguagePromptDialog(
                 onClick = onDismiss,
                 border = BorderStroke(1.dp, colors.glassStroke),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Text("Not Now", color = colors.textSecondary)
+                Text("Not Now", color = colors.textSecondary, softWrap = false, maxLines = 1)
             }
         },
     )
@@ -255,13 +278,15 @@ fun AddLanguageDialog(
                                     .clickable { selectedCode = lang.code }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "${lang.name} • ${lang.nativeName}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (selected) colors.cyan else colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     if (lang.isRtl) {
                                         Text(
@@ -288,24 +313,31 @@ fun AddLanguageDialog(
                         color = colors.amber,
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf("beginner", "intermediate", "advanced", "fluent").forEach { tier ->
-                            val sel = selectedDifficulty == tier
-                            Text(
-                                text = tier.replaceFirstChar { it.uppercase() }.take(6),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (sel) colors.bgPrimary else colors.textSecondary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) colors.amber else colors.bgInteractive)
-                                    .clickable { selectedDifficulty = tier }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("beginner", "intermediate", "advanced", "fluent").chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                pair.forEach { tier ->
+                                    val sel = selectedDifficulty == tier
+                                    Text(
+                                        text = tier.replaceFirstChar { it.uppercase() },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (sel) colors.bgPrimary else colors.textSecondary,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        softWrap = false,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (sel) colors.amber else colors.bgInteractive)
+                                            .clickable { selectedDifficulty = tier }
+                                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -318,14 +350,16 @@ fun AddLanguageDialog(
                         OutlinedButton(
                             onClick = onDismiss,
                             enabled = !isSubmitting,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier.weight(1f),
                             border = BorderStroke(1.dp, colors.glassStroke),
                         ) {
-                            Text("Cancel", color = colors.textSecondary)
+                            Text("Cancel", color = colors.textSecondary, softWrap = false, maxLines = 1)
                         }
                         Button(
                             onClick = { onEnroll(selectedCode, selectedDifficulty) },
                             enabled = !isSubmitting && selectedCode.isNotBlank(),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier.weight(1.4f),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.emerald,
@@ -339,7 +373,7 @@ fun AddLanguageDialog(
                                     strokeWidth = 2.dp,
                                 )
                             } else {
-                                Text("Start 500 Levels", fontWeight = FontWeight.Bold)
+                                Text("Start 500 Levels", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                             }
                         }
                     }

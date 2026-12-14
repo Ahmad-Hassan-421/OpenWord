@@ -164,6 +164,8 @@ fun OpenWordToastHost(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = accent,
                                 fontWeight = FontWeight.ExtraBold,
+                                softWrap = false,
+                                maxLines = 1,
                                 modifier = Modifier
                                     .clickable {
                                         toast.onAction.invoke()

@@ -39,10 +39,22 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
           fi
 
+      - name: Decode optional signing keystore if provided
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/openword-release.jks
+            echo "OPENWORD_KEYSTORE_PATH=openword-release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Run Lint, Unit Tests & Assemble Debug APK
         working-directory: android
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://openword-api.onrender.com' }}
+          OPENWORD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OPENWORD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          OPENWORD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew lintDebug testDebugUnitTest assembleDebug --no-daemon

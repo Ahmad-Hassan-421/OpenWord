@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: 'Optional semantic version tag (e.g. 1.0.1). Leave blank to auto-version.'
+        description: 'Optional semantic version tag (e.g. 2.1.0). Leave blank to auto-read versionName.'
         required: false
         default: ''
 
@@ -32,6 +32,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
@@ -46,25 +49,57 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
           fi
 
-      - name: Build OpenWord APK
+      - name: Decode release signing keystore if provided
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/openword-release.jks
+            echo "OPENWORD_KEYSTORE_PATH=openword-release.jks" >> "$GITHUB_ENV"
+            echo "signed_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secrets not set; falling back to debug APK."
+            echo "signed_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Unit Tests & Build OpenWord APK
         working-directory: android
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://openword-api.onrender.com' }}
-        run: ./gradlew assembleDebug --no-daemon
+          OPENWORD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OPENWORD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          OPENWORD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew testDebugUnitTest --no-daemon
+          if [ "${{ steps.signing.outputs.signed_release }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
 
       - name: Determine release tag and rename APK
         id: meta
         run: |
           if [ -n "${{ github.event.inputs.release_version }}" ]; then
-            TAG="v${{ github.event.inputs.release_version }}"
+            RAW="${{ github.event.inputs.release_version }}"
+            TAG="v${RAW#v}"
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
             APP_VER=$(grep 'versionName = ' android/app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-            TAG="v${APP_VER:-2.0.0}-r${GITHUB_RUN_NUMBER}"
+            TAG="v${APP_VER:-2.1.0}"
           fi
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/OpenWord-${TAG}.apk"
+          if [ "${{ steps.signing.outputs.signed_release }}" = "true" ]; then
+            SRC_APK="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            SRC_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          cp "$SRC_APK" "dist/OpenWord-${TAG}.apk"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_path=dist/OpenWord-${TAG}.apk" >> "$GITHUB_OUTPUT"
 
@@ -80,7 +115,8 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: OpenWord ${{ steps.meta.outputs.tag }}
           body: |
-            Automated OpenWord Android build (${{ steps.meta.outputs.tag }}).
-            Download directly from **Settings → App Updates** inside OpenWord!
+            OpenWord Android release (${{ steps.meta.outputs.tag }}).
+            Includes layout polish, crisp circular avatar cropper with Neon Object Storage persistence, semantic update checks, and signed in-app updates.
+            Download directly from Settings -> App Updates inside OpenWord.
           files: ${{ steps.meta.outputs.apk_path }}
           make_latest: true

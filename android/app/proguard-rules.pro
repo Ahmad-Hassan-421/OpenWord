@@ -12,3 +12,13 @@
 -keepclasseswithmembers class com.openword.app.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Retrofit / OkHttp
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+-keepclassmembers,allowshrinking,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}
+-keepattributes Exceptions
+-keep class com.openword.app.core.model.** { *; }

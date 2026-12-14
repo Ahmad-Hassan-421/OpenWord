@@ -2,9 +2,12 @@ package com.openword.app.ui.viewmodel
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.openword.app.core.config.AppConfig
 import com.openword.app.core.model.AddEnrollmentRequestDto
 import com.openword.app.core.model.AdminDecisionRequestDto
 import com.openword.app.core.model.AppUpdateInfoDto
@@ -33,6 +36,7 @@ import com.openword.app.core.network.ApiErrorType
 import com.openword.app.core.network.ApiResult
 import com.openword.app.core.network.safeApiCall
 import com.openword.app.core.storage.SessionStore
+import com.openword.app.core.util.VersionComparator
 import com.openword.app.notifications.FcmTokenSync
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +53,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
 import java.io.File
 import java.util.TimeZone
 
@@ -155,6 +160,38 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         bootstrapSession()
     }
 
+    private fun persistSnapshot(
+        user: UserSummary?,
+        enrollments: List<EnrollmentDto>,
+        activeEnrollment: EnrollmentDto?,
+    ) {
+        if (user != null && user.id.isNotBlank()) {
+            sessionStore.saveSessionSnapshot(user, enrollments, activeEnrollment)
+        }
+    }
+
+    fun handleUnauthorizedIfNeeded(throwable: Throwable): Boolean {
+        if (throwable is HttpException && (throwable.code() == 401 || throwable.code() == 403)) {
+            sessionStore.clearSession()
+            _uiState.update {
+                OpenWordUiState(
+                    isBootstrapping = false,
+                    sessionDestination = SessionDestination.LOGIN,
+                    isAuthenticated = false,
+                    languages = it.languages,
+                    soundEnabled = it.soundEnabled,
+                    accountError = if (throwable.code() == 401) {
+                        "Your session expired. Please log in again."
+                    } else {
+                        ApiClient.extractErrorMessage(throwable)
+                    },
+                )
+            }
+            return true
+        }
+        return false
+    }
+
     fun bootstrapSession() {
         viewModelScope.launch {
             _uiState.update { it.copy(isBootstrapping = true) }
@@ -174,6 +211,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             runCatching { api.getMe() }
                 .onSuccess { auth ->
                     FcmTokenSync.syncIfAvailable(getApplication(), sessionStore)
+                    persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                     val dest = if (auth.user.onboardingCompleted) {
                         SessionDestination.HOME
                     } else {
@@ -191,17 +229,38 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     }
                     auth.activeEnrollment?.let { loadRoadmapForEnrollment(it) }
                 }
-                .onFailure {
-                    sessionStore.clearToken()
-                    _uiState.update {
-                        it.copy(
-                            isBootstrapping = false,
-                            isAuthenticated = false,
-                            sessionDestination = SessionDestination.LOGIN,
-                            user = null,
-                            enrollments = emptyList(),
-                            activeEnrollment = null,
-                        )
+                .onFailure { ex ->
+                    val isAuthFailure = ex is HttpException && (ex.code() == 401 || ex.code() == 403)
+                    val cachedUser = sessionStore.getCachedUser()
+                    if (!isAuthFailure && cachedUser != null && cachedUser.onboardingCompleted) {
+                        val cachedEnrollments = sessionStore.getCachedEnrollments()
+                        val cachedActive = sessionStore.getCachedActiveEnrollment()
+                        _uiState.update {
+                            it.copy(
+                                isBootstrapping = false,
+                                isAuthenticated = true,
+                                sessionDestination = SessionDestination.HOME,
+                                user = cachedUser,
+                                enrollments = cachedEnrollments,
+                                activeEnrollment = cachedActive,
+                            )
+                        }
+                        cachedActive?.let { loadRoadmapForEnrollment(it) }
+                    } else {
+                        if (isAuthFailure) {
+                            sessionStore.clearSession()
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isBootstrapping = false,
+                                isAuthenticated = false,
+                                sessionDestination = SessionDestination.LOGIN,
+                                user = null,
+                                enrollments = emptyList(),
+                                activeEnrollment = null,
+                                accountError = if (isAuthFailure) "Your session expired. Please log in again." else null,
+                            )
+                        }
                     }
                 }
         }
@@ -232,6 +291,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 api.login(LoginRequestDto(email = email.trim(), password = password, timezone = tz))
             }.onSuccess { auth ->
                 if (auth.token.isNotBlank()) sessionStore.saveToken(auth.token)
+                persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 FcmTokenSync.syncIfAvailable(getApplication(), sessionStore)
                 val dest = if (auth.user.onboardingCompleted) {
                     SessionDestination.HOME
@@ -282,6 +342,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 )
             }.onSuccess { auth ->
                 if (auth.token.isNotBlank()) sessionStore.saveToken(auth.token)
+                persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 FcmTokenSync.syncIfAvailable(getApplication(), sessionStore)
                 _uiState.update {
                     it.copy(
@@ -372,21 +433,31 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                         timezone = tz,
                     ),
                 )
+                var avatarWarning: String? = null
+                var finalAuth = auth
                 if (pendingAvatarBytes != null && pendingAvatarBytes.isNotEmpty()) {
-                    runCatching {
+                    val uploadRes = runCatching {
                         val reqBody = pendingAvatarBytes.toRequestBody("image/jpeg".toMediaType())
-                        val part = MultipartBody.Part.createFormData("avatar", "avatar.jpg", reqBody)
+                        val part = MultipartBody.Part.createFormData(
+                            "avatar",
+                            "avatar_${System.currentTimeMillis()}.jpg",
+                            reqBody,
+                        )
                         api.uploadAvatar(part)
-                    }.getOrNull()?.let { uploaded ->
-                        return@runCatching auth.copy(
+                    }
+                    uploadRes.onSuccess { uploaded ->
+                        finalAuth = auth.copy(
                             user = uploaded.user,
                             enrollments = uploaded.enrollments,
                             activeEnrollment = uploaded.activeEnrollment,
                         )
+                    }.onFailure { ex ->
+                        avatarWarning = "Account ready, but profile photo could not be uploaded: ${ApiClient.extractErrorMessage(ex)}"
                     }
                 }
-                auth
-            }.onSuccess { auth ->
+                finalAuth to avatarWarning
+            }.onSuccess { (auth, avatarWarning) ->
+                persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 _uiState.update {
                     it.copy(
                         isAuthLoading = false,
@@ -394,6 +465,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                         user = auth.user,
                         enrollments = auth.enrollments,
                         activeEnrollment = auth.activeEnrollment,
+                        accountError = avatarWarning,
                         shouldPromptNotificationPermission = !sessionStore.hasPromptedNotificationPermission(),
                     )
                 }
@@ -519,16 +591,21 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshUserSnapshot() {
         viewModelScope.launch {
-            runCatching { api.getMe() }.onSuccess { auth ->
-                _uiState.update {
-                    it.copy(
-                        user = auth.user,
-                        enrollments = auth.enrollments,
-                        activeEnrollment = auth.activeEnrollment,
-                    )
+            runCatching { api.getMe() }
+                .onSuccess { auth ->
+                    persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
+                    _uiState.update {
+                        it.copy(
+                            user = auth.user,
+                            enrollments = auth.enrollments,
+                            activeEnrollment = auth.activeEnrollment,
+                        )
+                    }
+                    auth.activeEnrollment?.let { loadRoadmapForEnrollment(it, focusCurrentChapter = false) }
                 }
-                auth.activeEnrollment?.let { loadRoadmapForEnrollment(it, focusCurrentChapter = false) }
-            }
+                .onFailure { ex ->
+                    handleUnauthorizedIfNeeded(ex)
+                }
         }
     }
 
@@ -763,6 +840,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 api.addEnrollment(AddEnrollmentRequestDto(languageCode, difficulty))
             }.onSuccess { auth ->
+                persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 _uiState.update {
                     it.copy(
                         isAddingLanguage = false,
@@ -789,6 +867,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 api.activateEnrollment(enrollment.id)
             }.onSuccess { auth ->
+                persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 _uiState.update {
                     it.copy(
                         user = auth.user,
@@ -818,11 +897,16 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             when (
                 val res = safeApiCall {
                     val reqBody = jpegBytes.toRequestBody("image/jpeg".toMediaType())
-                    val part = MultipartBody.Part.createFormData("avatar", "avatar.jpg", reqBody)
+                    val part = MultipartBody.Part.createFormData(
+                        "avatar",
+                        "avatar_${System.currentTimeMillis()}.jpg",
+                        reqBody,
+                    )
                     api.uploadAvatar(part)
                 }
             ) {
                 is ApiResult.Success -> {
+                    persistSnapshot(res.data.user, res.data.enrollments, res.data.activeEnrollment)
                     _uiState.update {
                         it.copy(
                             isUploadingAvatar = false,
@@ -847,6 +931,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(isUploadingAvatar = true, accountError = null, accountMessage = null) }
             when (val res = safeApiCall { api.deleteAvatar() }) {
                 is ApiResult.Success -> {
+                    persistSnapshot(res.data.user, res.data.enrollments, res.data.activeEnrollment)
                     _uiState.update {
                         it.copy(
                             isUploadingAvatar = false,
@@ -883,6 +968,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     ),
                 )
             }.onSuccess { auth ->
+                persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 _uiState.update {
                     it.copy(
                         isSavingAccount = false,
@@ -893,8 +979,10 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }.onFailure { ex ->
-                _uiState.update {
-                    it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex))
+                if (!handleUnauthorizedIfNeeded(ex)) {
+                    _uiState.update {
+                        it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex))
+                    }
                 }
             }
         }
@@ -908,8 +996,10 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             }.onSuccess { res ->
                 _uiState.update { it.copy(isSavingAccount = false, accountMessage = res.message) }
             }.onFailure { ex ->
-                _uiState.update {
-                    it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex))
+                if (!handleUnauthorizedIfNeeded(ex)) {
+                    _uiState.update {
+                        it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex))
+                    }
                 }
             }
         }
@@ -919,6 +1009,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching { api.getMyDifficultyRequests() }
                 .onSuccess { list -> _uiState.update { it.copy(myDifficultyRequests = list) } }
+                .onFailure { ex -> handleUnauthorizedIfNeeded(ex) }
         }
     }
 
@@ -941,8 +1032,10 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(isSavingAccount = false, accountMessage = res.message) }
                 loadMyDifficultyRequests()
             }.onFailure { ex ->
-                _uiState.update {
-                    it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex))
+                if (!handleUnauthorizedIfNeeded(ex)) {
+                    _uiState.update {
+                        it.copy(isSavingAccount = false, accountError = ApiClient.extractErrorMessage(ex))
+                    }
                 }
             }
         }
@@ -1092,14 +1185,15 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(isCheckingUpdate = true, updateStatusMessage = null) }
             runCatching { api.getLatestAppRelease() }
                 .onSuccess { info ->
+                    val newer = info.hasRelease && VersionComparator.isRemoteNewer(info.latestVersion, AppConfig.versionName)
                     _uiState.update {
                         it.copy(
                             isCheckingUpdate = false,
                             appUpdateInfo = info,
-                            updateStatusMessage = if (!info.hasRelease) {
-                                info.releaseTitle
-                            } else {
-                                "Latest GitHub Release: v${info.latestVersion}"
+                            updateStatusMessage = when {
+                                !info.hasRelease -> info.releaseTitle
+                                newer -> "Update available: v${VersionComparator.normalize(info.latestVersion)}"
+                                else -> "No update available"
                             },
                         )
                     }
@@ -1117,19 +1211,48 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
 
     fun downloadAndInstallApk(downloadUrl: String, fileName: String?) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isDownloadingUpdate = true, updateStatusMessage = "Downloading update APK...") }
             val app = getApplication<Application>()
+            if (!app.packageManager.canRequestPackageInstalls()) {
+                _uiState.update {
+                    it.copy(
+                        updateStatusMessage = "Please enable 'Install unknown apps' for OpenWord, then return and tap Download & Install again.",
+                    )
+                }
+                runCatching {
+                    val settingsIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${app.packageName}"),
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    app.startActivity(settingsIntent)
+                }
+                return@launch
+            }
+
+            _uiState.update { it.copy(isDownloadingUpdate = true, updateStatusMessage = "Downloading update APK...") }
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val client = OkHttpClient()
                     val req = Request.Builder().url(downloadUrl).build()
                     val dir = File(app.cacheDir, "updates").apply { mkdirs() }
                     val outFile = File(dir, fileName?.takeIf { it.endsWith(".apk") } ?: "openword-update.apk")
+                    if (outFile.exists()) outFile.delete()
                     client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) error("Download failed (HTTP ${resp.code})")
                         resp.body?.byteStream()?.use { input ->
                             outFile.outputStream().use { output -> input.copyTo(output) }
                         } ?: error("Empty APK response")
+                    }
+                    if (!outFile.exists() || outFile.length() < 1_000_000L) {
+                        outFile.delete()
+                        error("Downloaded APK file is incomplete or corrupted.")
+                    }
+                    @Suppress("DEPRECATION")
+                    val pkgInfo = app.packageManager.getPackageArchiveInfo(outFile.absolutePath, 0)
+                    if (pkgInfo == null || pkgInfo.packageName != app.packageName) {
+                        outFile.delete()
+                        error("APK package verification failed (${pkgInfo?.packageName ?: "invalid archive"}). Please try downloading again.")
                     }
                     outFile
                 }
@@ -1139,7 +1262,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         isDownloadingUpdate = false,
-                        updateStatusMessage = "APK downloaded. Opening Android installer...",
+                        updateStatusMessage = "APK verified. Opening Android installer...",
                     )
                 }
                 runCatching {
@@ -1290,7 +1413,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun logout(onLoggedOut: () -> Unit) {
-        sessionStore.clearToken()
+        sessionStore.clearSession()
         _uiState.update {
             OpenWordUiState(
                 isBootstrapping = false,

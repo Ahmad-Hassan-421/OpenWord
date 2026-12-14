@@ -1,10 +1,10 @@
 package com.openword.app.ui.screen
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,18 +52,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import com.openword.app.R
 import com.openword.app.core.model.ArchivedUserDto
 import com.openword.app.core.model.DifficultyChangeRequestDto
 import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.ListRowSkeleton
 import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.OpenWordAlertDialog
+import com.openword.app.ui.components.OpenWordAvatar
 import com.openword.app.ui.components.OpenWordEmptyState
 import com.openword.app.ui.theme.LocalOpenWordColors
 
@@ -182,7 +181,12 @@ fun AdminPanelScreen(
         }
 
         item(key = "admin_filter_chips", contentType = "chips") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 listOf(
                     "pending" to "Pending",
                     "all" to "All",
@@ -201,6 +205,8 @@ fun AdminPanelScreen(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (sel) Color.White else colors.textSecondary,
+                            softWrap = false,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -283,42 +289,27 @@ fun AdminPanelScreen(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             modifier = Modifier.weight(1f),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .background(colors.bgInteractive)
-                                                    .border(1.dp, colors.cyan.copy(alpha = 0.5f), CircleShape),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                if (!item.userAvatarUrl.isNullOrBlank()) {
-                                                    AsyncImage(
-                                                        model = item.userAvatarUrl,
-                                                        contentDescription = "User Avatar",
-                                                        placeholder = painterResource(id = R.drawable.ic_default_avatar),
-                                                        error = painterResource(id = R.drawable.ic_default_avatar),
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize(),
-                                                    )
-                                                } else {
-                                                    Image(
-                                                        painter = painterResource(id = R.drawable.ic_default_avatar),
-                                                        contentDescription = "Default Avatar",
-                                                        contentScale = ContentScale.Fit,
-                                                        modifier = Modifier.fillMaxSize(),
-                                                    )
-                                                }
-                                            }
-                                            Column {
+                                            OpenWordAvatar(
+                                                avatarUrl = item.userAvatarUrl,
+                                                contentDescription = "User Avatar",
+                                                size = 36.dp,
+                                                borderWidth = 1.dp,
+                                                borderColor = colors.cyan.copy(alpha = 0.5f),
+                                            )
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                 Text(
                                                     text = "${item.userDisplayName} (@${item.userUsername})",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = colors.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
                                                     text = item.userEmail,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = colors.textSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         }
@@ -327,6 +318,8 @@ fun AdminPanelScreen(
                                             style = MaterialTheme.typography.labelLarge,
                                             color = statusColor,
                                             fontWeight = FontWeight.Bold,
+                                            softWrap = false,
+                                            maxLines = 1,
                                         )
                                     }
 
@@ -362,21 +355,23 @@ fun AdminPanelScreen(
                                                 onClick = { onRestoreRequest(item.id, statusFilter) },
                                                 border = BorderStroke(1.dp, colors.emerald),
                                                 shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                                 modifier = Modifier.weight(1f),
                                             ) {
                                                 Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Restore", color = colors.emerald)
+                                                Text("Restore", color = colors.emerald, softWrap = false, maxLines = 1)
                                             }
                                             Button(
                                                 onClick = { onPurgeRequest(item.id, statusFilter) },
                                                 colors = ButtonDefaults.buttonColors(containerColor = colors.coral, contentColor = Color.White),
                                                 shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                                 modifier = Modifier.weight(1f),
                                             ) {
                                                 Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Purge", fontWeight = FontWeight.Bold)
+                                                Text("Purge", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                                             }
                                         }
                                     } else {
@@ -390,11 +385,12 @@ fun AdminPanelScreen(
                                                     onClick = { decisionTarget = item to false },
                                                     border = BorderStroke(1.dp, colors.coral),
                                                     shape = RoundedCornerShape(12.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                                     modifier = Modifier.weight(1f),
                                                 ) {
                                                     Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.coral, modifier = Modifier.size(16.dp))
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("Reject", color = colors.coral)
+                                                    Text("Reject", color = colors.coral, softWrap = false, maxLines = 1)
                                                 }
 
                                                 Button(
@@ -404,11 +400,12 @@ fun AdminPanelScreen(
                                                         contentColor = colors.bgPrimary,
                                                     ),
                                                     shape = RoundedCornerShape(12.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                                     modifier = Modifier.weight(1f),
                                                 ) {
                                                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("Approve", fontWeight = FontWeight.Bold)
+                                                    Text("Approve", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                                                 }
                                             }
                                         }
@@ -420,7 +417,7 @@ fun AdminPanelScreen(
                                         ) {
                                             Icon(Icons.Rounded.Archive, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Soft-Archive Request", color = colors.textSecondary)
+                                            Text("Soft-Archive Request", color = colors.textSecondary, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -474,17 +471,19 @@ fun AdminPanelScreen(
                                             onClick = { onRestoreUser(u.id) },
                                             border = BorderStroke(1.dp, colors.emerald),
                                             shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                             modifier = Modifier.weight(1f),
                                         ) {
-                                            Text("Restore User", color = colors.emerald)
+                                            Text("Restore User", color = colors.emerald, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                         Button(
                                             onClick = { onPurgeUser(u.id) },
                                             colors = ButtonDefaults.buttonColors(containerColor = colors.coral, contentColor = Color.White),
                                             shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                             modifier = Modifier.weight(1f),
                                         ) {
-                                            Text("Purge Permanently", fontWeight = FontWeight.Bold)
+                                            Text("Purge Permanently", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }

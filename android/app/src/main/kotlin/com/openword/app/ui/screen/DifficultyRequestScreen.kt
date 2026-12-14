@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -41,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openword.app.core.model.DifficultyChangeRequestDto
 import com.openword.app.core.model.EnrollmentDto
@@ -82,6 +85,7 @@ fun DifficultyRequestScreen(
             .fillMaxSize()
             .background(colors.bgPrimary)
             .systemBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -142,17 +146,23 @@ fun DifficultyRequestScreen(
                             .border(1.dp, if (sel) colors.cyan else colors.glassStroke, RoundedCornerShape(12.dp))
                             .clickable { selectedEnrollmentId = e.id }
                             .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "${e.languageName} (Level ${e.currentChapterNumber})",
                             color = colors.textPrimary,
                             style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         Text(
                             text = e.difficulty.replaceFirstChar { it.uppercase() },
                             color = colors.amber,
                             style = MaterialTheme.typography.labelLarge,
+                            softWrap = false,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -163,35 +173,42 @@ fun DifficultyRequestScreen(
                     color = colors.amber,
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf("beginner", "intermediate", "advanced", "fluent").forEach { tier ->
-                        val isCurrent = selectedEnrollment?.difficulty == tier
-                        val sel = requestedDifficulty == tier
-                        Text(
-                            text = tier.replaceFirstChar { it.uppercase() }.take(6),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = when {
-                                isCurrent -> colors.textMuted
-                                sel -> colors.bgPrimary
-                                else -> colors.textPrimary
-                            },
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    when {
-                                        isCurrent -> colors.bgPrimary
-                                        sel -> colors.amber
-                                        else -> colors.bgInteractive
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("beginner", "intermediate", "advanced", "fluent").chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            pair.forEach { tier ->
+                                val isCurrent = selectedEnrollment?.difficulty == tier
+                                val sel = requestedDifficulty == tier
+                                Text(
+                                    text = tier.replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = when {
+                                        isCurrent -> colors.textMuted
+                                        sel -> colors.bgPrimary
+                                        else -> colors.textPrimary
                                     },
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            when {
+                                                isCurrent -> colors.bgPrimary
+                                                sel -> colors.amber
+                                                else -> colors.bgInteractive
+                                            },
+                                        )
+                                        .clickable(enabled = !isCurrent) { requestedDifficulty = tier }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
                                 )
-                                .clickable(enabled = !isCurrent) { requestedDifficulty = tier }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                        )
+                            }
+                        }
                     }
                 }
 
@@ -270,18 +287,24 @@ fun DifficultyRequestScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = "${req.languageName} • Level ${req.currentChapterAtRequest}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
                             Text(
                                 text = req.status.uppercase(),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = statusColor,
                                 fontWeight = FontWeight.Bold,
+                                softWrap = false,
+                                maxLines = 1,
                             )
                         }
                         Text(

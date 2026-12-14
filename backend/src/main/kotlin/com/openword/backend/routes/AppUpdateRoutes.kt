@@ -71,7 +71,7 @@ fun Route.appUpdateRoutes() {
             }
             val rel = updateJson.decodeFromString(GitHubRelease.serializer(), response.bodyAsText())
             val apkAsset = rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-            val cleanVersion = rel.tagName.removePrefix("v").ifBlank { "1.0.0" }
+            val cleanVersion = rel.tagName.trim().removePrefix("v").removePrefix("V").ifBlank { "1.0.0" }
             AppUpdateInfoResponse(
                 hasRelease = true,
                 latestVersion = cleanVersion,

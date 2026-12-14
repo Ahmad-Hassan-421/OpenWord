@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,10 +19,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -28,7 +33,6 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LockReset
@@ -64,12 +68,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openword.app.R
 import com.openword.app.core.config.AppConfig
 import com.openword.app.core.model.AppUpdateInfoDto
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.UserSummary
+import com.openword.app.core.util.MarkdownFormatter
+import com.openword.app.core.util.VersionComparator
 import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.OpenWordAlertDialog
 import com.openword.app.ui.components.OpenWordTextField
@@ -149,10 +156,11 @@ fun SettingsScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -161,16 +169,28 @@ fun SettingsScreen(
                             text = "My Languages (${enrollments.size}/10)",
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                     OutlinedButton(
                         onClick = onAddLanguageClick,
                         border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.6f)),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .wrapContentWidth(unbounded = false)
+                            .widthIn(min = 84.dp),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = "Add", tint = colors.cyan, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add", color = colors.cyan)
+                        Text(
+                            text = "Add",
+                            color = colors.cyan,
+                            softWrap = false,
+                            maxLines = 1,
+                        )
                     }
                 }
 
@@ -183,18 +203,22 @@ fun SettingsScreen(
                             .clickable { onSwitchLanguage(enrollment) }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${enrollment.languageName} (${enrollment.nativeName})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (enrollment.isActive) colors.cyan else colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "Difficulty: ${enrollment.difficulty.replaceFirstChar { it.uppercase() }} • Level ${enrollment.currentChapterNumber}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (enrollment.isActive) {
@@ -217,7 +241,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Request Difficulty Change", fontWeight = FontWeight.Bold)
+                    Text("Request Difficulty Change", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -252,7 +276,7 @@ fun SettingsScreen(
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = "Installed: v${AppConfig.versionName} (Build ${AppConfig.versionCode})",
+                            text = "Installed: v${AppConfig.versionName}",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.cyan,
                         )
@@ -267,7 +291,37 @@ fun SettingsScreen(
                     )
                 }
 
-                if (appUpdateInfo != null && appUpdateInfo.hasRelease) {
+                val hasNewerUpdate = appUpdateInfo != null &&
+                    appUpdateInfo.hasRelease &&
+                    VersionComparator.isRemoteNewer(appUpdateInfo.latestVersion, AppConfig.versionName)
+
+                if (appUpdateInfo != null && appUpdateInfo.hasRelease && !hasNewerUpdate) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.emerald.copy(alpha = 0.14f))
+                            .border(1.dp, colors.emerald.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Up to date",
+                            tint = colors.emerald,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "You're on the latest version (v${VersionComparator.normalize(AppConfig.versionName)})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.emerald,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                if (hasNewerUpdate && appUpdateInfo != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -277,12 +331,15 @@ fun SettingsScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "${appUpdateInfo.releaseTitle} (v${appUpdateInfo.latestVersion})",
+                                text = VersionComparator.formatReleaseHeading(
+                                    appUpdateInfo.releaseTitle,
+                                    appUpdateInfo.latestVersion,
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.amber,
                             )
                             Text(
-                                text = appUpdateInfo.releaseNotes,
+                                text = MarkdownFormatter.toAnnotatedString(appUpdateInfo.releaseNotes, codeColor = colors.cyan),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary,
                             )
@@ -304,11 +361,11 @@ fun SettingsScreen(
                             if (isDownloadingUpdate) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.bgPrimary, strokeWidth = 2.dp)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Downloading APK...")
+                                Text("Downloading APK...", softWrap = false, maxLines = 1)
                             } else {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Download & Install Update", fontWeight = FontWeight.Bold)
+                                Text("Download & Install Update", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     } else if (appUpdateInfo.releasePageUrl.isNotBlank()) {
@@ -320,7 +377,7 @@ fun SettingsScreen(
                             border = BorderStroke(1.dp, colors.cyan),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Open GitHub Release Page", color = colors.cyan)
+                            Text("Open GitHub Release Page", color = colors.cyan, softWrap = false, maxLines = 1)
                         }
                     }
                 }
@@ -335,11 +392,11 @@ fun SettingsScreen(
                     if (isCheckingUpdate) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.cyan, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Checking GitHub Releases...", color = colors.cyan)
+                        Text("Checking GitHub Releases...", color = colors.cyan, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Check for App Updates", color = colors.cyan)
+                        Text("Check for App Updates", color = colors.cyan, softWrap = false, maxLines = 1)
                     }
                 }
             }
@@ -367,9 +424,9 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text("Lesson Audio & TTS", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                        Text("Enable spoken prompts during exercises", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                        Text("Enable spoken prompts & SFX during exercises", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                     }
                     Switch(
                         checked = soundEnabled,
@@ -413,7 +470,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Log Out", fontWeight = FontWeight.Bold)
+                    Text("Log Out", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                 }
             }
         }
@@ -435,7 +492,7 @@ fun SettingsScreen(
                     color = colors.textPrimary,
                 )
                 SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.HelpOutline, contentDescription = null, tint = colors.amber) },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, tint = colors.amber) },
                     title = "FAQs",
                     subtitle = "Streaks, 5+1 grammar, unlimited tries & AI cooldowns",
                     onClick = onOpenFaq,
@@ -490,7 +547,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.PauseCircleOutline, contentDescription = null, tint = colors.amber, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Deactivate Account (Soft Delete)", color = colors.amber, fontWeight = FontWeight.SemiBold)
+                    Text("Deactivate Account (Soft Delete)", color = colors.amber, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = { showHardDeleteDialog = true },
@@ -503,7 +560,7 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Delete Account Permanently", fontWeight = FontWeight.Bold)
+                    Text("Delete Account Permanently", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -6,22 +6,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,14 +60,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import com.openword.app.R
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.permissions.rememberGalleryPermissionHandler
@@ -72,6 +73,7 @@ import com.openword.app.core.util.ClipboardHelper
 import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.OpenWordAlertDialog
+import com.openword.app.ui.components.OpenWordAvatar
 import com.openword.app.ui.components.OpenWordTextField
 import com.openword.app.ui.components.ProfileSkeleton
 import com.openword.app.ui.theme.LocalOpenWordColors
@@ -123,9 +125,11 @@ fun ProfileScreen(
         ImageCropperScreen(
             imageUri = pendingCrop,
             isUploading = isUploadingAvatar,
+            errorMessage = errorMessage,
             onSaveCroppedJpeg = { bytes ->
                 onUploadCroppedAvatar(bytes) {
                     cropUri = null
+                    toast.showSuccess("Profile picture updated")
                 }
             },
             onCancel = { cropUri = null },
@@ -137,6 +141,7 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bgPrimary)
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -171,32 +176,18 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .size(96.dp)
-                        .clip(CircleShape)
-                        .background(colors.bgInteractive)
-                        .border(2.dp, colors.cyan, CircleShape)
                         .clickable {
                             requestPhotoPick()
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val activeAvatar = user.avatarUrl
-                    if (!activeAvatar.isNullOrBlank()) {
-                        AsyncImage(
-                            model = activeAvatar,
-                            contentDescription = "Profile Picture",
-                            placeholder = painterResource(id = R.drawable.ic_default_avatar),
-                            error = painterResource(id = R.drawable.ic_default_avatar),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_default_avatar),
-                            contentDescription = "Default Avatar",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    OpenWordAvatar(
+                        avatarUrl = user.avatarUrl,
+                        contentDescription = "Profile Picture",
+                        size = 96.dp,
+                        borderWidth = 2.dp,
+                        borderColor = colors.cyan,
+                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -205,6 +196,8 @@ fun ProfileScreen(
                         enabled = !isUploadingAvatar,
                         border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.6f)),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.wrapContentWidth(),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AddAPhoto,
@@ -213,7 +206,7 @@ fun ProfileScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Change Photo", color = colors.cyan)
+                        Text("Change Photo", color = colors.cyan, softWrap = false, maxLines = 1)
                     }
 
                     OutlinedButton(
@@ -221,6 +214,8 @@ fun ProfileScreen(
                         enabled = !isUploadingAvatar && !user.avatarUrl.isNullOrBlank(),
                         border = BorderStroke(1.dp, colors.glassStroke),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.wrapContentWidth(),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.RestartAlt,
@@ -229,7 +224,7 @@ fun ProfileScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Default", color = colors.textSecondary)
+                        Text("Default", color = colors.textSecondary, softWrap = false, maxLines = 1)
                     }
                 }
 
@@ -346,8 +341,8 @@ fun ProfileScreen(
                 icon = {
                     Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = colors.emerald)
                 },
-                value = "${user.currentPerfectStreak} (Best ${user.bestPerfectStreak})",
-                label = "Perfect Lesson Streak",
+                value = "${user.currentPerfectStreak}",
+                label = "Perfect Streak (Best ${user.bestPerfectStreak})",
                 accent = colors.emerald,
                 modifier = Modifier.weight(1f),
             )
@@ -371,11 +366,12 @@ fun ProfileScreen(
                 onClick = onOpenMistakes,
                 border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = colors.amber, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Mistakes Log", color = colors.amber)
+                Text("Mistakes Log", color = colors.amber, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
             OutlinedButton(
@@ -383,6 +379,7 @@ fun ProfileScreen(
                 enabled = !isExportingData,
                 border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 if (isExportingData) {
@@ -391,7 +388,7 @@ fun ProfileScreen(
                     Icon(Icons.Rounded.Download, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(16.dp))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Download / Copy Data", color = colors.cyan)
+                Text("Export Data", color = colors.cyan, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -423,19 +420,23 @@ fun ProfileScreen(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${enrollment.languageName} • ${enrollment.nativeName}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${enrollment.difficulty.replaceFirstChar { it.uppercase() }} Tier • ${enrollment.languageXp} XP",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Text(
@@ -443,6 +444,8 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.cyan,
                             fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1,
                         )
                     }
                     LinearProgressIndicator(
@@ -548,11 +551,17 @@ private fun ProfileStatTile(
                 style = MaterialTheme.typography.titleLarge,
                 color = accent,
                 fontWeight = FontWeight.ExtraBold,
+                softWrap = false,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
         }
     }

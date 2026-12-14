@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.openword.app.ui.theme.LocalOpenWordColors
@@ -116,9 +118,16 @@ fun OpenWordAlertDialog(
                             enabled = !isLoading,
                             border = BorderStroke(1.dp, colors.glassStroke),
                             shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(dismissText, color = colors.textSecondary)
+                            Text(
+                                text = dismissText,
+                                color = colors.textSecondary,
+                                softWrap = false,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
 
@@ -130,6 +139,7 @@ fun OpenWordAlertDialog(
                             contentColor = if (isDestructive) Color.White else colors.bgPrimary,
                         ),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1.2f),
                     ) {
                         if (isLoading) {
@@ -140,7 +150,13 @@ fun OpenWordAlertDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                         }
-                        Text(confirmText, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = confirmText,
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

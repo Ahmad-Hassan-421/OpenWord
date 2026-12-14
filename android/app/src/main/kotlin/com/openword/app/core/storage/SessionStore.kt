@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.openword.app.core.model.EnrollmentDto
+import com.openword.app.core.model.UserSummary
+import com.openword.app.core.network.ApiClient
+import kotlinx.serialization.encodeToString
 
 class SessionStore(context: Context) {
     private val prefs: SharedPreferences = runCatching {
@@ -31,6 +35,48 @@ class SessionStore(context: Context) {
         prefs.edit().remove(KEY_JWT).apply()
     }
 
+    fun saveSessionSnapshot(
+        user: UserSummary,
+        enrollments: List<EnrollmentDto>,
+        activeEnrollment: EnrollmentDto?,
+    ) {
+        runCatching {
+            val userJson = ApiClient.json.encodeToString(user)
+            val enrollmentsJson = ApiClient.json.encodeToString(enrollments)
+            prefs.edit()
+                .putString(KEY_CACHED_USER, userJson)
+                .putString(KEY_CACHED_ENROLLMENTS, enrollmentsJson)
+                .putString(KEY_CACHED_ACTIVE_ENROLLMENT_ID, activeEnrollment?.id ?: "")
+                .apply()
+        }
+    }
+
+    fun getCachedUser(): UserSummary? {
+        val raw = prefs.getString(KEY_CACHED_USER, null)?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { ApiClient.json.decodeFromString<UserSummary>(raw) }.getOrNull()
+    }
+
+    fun getCachedEnrollments(): List<EnrollmentDto> {
+        val raw = prefs.getString(KEY_CACHED_ENROLLMENTS, null)?.takeIf { it.isNotBlank() } ?: return emptyList()
+        return runCatching { ApiClient.json.decodeFromString<List<EnrollmentDto>>(raw) }.getOrDefault(emptyList())
+    }
+
+    fun getCachedActiveEnrollment(): EnrollmentDto? {
+        val list = getCachedEnrollments()
+        if (list.isEmpty()) return null
+        val activeId = prefs.getString(KEY_CACHED_ACTIVE_ENROLLMENT_ID, null)?.takeIf { it.isNotBlank() }
+        return list.firstOrNull { it.id == activeId } ?: list.firstOrNull { it.isActive } ?: list.firstOrNull()
+    }
+
+    fun clearSession() {
+        prefs.edit()
+            .remove(KEY_JWT)
+            .remove(KEY_CACHED_USER)
+            .remove(KEY_CACHED_ENROLLMENTS)
+            .remove(KEY_CACHED_ACTIVE_ENROLLMENT_ID)
+            .apply()
+    }
+
     fun savePendingFcmToken(token: String) {
         prefs.edit().putString(KEY_FCM, token).apply()
     }
@@ -54,5 +100,8 @@ class SessionStore(context: Context) {
         private const val KEY_FCM = "fcm_token"
         private const val KEY_SOUND = "sound_enabled"
         private const val KEY_NOTIF_PROMPTED = "notif_prompted"
+        private const val KEY_CACHED_USER = "cached_user_json"
+        private const val KEY_CACHED_ENROLLMENTS = "cached_enrollments_json"
+        private const val KEY_CACHED_ACTIVE_ENROLLMENT_ID = "cached_active_enrollment_id"
     }
 }

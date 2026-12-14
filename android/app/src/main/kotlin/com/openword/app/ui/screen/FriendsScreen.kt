@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.util.ClipboardHelper
@@ -153,6 +155,7 @@ fun FriendsScreen(
                         modifier = Modifier.weight(1f),
                         border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
@@ -164,6 +167,9 @@ fun FriendsScreen(
                         Text(
                             text = if (copiedNotice) "Copied!" else "Copy Handle",
                             color = colors.cyan,
+                            softWrap = false,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -181,6 +187,7 @@ fun FriendsScreen(
                             contentColor = colors.textPrimary,
                         ),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
@@ -188,7 +195,12 @@ fun FriendsScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Share Invite")
+                        Text(
+                            text = "Share Invite",
+                            softWrap = false,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

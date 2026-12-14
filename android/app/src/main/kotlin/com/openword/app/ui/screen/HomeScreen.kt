@@ -94,6 +94,7 @@ import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.LessonItemDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.network.ApiErrorType
+import com.openword.app.core.util.MarkdownFormatter
 import com.openword.app.ui.components.HomePathSkeleton
 import com.openword.app.ui.components.ListRowSkeleton
 import com.openword.app.ui.components.LocalToastController
@@ -450,6 +451,8 @@ fun HomeScreen(
                     Text(
                         text = "Level ${activeEnrollment.currentChapterNumber}",
                         fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        maxLines = 1,
                     )
                 }
             }
@@ -550,6 +553,7 @@ fun HomeScreen(
                             onClick = { guidebookToShow = detail.guidebook },
                             border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
                             shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -559,7 +563,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Guidebook", color = colors.amber)
+                            Text("Guidebook", color = colors.amber, softWrap = false, maxLines = 1)
                         }
 
                         val nextLesson = detail.lessons.firstOrNull { !it.isCompleted && it.isUnlocked }
@@ -575,11 +579,18 @@ fun HomeScreen(
                                     contentColor = colors.bgPrimary,
                                 ),
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1.35f),
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Start Lesson ${nextLesson.lessonNumber}", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Start Lesson ${nextLesson.lessonNumber}",
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -640,7 +651,7 @@ fun HomeScreen(
                 }
 
                 Text(
-                    text = activeGuidebook.summary,
+                    text = MarkdownFormatter.toAnnotatedString(activeGuidebook.summary, codeColor = colors.cyan),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -662,7 +673,7 @@ fun HomeScreen(
                                 color = colors.cyan,
                             )
                             Text(
-                                text = rule.explanation,
+                                text = MarkdownFormatter.toAnnotatedString(rule.explanation, codeColor = colors.cyan),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textPrimary,
                             )
@@ -935,7 +946,7 @@ private fun UnitBannerCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Guidebook", style = MaterialTheme.typography.labelMedium, color = unit.accent)
+                    Text("Guidebook", style = MaterialTheme.typography.labelMedium, color = unit.accent, softWrap = false, maxLines = 1)
                 }
             }
 

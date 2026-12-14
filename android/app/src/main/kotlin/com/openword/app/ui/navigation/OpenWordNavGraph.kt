@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -55,6 +56,30 @@ fun OpenWordNavGraph(
     val toastController = remember { OpenWordToastController() }
 
     val currentUser = uiState.user ?: UserSummary()
+
+    LaunchedEffect(uiState.accountError) {
+        val err = uiState.accountError
+        if (!err.isNullOrBlank()) {
+            toastController.showError(err)
+        }
+    }
+
+    LaunchedEffect(uiState.sessionDestination, uiState.isBootstrapping) {
+        if (!uiState.isBootstrapping && !uiState.isAuthenticated && uiState.sessionDestination == SessionDestination.LOGIN) {
+            val currentRoute = navController.currentBackStackEntry?.destination?.route ?: ""
+            if (currentRoute.isNotBlank() &&
+                !currentRoute.contains("Login") &&
+                !currentRoute.contains("SignUp") &&
+                !currentRoute.contains("ForgotPassword") &&
+                !currentRoute.contains("PrivacyPolicy") &&
+                !currentRoute.contains("Splash")
+            ) {
+                navController.navigate(AppRoute.Login) {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalToastController provides toastController) {
     Box(modifier = Modifier.fillMaxSize()) {

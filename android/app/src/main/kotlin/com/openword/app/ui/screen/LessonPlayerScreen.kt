@@ -102,6 +102,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -120,6 +121,7 @@ import com.openword.app.core.network.safeApiCall
 import com.openword.app.core.permissions.PermissionsManager
 import com.openword.app.core.permissions.PermanentlyDeniedPermissionDialog
 import com.openword.app.core.util.ClipboardHelper
+import com.openword.app.core.util.MarkdownFormatter
 import com.openword.app.ui.components.AnimatedLessonProgressBar
 import com.openword.app.ui.components.CelebrationConfettiOverlay
 import com.openword.app.ui.components.ComboStreakBurstOverlay
@@ -612,6 +614,11 @@ fun LessonPlayerScreen(
                 text = if (currentIndex >= initialQueueSize) "Review Mistake" else "Level $chapterNumber • Lesson $lessonNumber",
                 style = MaterialTheme.typography.labelLarge,
                 color = if (currentIndex >= initialQueueSize) colors.coral else colors.cyan,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -636,6 +643,8 @@ fun LessonPlayerScreen(
                             text = if (showTransliteration) "Script+Hint" else "Script Only",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary,
+                            softWrap = false,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -660,6 +669,8 @@ fun LessonPlayerScreen(
                         text = "Guide",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.amber,
+                        softWrap = false,
+                        maxLines = 1,
                     )
                 }
             }
@@ -1302,7 +1313,7 @@ fun LessonPlayerScreen(
 
                         if (!activeFeedback.grammarNote.isNullOrBlank()) {
                             Text(
-                                text = activeFeedback.grammarNote,
+                                text = MarkdownFormatter.toAnnotatedString(activeFeedback.grammarNote, codeColor = colors.cyan),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary,
                             )
@@ -1326,7 +1337,7 @@ fun LessonPlayerScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = aiExplanation!!,
+                                            text = MarkdownFormatter.toAnnotatedString(aiExplanation!!, codeColor = colors.cyan),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colors.textPrimary,
                                         )
@@ -1366,7 +1377,7 @@ fun LessonPlayerScreen(
                                             strokeWidth = 2.dp,
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Asking Gemini AI...", color = colors.cyan)
+                                        Text("Asking Gemini AI...", color = colors.cyan, softWrap = false, maxLines = 1)
                                     } else {
                                         Icon(
                                             imageVector = Icons.Rounded.Psychology,
@@ -1375,7 +1386,7 @@ fun LessonPlayerScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Explain with AI", color = colors.cyan)
+                                        Text("Explain with AI", color = colors.cyan, softWrap = false, maxLines = 1)
                                     }
                                 }
                             }
@@ -1395,7 +1406,7 @@ fun LessonPlayerScreen(
                             ),
                             shape = RoundedCornerShape(14.dp),
                         ) {
-                            Text("Continue", fontWeight = FontWeight.Bold)
+                            Text("Continue", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                         }
                     }
                 }
@@ -1435,6 +1446,8 @@ fun LessonPlayerScreen(
                         text = if (isTeachingCard) "Got It • Continue" else "Check Answer",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        softWrap = false,
+                        maxLines = 1,
                     )
                 }
             }
@@ -1468,7 +1481,7 @@ fun LessonPlayerScreen(
                     )
                 }
                 Text(
-                    text = activeQuestionGuide.hint,
+                    text = MarkdownFormatter.toAnnotatedString(activeQuestionGuide.hint, codeColor = colors.cyan),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.textPrimary,
                 )
@@ -1487,7 +1500,7 @@ fun LessonPlayerScreen(
                 }
                 if (!activeQuestionGuide.keyRule.isNullOrBlank()) {
                     Text(
-                        text = "Key Rule: ${activeQuestionGuide.keyRule}",
+                        text = MarkdownFormatter.toAnnotatedString("Key Rule: ${activeQuestionGuide.keyRule}", codeColor = colors.cyan),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary,
                     )
@@ -1515,7 +1528,7 @@ fun LessonPlayerScreen(
                     color = colors.amber,
                 )
                 Text(
-                    text = activeLesson.guidebook.summary,
+                    text = MarkdownFormatter.toAnnotatedString(activeLesson.guidebook.summary, codeColor = colors.cyan),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -1531,7 +1544,11 @@ fun LessonPlayerScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(rule.title, style = MaterialTheme.typography.titleMedium, color = colors.cyan)
-                            Text(rule.explanation, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Text(
+                                text = MarkdownFormatter.toAnnotatedString(rule.explanation, codeColor = colors.cyan),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textPrimary,
+                            )
                             Text(rule.exampleTarget, style = MaterialTheme.typography.bodyLarge, color = colors.amber)
                             if (!rule.exampleTransliteration.isNullOrBlank()) {
                                 Text(rule.exampleTransliteration, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)

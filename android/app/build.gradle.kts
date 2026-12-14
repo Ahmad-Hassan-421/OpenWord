@@ -24,6 +24,31 @@ val apiBaseUrl: String = (
         ?: "http://10.0.2.2:8080"
     ).trim().trimEnd('/')
 
+val keystorePathProp: String? = (
+    localProps.getProperty("OPENWORD_KEYSTORE_PATH")
+        ?: System.getenv("OPENWORD_KEYSTORE_PATH")
+    )?.trim()?.takeIf { it.isNotBlank() }
+val keystorePasswordProp: String? = (
+    localProps.getProperty("OPENWORD_KEYSTORE_PASSWORD")
+        ?: System.getenv("OPENWORD_KEYSTORE_PASSWORD")
+    )?.trim()?.takeIf { it.isNotBlank() }
+val keyAliasProp: String? = (
+    localProps.getProperty("OPENWORD_KEY_ALIAS")
+        ?: System.getenv("OPENWORD_KEY_ALIAS")
+    )?.trim()?.takeIf { it.isNotBlank() }
+val keyPasswordProp: String? = (
+    localProps.getProperty("OPENWORD_KEY_PASSWORD")
+        ?: System.getenv("OPENWORD_KEY_PASSWORD")
+    )?.trim()?.takeIf { it.isNotBlank() }
+val resolvedKeystoreFile = keystorePathProp?.let { path ->
+    val direct = file(path)
+    if (direct.exists()) direct else rootProject.file(path)
+}?.takeIf { it.exists() }
+val hasReleaseSigning = resolvedKeystoreFile != null &&
+    keystorePasswordProp != null &&
+    keyAliasProp != null &&
+    keyPasswordProp != null
+
 android {
     namespace = "com.openword.app"
     compileSdk = 35
@@ -32,11 +57,22 @@ android {
         applicationId = "com.openword.ap"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = resolvedKeystoreFile
+                storePassword = keystorePasswordProp
+                keyAlias = keyAliasProp
+                keyPassword = keyPasswordProp
+            }
+        }
     }
 
     buildTypes {
@@ -47,9 +83,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

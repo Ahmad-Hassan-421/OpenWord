@@ -103,7 +103,7 @@ fun AboutScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "Version ${AppConfig.versionName} (Build ${AppConfig.versionCode})",
+                    text = "v${AppConfig.versionName}",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.cyan,
                 )
