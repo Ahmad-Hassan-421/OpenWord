@@ -95,6 +95,8 @@ fun ProfileScreen(
     onOpenMistakes: () -> Unit = {},
     onExportData: () -> Unit = {},
     onClearExportedData: () -> Unit = {},
+    onCropActiveChanged: (Boolean) -> Unit = {},
+    onClearMessages: () -> Unit = {},
 ) {
     val colors = LocalOpenWordColors.current
     val context = LocalContext.current
@@ -109,10 +111,15 @@ fun ProfileScreen(
     var cropUri by remember { mutableStateOf<Uri?>(null) }
     var copiedHandle by remember { mutableStateOf(false) }
 
+    LaunchedEffect(cropUri) {
+        onCropActiveChanged(cropUri != null)
+    }
+
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
+            onClearMessages()
             cropUri = uri
         }
     }
@@ -127,12 +134,16 @@ fun ProfileScreen(
             isUploading = isUploadingAvatar,
             errorMessage = errorMessage,
             onSaveCroppedJpeg = { bytes ->
+                onClearMessages()
                 onUploadCroppedAvatar(bytes) {
                     cropUri = null
                     toast.showSuccess("Profile picture updated")
                 }
             },
-            onCancel = { cropUri = null },
+            onCancel = {
+                onClearMessages()
+                cropUri = null
+            },
         )
         return
     }

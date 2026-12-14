@@ -7,7 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -360,26 +362,29 @@ fun OpenWordNavGraph(
         }
 
         composable<AppRoute.Profile> {
+            var isProfileCropping by remember { mutableStateOf(false) }
             Column(modifier = Modifier.fillMaxSize()) {
-                OpenWordTopBar(
-                    user = currentUser,
-                    activeTab = null,
-                    enrollments = uiState.enrollments,
-                    activeEnrollment = uiState.activeEnrollment,
-                    onProfileClick = {},
-                    onTabSelected = { tab ->
-                        when (tab) {
-                            TopNavTab.LEARN -> navController.navigate(AppRoute.Home) {
-                                popUpTo(AppRoute.Home) { inclusive = true }
+                if (!isProfileCropping) {
+                    OpenWordTopBar(
+                        user = currentUser,
+                        activeTab = null,
+                        enrollments = uiState.enrollments,
+                        activeEnrollment = uiState.activeEnrollment,
+                        onProfileClick = {},
+                        onTabSelected = { tab ->
+                            when (tab) {
+                                TopNavTab.LEARN -> navController.navigate(AppRoute.Home) {
+                                    popUpTo(AppRoute.Home) { inclusive = true }
+                                }
+                                TopNavTab.FRIENDS -> navController.navigate(AppRoute.Friends)
+                                TopNavTab.SETTINGS -> navController.navigate(AppRoute.Settings)
+                                TopNavTab.ADMIN -> navController.navigate(AppRoute.Admin)
                             }
-                            TopNavTab.FRIENDS -> navController.navigate(AppRoute.Friends)
-                            TopNavTab.SETTINGS -> navController.navigate(AppRoute.Settings)
-                            TopNavTab.ADMIN -> navController.navigate(AppRoute.Admin)
-                        }
-                    },
-                    onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
-                    onAddLanguageClick = { viewModel.openAddLanguageModal() },
-                )
+                        },
+                        onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
+                        onAddLanguageClick = { viewModel.openAddLanguageModal() },
+                    )
+                }
                 ProfileScreen(
                     user = currentUser,
                     enrollments = uiState.enrollments,
@@ -408,6 +413,8 @@ fun OpenWordNavGraph(
                     },
                     onExportData = { viewModel.exportUserData() },
                     onClearExportedData = { viewModel.clearExportedData() },
+                    onCropActiveChanged = { isProfileCropping = it },
+                    onClearMessages = { viewModel.clearAccountMessages() },
                 )
             }
         }

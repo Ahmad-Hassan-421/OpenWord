@@ -116,7 +116,7 @@ jobs:
           name: OpenWord ${{ steps.meta.outputs.tag }}
           body: |
             OpenWord Android release (${{ steps.meta.outputs.tag }}).
-            Includes layout polish, crisp circular avatar cropper with Neon Object Storage persistence, semantic update checks, and signed in-app updates.
+            Includes layout polish, distraction-free circular avatar cropper with Neon Object Storage persistence, semantic update checks, and signed in-app updates.
             Download directly from Settings -> App Updates inside OpenWord.
           files: ${{ steps.meta.outputs.apk_path }}
           make_latest: true

@@ -25,6 +25,8 @@ data class HealthResponse(
     val databaseMessage: String,
     val supportedLanguagesCount: Int,
     val missingEnvKeys: List<String>,
+    val objectStorage: String,
+    val missingObjectStorageKeys: List<String>,
 )
 
 fun Route.healthRoutes(envConfig: EnvConfig) {
@@ -47,6 +49,12 @@ fun Route.healthRoutes(envConfig: EnvConfig) {
         val dbHealth = DatabaseFactory.checkHealth()
         val overallStatus = if (dbHealth.connected) "ok" else "degraded"
         val httpStatus = if (dbHealth.connected) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable
+        val missingStorageKeys = buildList {
+            if (envConfig.awsEndpointUrlS3.isBlank()) add("AWS_ENDPOINT_URL_S3")
+            if (envConfig.awsAccessKeyId.isBlank()) add("AWS_ACCESS_KEY_ID")
+            if (envConfig.awsSecretAccessKey.isBlank()) add("AWS_SECRET_ACCESS_KEY")
+            if (envConfig.avatarBucketName.isBlank()) add("AVATAR_BUCKET_NAME")
+        }
 
         call.respond(
             httpStatus,
@@ -58,6 +66,8 @@ fun Route.healthRoutes(envConfig: EnvConfig) {
                 databaseMessage = dbHealth.message,
                 supportedLanguagesCount = dbHealth.languageCount,
                 missingEnvKeys = envConfig.missingKeys,
+                objectStorage = if (envConfig.isObjectStorageConfigured) "configured" else "not_configured",
+                missingObjectStorageKeys = missingStorageKeys,
             ),
         )
     }
