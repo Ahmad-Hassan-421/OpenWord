@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -52,11 +53,15 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FindReplace
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -91,6 +96,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -736,38 +742,42 @@ private fun LessonSteppingStoneNode(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
     ) {
-        val maxOffsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 58.dp.toPx() }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val maxOffsetPx = with(density) { 54.dp.toPx() }
+        val nodeRadiusPx = with(density) { (nodeSize / 2).toPx() }
         val centerPx = constraints.maxWidth / 2f
         val xShiftPx = (row.curveX * maxOffsetPx).roundToInt()
 
-        // Glowing S-curve connector lines
+        // Background winding S-curve connector strictly behind opaque nodes and label cards
         Canvas(modifier = Modifier.matchParentSize()) {
-            val cy = size.height / 2f
+            val circleCenterY = size.height * 0.40f
             val curX = centerPx + row.curveX * maxOffsetPx
             row.prevCurveX?.let { prev ->
                 val prevX = centerPx + prev * maxOffsetPx
+                val endY = (circleCenterY - nodeRadiusPx * 0.9f).coerceAtLeast(8f)
                 val path = Path().apply {
                     moveTo(prevX, 0f)
-                    cubicTo(prevX, cy * 0.45f, curX, cy * 0.55f, curX, cy)
+                    cubicTo(prevX, endY * 0.48f, curX, endY * 0.56f, curX, endY)
                 }
                 drawPath(
                     path = path,
                     color = if (lesson.isUnlocked) nodeAccent.copy(alpha = 0.45f) else colors.glassStroke.copy(alpha = 0.45f),
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
+                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
             row.nextCurveX?.let { next ->
                 val nextX = centerPx + next * maxOffsetPx
+                val startY = (circleCenterY + nodeRadiusPx * 0.9f).coerceAtMost(size.height - 8f)
                 val path = Path().apply {
-                    moveTo(curX, cy)
-                    cubicTo(curX, cy + (size.height - cy) * 0.45f, nextX, cy + (size.height - cy) * 0.55f, nextX, size.height)
+                    moveTo(curX, startY)
+                    cubicTo(curX, startY + (size.height - startY) * 0.48f, nextX, startY + (size.height - startY) * 0.56f, nextX, size.height)
                 }
                 drawPath(
                     path = path,
                     color = if (lesson.isCompleted) colors.emerald.copy(alpha = 0.45f) else colors.glassStroke.copy(alpha = 0.4f),
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
+                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
         }
@@ -817,10 +827,12 @@ private fun LessonSteppingStoneNode(
                     )
                 }
 
+                // Opaque dark core circle prevents connector curves from ever cutting behind icons/numbers
                 Box(
                     modifier = Modifier
                         .size(nodeSize)
                         .clip(CircleShape)
+                        .background(colors.bgPrimary)
                         .background(fillBg)
                         .border(if (row.isActiveNext) 2.5.dp else 1.8.dp, nodeAccent, CircleShape)
                         .clickable(
@@ -856,48 +868,64 @@ private fun LessonSteppingStoneNode(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            // Opaque label card below node keeps badges & titles completely clear of connector lines
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 148.dp, max = 232.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.bgPrimary.copy(alpha = 0.96f))
+                    .border(1.dp, colors.glassStroke.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(
-                    text = visual.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (lesson.isUnlocked) visual.color else colors.textMuted,
-                    fontWeight = FontWeight.Bold,
-                    softWrap = false,
-                    maxLines = 1,
-                )
-                if (lesson.isCompleted && lesson.bestAccuracy > 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     Text(
-                        text = "${lesson.bestAccuracy}%",
+                        text = visual.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.emerald,
+                        color = if (lesson.isUnlocked) visual.color else colors.textMuted,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colors.emerald.copy(alpha = 0.16f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                        softWrap = false,
+                        maxLines = 1,
                     )
+                    if (lesson.isCompleted && lesson.bestAccuracy > 0) {
+                        Text(
+                            text = "${lesson.bestAccuracy}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.emerald,
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.emerald.copy(alpha = 0.16f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
                 }
-            }
 
-            Text(
-                text = lesson.title,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (lesson.isUnlocked) colors.textPrimary else colors.textMuted,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (lesson.microTopic.isNotBlank()) {
                 Text(
-                    text = lesson.microTopic,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                    maxLines = 1,
+                    text = lesson.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (lesson.isUnlocked) colors.textPrimary else colors.textMuted,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (lesson.microTopic.isNotBlank()) {
+                    Text(
+                        text = lesson.microTopic,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -908,17 +936,33 @@ private fun archetypeVisual(
     isGrammar: Boolean,
     colors: com.openword.app.ui.theme.OpenWordColors,
 ): ArchetypeVisual {
+    val listeningColor = Color(0xFF7B8BFF)
     return when (archetype.trim().uppercase()) {
         "VOCAB_INTRO" -> ArchetypeVisual("Vocab Intro", Icons.Rounded.Star, colors.cyan)
-        "LISTENING_LAB" -> ArchetypeVisual("Listening Lab", Icons.Rounded.Headphones, colors.indigo)
+        "WORD_BUILDER" -> ArchetypeVisual("Word Builder", Icons.Rounded.AutoAwesome, colors.cyan)
+        "MICRO_GRAMMAR" -> ArchetypeVisual("Pattern Tip", Icons.Rounded.School, colors.violet)
+        "LISTENING_LAB" -> ArchetypeVisual("Listening Lab", Icons.Rounded.Headphones, listeningColor)
+        "LISTENING_DRILL" -> ArchetypeVisual("Audio Drill", Icons.Rounded.Headphones, listeningColor)
+        "SECTION_REVIEW" -> ArchetypeVisual("Section Review", Icons.Rounded.Bolt, colors.emerald)
         "READING_CORNER" -> ArchetypeVisual("Reading Corner", Icons.Rounded.AutoStories, colors.amber)
-        "STORY_DIALOGUE" -> ArchetypeVisual("Story", Icons.Rounded.ChatBubbleOutline, colors.coral)
-        "CONVERSATION_DRILL" -> ArchetypeVisual("Dialogue", Icons.Rounded.ChatBubbleOutline, colors.coral)
-        "GRAMMAR_BUILDER" -> ArchetypeVisual("Grammar", Icons.Rounded.School, colors.violet)
-        "SPEED_REVIEW" -> ArchetypeVisual("Speed Review", Icons.Rounded.Bolt, colors.emerald)
+        "CONVERSATION_PRACTICE", "CONVERSATION_DRILL" -> ArchetypeVisual("Conversation", Icons.Rounded.ChatBubbleOutline, colors.coral)
+        "READING_LISTENING_MIX" -> ArchetypeVisual("Read & Listen", Icons.Rounded.GraphicEq, colors.cyan)
+        "BIDIRECTIONAL_DRILL" -> ArchetypeVisual("Two-Way Drill", Icons.Rounded.Translate, colors.cyan)
+        "SCENARIO_PRACTICE" -> ArchetypeVisual("Real Scenario", Icons.Rounded.ChatBubbleOutline, colors.coral)
+        "SPEAKING_STUDIO" -> ArchetypeVisual("Speaking Lab", Icons.Rounded.Mic, colors.coral)
+        "GRAMMAR_IN_CONTEXT", "GRAMMAR_BUILDER" -> ArchetypeVisual("Grammar Drill", Icons.Rounded.School, colors.violet)
+        "DIALOGUE_STORY", "STORY_DIALOGUE" -> ArchetypeVisual("Story", Icons.Rounded.ChatBubbleOutline, colors.coral)
         "CHAPTER_CHECKPOINT" -> ArchetypeVisual("Checkpoint", Icons.Rounded.EmojiEvents, colors.amber)
+        "GRAMMAR_RULE_INTRO" -> ArchetypeVisual("Rule Blueprint", Icons.Rounded.School, colors.violet)
+        "CONJUGATION_DRILL" -> ArchetypeVisual("Form Drill", Icons.Rounded.School, colors.violet)
+        "CLOZE_BUILDER" -> ArchetypeVisual("Clause Builder", Icons.Rounded.AutoAwesome, colors.violet)
+        "LISTENING_GRAMMAR", "SPOKEN_SYNTAX_LAB" -> ArchetypeVisual("Audio Syntax", Icons.Rounded.Headphones, listeningColor)
+        "EXPANDED_RULES", "SYNTAX_TRANSFORMS" -> ArchetypeVisual("Syntax Lab", Icons.Rounded.School, colors.violet)
+        "READING_GRAMMAR", "APPLIED_READING" -> ArchetypeVisual("Reading Grammar", Icons.Rounded.AutoStories, colors.amber)
+        "SPOT_THE_MISTAKE" -> ArchetypeVisual("Spot Mistake", Icons.Rounded.FindReplace, colors.coral)
+        "SPEED_REVIEW" -> ArchetypeVisual("Speed Review", Icons.Rounded.Bolt, colors.emerald)
         else -> ArchetypeVisual(
-            if (isGrammar) "Grammar Drill" else "Mixed Practice",
+            if (isGrammar) "Grammar Drill" else "Practice",
             Icons.Rounded.AutoAwesome,
             if (isGrammar) colors.violet else colors.cyan,
         )

@@ -34,7 +34,6 @@ import com.openword.app.core.model.RequestOtpRequestDto
 import com.openword.app.core.model.ResetPasswordRequestDto
 import com.openword.app.core.model.SignUpRequestDto
 import com.openword.app.core.model.UpdateProfileRequestDto
-import com.openword.app.core.model.UserMistakeDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.model.VerifyOtpRequestDto
 import com.openword.app.core.network.ApiClient
@@ -121,14 +120,6 @@ data class OpenWordUiState(
     val adminArchivedUsers: List<ArchivedUserDto> = emptyList(),
     val adminLastArchivedRequestId: String? = null,
     val isAdminLoading: Boolean = false,
-    val mistakes: List<UserMistakeDto> = emptyList(),
-    val mistakesPage: Int = 1,
-    val mistakesHasMore: Boolean = false,
-    val isMistakesLoading: Boolean = false,
-    val mistakesError: String? = null,
-    val mistakesErrorType: ApiErrorType? = null,
-    val exportedDataJson: String? = null,
-    val isExportingData: Boolean = false,
     val shouldPromptNotificationPermission: Boolean = false,
     val aiCooldownRetrySeconds: Long? = null,
     val aiCooldownNextRefillAt: String? = null,
@@ -1082,77 +1073,6 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     fun markNotificationPermissionPrompted() {
         sessionStore.setPromptedNotificationPermission()
         _uiState.update { it.copy(shouldPromptNotificationPermission = false) }
-    }
-
-    fun exportUserData() {
-        viewModelScope.launch(globalCoroutineExceptionHandler) {
-            _uiState.update { it.copy(isExportingData = true, accountError = null) }
-            when (val res = safeApiCall { api.exportUserData() }) {
-                is ApiResult.Success -> {
-                    val pretty = ApiClient.json.encodeToString(
-                        com.openword.app.core.model.UserExportDataDto.serializer(),
-                        res.data,
-                    )
-                    _uiState.update { it.copy(isExportingData = false, exportedDataJson = pretty) }
-                }
-                is ApiResult.Error -> {
-                    _uiState.update { it.copy(isExportingData = false, accountError = res.message) }
-                }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    fun clearExportedData() {
-        _uiState.update { it.copy(exportedDataJson = null) }
-    }
-
-    fun loadMistakes(page: Int = 1) {
-        viewModelScope.launch(globalCoroutineExceptionHandler) {
-            _uiState.update { it.copy(isMistakesLoading = true, mistakesError = null, mistakesErrorType = null) }
-            when (val res = safeApiCall { api.getMistakes(page = page, pageSize = 25) }) {
-                is ApiResult.Success -> {
-                    val paged = res.data
-                    _uiState.update { state ->
-                        val merged = if (page <= 1) {
-                            paged.items
-                        } else {
-                            (state.mistakes + paged.items).distinctBy { it.id }
-                        }
-                        state.copy(
-                            isMistakesLoading = false,
-                            mistakes = merged,
-                            mistakesPage = paged.page,
-                            mistakesHasMore = paged.hasMore,
-                        )
-                    }
-                }
-                is ApiResult.Error -> {
-                    _uiState.update {
-                        it.copy(isMistakesLoading = false, mistakesError = res.message, mistakesErrorType = res.type)
-                    }
-                }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    fun archiveMistake(id: String, onArchived: (undo: () -> Unit) -> Unit) {
-        viewModelScope.launch(globalCoroutineExceptionHandler) {
-            when (safeApiCall { api.softDeleteMistake(id) }) {
-                is ApiResult.Success -> {
-                    loadMistakes(page = 1)
-                    onArchived {
-                        viewModelScope.launch(globalCoroutineExceptionHandler) {
-                            api.restoreMistake(id)
-                            loadMistakes(page = 1)
-                        }
-                    }
-                }
-                is ApiResult.Error -> Unit
-                ApiResult.Loading -> Unit
-            }
-        }
     }
 
     fun approveAdminRequest(id: String, note: String?, statusFilter: String) {

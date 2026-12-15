@@ -99,7 +99,7 @@ data class EnvConfig(
                 databaseUser = get("DATABASE_USER"),
                 databasePassword = get("DATABASE_PASSWORD"),
                 geminiApiKey = get("GEMINI_API_KEY"),
-                geminiModel = get("GEMINI_MODEL", "gemini-2.5-flash"),
+                geminiModel = get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
                 brevoApiKey = get("BREVO_API_KEY"),
                 brevoSenderEmail = get("BREVO_SENDER_EMAIL"),
                 brevoSenderName = get("BREVO_SENDER_NAME", "OpenWord"),

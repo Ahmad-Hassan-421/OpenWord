@@ -40,7 +40,6 @@ import com.openword.app.ui.screen.FriendsScreen
 import com.openword.app.ui.screen.HomeScreen
 import com.openword.app.ui.screen.LessonPlayerScreen
 import com.openword.app.ui.screen.LoginScreen
-import com.openword.app.ui.screen.MistakesScreen
 import com.openword.app.ui.screen.OnboardingScreen
 import com.openword.app.ui.screen.PrivacyPolicyScreen
 import com.openword.app.ui.screen.ProfileScreen
@@ -401,8 +400,6 @@ fun OpenWordNavGraph(
                     enrollments = uiState.enrollments,
                     isSaving = uiState.isSavingAccount,
                     isUploadingAvatar = uiState.isUploadingAvatar,
-                    isExportingData = uiState.isExportingData,
-                    exportedDataJson = uiState.exportedDataJson,
                     successMessage = uiState.accountMessage,
                     errorMessage = uiState.accountError,
                     onSaveProfile = { name, avatar, reset ->
@@ -418,12 +415,6 @@ fun OpenWordNavGraph(
                             popUpTo(AppRoute.Home) { inclusive = true }
                         }
                     },
-                    onOpenMistakes = {
-                        viewModel.loadMistakes(1)
-                        navController.navigate(AppRoute.Mistakes)
-                    },
-                    onExportData = { viewModel.exportUserData() },
-                    onClearExportedData = { viewModel.clearExportedData() },
                     onCropActiveChanged = { isProfileCropping = it },
                     onClearMessages = { viewModel.clearAccountMessages() },
                 )
@@ -499,20 +490,6 @@ fun OpenWordNavGraph(
                 onSubmit = { name, email, subject, message ->
                     viewModel.submitContactSupport(name, email, subject, message)
                 },
-                onBack = { navController.popBackStack() },
-            )
-        }
-
-        composable<AppRoute.Mistakes> {
-            MistakesScreen(
-                mistakes = uiState.mistakes,
-                isLoading = uiState.isMistakesLoading,
-                hasMore = uiState.mistakesHasMore,
-                errorType = uiState.mistakesErrorType,
-                errorMessage = uiState.mistakesError,
-                onRefresh = { viewModel.loadMistakes(1) },
-                onLoadNextPage = { viewModel.loadMistakes(uiState.mistakesPage + 1) },
-                onArchiveMistake = { id, onArchived -> viewModel.archiveMistake(id, onArchived) },
                 onBack = { navController.popBackStack() },
             )
         }

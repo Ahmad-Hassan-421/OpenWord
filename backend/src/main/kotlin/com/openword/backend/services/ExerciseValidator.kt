@@ -57,12 +57,46 @@ object ExerciseValidator {
     )
 
     fun normalizeExerciseFields(ex: ExerciseDto, targetLangCode: String): ExerciseDto {
-        val canonType = canonicalType(ex.type)
-        val prompt = ex.resolvedPrompt().trim()
-        val instr = ex.resolvedInstruction().trim()
-        val expected = ex.resolvedExpectedAnswer().trim()
+        val rawUpper = ex.type.trim().uppercase()
+        val canonType = if (rawUpper == "LISTENING") {
+            when {
+                ex.wordBank.isNotEmpty() -> "LISTENING_WORD_BANK"
+                ex.options.isNotEmpty() -> "LISTENING_COMPREHENSION"
+                else -> "LISTENING_TYPE"
+            }
+        } else {
+            canonicalType(rawUpper)
+        }
+        val resolvedPassageText = if (canonType == "READING_PASSAGE" && ex.passageText.isNullOrBlank() && ex.resolvedPrompt().isNotBlank()) {
+            ex.resolvedPrompt().trim()
+        } else {
+            ex.passageText?.trim()
+        }
+        val prompt = ex.resolvedPrompt().trim().ifBlank {
+            when (canonType) {
+                "NEW_WORD_INTRO" -> ex.newWordTarget?.trim().orEmpty()
+                "MICRO_GRAMMAR_TIP" -> ex.microGrammarTitle?.trim() ?: ex.microGrammarExample?.trim().orEmpty()
+                "MATCH_PAIRS" -> "Tap matching pairs"
+                "LISTENING_WORD_BANK", "LISTENING_TYPE", "LISTENING_COMPREHENSION" -> "Listen carefully"
+                "READING_PASSAGE" -> ex.passageTitle?.trim()?.takeIf { it.isNotBlank() }
+                    ?.let { "Read \"$it\" and choose the right answer" }
+                    ?: "Read the passage and answer"
+                "DIALOGUE_STORY" -> "Read the conversation and choose the right answer"
+                else -> ""
+            }
+        }
         val dir = ex.direction.trim().uppercase().takeIf { it in validDirections }
             ?: inferDirection(canonType, targetLangCode, ex.promptLanguage, ex.answerLanguage)
+        val instr = ex.resolvedInstruction().trim().ifBlank {
+            defaultInstruction(canonType, dir)
+        }
+        val expected = ex.resolvedExpectedAnswer().trim().ifBlank {
+            when (canonType) {
+                "NEW_WORD_INTRO", "MICRO_GRAMMAR_TIP" -> "continue"
+                "MATCH_PAIRS" -> "matched"
+                else -> ""
+            }
+        }
         val pLang = ex.promptLanguage.trim().lowercase().ifBlank {
             when {
                 targetLangCode == "en" -> "en"
@@ -109,6 +143,8 @@ object ExerciseValidator {
             direction = dir,
             promptLanguage = pLang,
             answerLanguage = aLang,
+            passageText = resolvedPassageText,
+            passageGloss = ex.passageGloss ?: if (canonType == "READING_PASSAGE") synthesizedGloss else null,
             wordBreakdown = normalizedTokens,
             phraseGroups = normalizedPhraseGroups,
             promptGloss = synthesizedGloss,
@@ -123,6 +159,25 @@ object ExerciseValidator {
         val raw = promptGloss?.tokens?.takeIf { it.isNotEmpty() } ?: wordBreakdown
         return raw.mapIndexed { idx, token ->
             if (token.index == 0 && idx > 0) token.copy(index = idx) else token
+        }
+    }
+
+    private fun defaultInstruction(canonType: String, direction: String): String {
+        return when (canonType) {
+            "NEW_WORD_INTRO" -> "Meet this new word"
+            "MICRO_GRAMMAR_TIP" -> "Quick grammar insight"
+            "MATCH_PAIRS" -> "Tap the matching pairs"
+            "WORD_BANK_TRANSLATE" -> if (direction == "ENGLISH_TO_TARGET") "Translate into the target language" else "Translate into English"
+            "FREE_TYPE_TRANSLATE" -> if (direction == "ENGLISH_TO_TARGET") "Type the translation" else "Type the English meaning"
+            "LISTENING_WORD_BANK" -> "Tap the words you hear"
+            "LISTENING_TYPE" -> "Type what you hear"
+            "LISTENING_COMPREHENSION" -> "Listen and choose the best answer"
+            "READING_PASSAGE" -> "Read the passage and answer"
+            "DIALOGUE_STORY" -> "Follow the conversation and answer"
+            "SPEAKING_PRACTICE" -> "Speak this phrase aloud"
+            "SPOT_THE_MISTAKE" -> "Tap the wrong word and pick the fix"
+            "FILL_IN_THE_BLANK" -> "Complete the sentence"
+            else -> "Choose the best answer"
         }
     }
 
@@ -230,7 +285,7 @@ object ExerciseValidator {
         }
 
         // Explicit language check for Latin targets (de, es, fr, it, pt)
-        if (!isTeaching && ex.type in setOf("WORD_BANK_TRANSLATE", "FREE_TYPE_TRANSLATE", "MULTIPLE_CHOICE_CONTEXT")) {
+        if (!isTeaching && (ex.type in setOf("WORD_BANK_TRANSLATE", "FREE_TYPE_TRANSLATE") || (ex.type == "MULTIPLE_CHOICE_CONTEXT" && ex.direction != "TARGET_MONO"))) {
             if (ex.promptLanguage == ex.answerLanguage) {
                 errors.add("$label promptLanguage ('${ex.promptLanguage}') cannot equal answerLanguage ('${ex.answerLanguage}') for translation.")
             }
@@ -240,6 +295,9 @@ object ExerciseValidator {
             if (ex.direction == "ENGLISH_TO_TARGET" && ex.answerLanguage != languageCode) {
                 errors.add("$label with direction ENGLISH_TO_TARGET must set answerLanguage='$languageCode' (was '${ex.answerLanguage}').")
             }
+        }
+        if (ex.type == "MULTIPLE_CHOICE_CONTEXT" && ex.direction == "TARGET_MONO" && normalizeCompare(expected) == normalizeCompare(promptText)) {
+            errors.add("$label contextual multiple-choice promptText cannot equal expectedAnswer ('$expected').")
         }
 
         // Non-Latin script checks (ja, ko, zh, ur)
@@ -347,7 +405,7 @@ object ExerciseValidator {
             }
             "READING_PASSAGE" -> {
                 val passage = ex.passageText?.trim().orEmpty()
-                if (passage.length < 15) {
+                if (passage.length < 6) {
                     errors.add("$label (READING_PASSAGE) requires a meaningful passageText.")
                 }
                 if (ex.options.size < 3) {

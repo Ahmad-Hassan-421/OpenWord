@@ -67,87 +67,129 @@ object DatabaseFactory {
             }
 
             val ds = HikariDataSource(hikariConfig)
-            dataSource = ds
             Database.connect(ds)
 
-            transaction {
-                SchemaUtils.createMissingTablesAndColumns(SchemaMigrationsTable)
+            try {
+                transaction {
+                    SchemaUtils.createMissingTablesAndColumns(SchemaMigrationsTable)
 
-                val v2Applied = SchemaMigrationsTable
-                    .selectAll()
-                    .where { SchemaMigrationsTable.id eq "v2_clean_slate_001" }
-                    .count() > 0
+                    val v2Applied = SchemaMigrationsTable
+                        .selectAll()
+                        .where { SchemaMigrationsTable.id eq "v2_clean_slate_001" }
+                        .count() > 0
 
-                if (!v2Applied) {
-                    logger.warn("Applying OpenWord v2.0 clean-slate migration (wiping test users, preserving languages & lesson_cache)...")
-                    val tm = TransactionManager.current()
-                    var usersTableExists = false
-                    tm.exec("SELECT to_regclass('public.users') IS NOT NULL") { rs ->
-                        if (rs.next()) usersTableExists = rs.getBoolean(1)
-                    }
-                    if (usersTableExists) {
-                        tm.exec("TRUNCATE TABLE users CASCADE;")
-                        tm.exec("ALTER TABLE users DROP COLUMN IF EXISTS hearts;")
-                        tm.exec("ALTER TABLE users DROP COLUMN IF EXISTS hearts_updated_at;")
-                    }
-                    SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
-                    SchemaMigrationsTable.insertIgnore {
-                        it[id] = "v2_clean_slate_001"
-                    }
-                    logger.info("OpenWord v2.0 clean-slate migration applied successfully.")
-                } else {
-                    SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
-                }
-
-                val v3Applied = SchemaMigrationsTable
-                    .selectAll()
-                    .where { SchemaMigrationsTable.id eq "v3_curriculum_schema_003" }
-                    .count() > 0
-
-                if (!v3Applied) {
-                    logger.info("Applying OpenWord v3 curriculum & deduplicated cache schema migration (CACHE_SCHEMA_VERSION={})...", CACHE_SCHEMA_VERSION)
-                    val tm = TransactionManager.current()
-                    tm.exec("DROP INDEX IF EXISTS uq_lesson_cache_key;")
-                    tm.exec("ALTER TABLE chapters ALTER COLUMN cefr_level TYPE VARCHAR(16);")
-                    SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
-
-                    // Invalidate stale cached lessons & uncompleted lessons while preserving all user progress/streaks/XP
-                    tm.exec("DELETE FROM lesson_cache WHERE cache_schema_version < $CACHE_SCHEMA_VERSION;")
-                    tm.exec("UPDATE lessons SET exercises_json = NULL WHERE is_completed = FALSE AND cache_schema_version < $CACHE_SCHEMA_VERSION;")
-
-                    // Refresh uncompleted chapter CEFR bands and word-count targets onto the smooth Pre-A1 -> C1 ramp
-                    val pendingChapters = ChaptersTable.selectAll()
-                        .where { ChaptersTable.isCompleted eq false }
-                        .map { row ->
-                            Triple(
-                                row[ChaptersTable.id].value,
-                                row[ChaptersTable.difficultyTier],
-                                row[ChaptersTable.chapterNumber],
-                            )
+                    if (!v2Applied) {
+                        logger.warn("Applying OpenWord v2.0 clean-slate migration (wiping test users, preserving languages & lesson_cache)...")
+                        val tm = TransactionManager.current()
+                        var usersTableExists = false
+                        tm.exec("SELECT to_regclass('public.users') IS NOT NULL") { rs ->
+                            if (rs.next()) usersTableExists = rs.getBoolean(1)
                         }
-                    pendingChapters.forEach { (cid, diffTier, chNum) ->
-                        val newCefr = CurriculumPlannerService.cefrForChapter(diffTier, chNum)
-                        val newRange = CurriculumPlannerService.wordCountRangeForChapter(diffTier, chNum)
-                        ChaptersTable.update({ (ChaptersTable.id eq cid) and (ChaptersTable.isCompleted eq false) }) {
-                            it[cefrLevel] = newCefr
-                            it[targetWordCountRange] = newRange
+                        if (usersTableExists) {
+                            tm.exec("TRUNCATE TABLE users CASCADE;")
+                            tm.exec("ALTER TABLE users DROP COLUMN IF EXISTS hearts;")
+                            tm.exec("ALTER TABLE users DROP COLUMN IF EXISTS hearts_updated_at;")
+                        }
+                        SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
+                        SchemaMigrationsTable.insertIgnore {
+                            it[id] = "v2_clean_slate_001"
+                        }
+                        logger.info("OpenWord v2.0 clean-slate migration applied successfully.")
+                    } else {
+                        val v4Applied = SchemaMigrationsTable
+                            .selectAll()
+                            .where { SchemaMigrationsTable.id eq "v4_curriculum_schema_004" }
+                            .count() > 0
+
+                        if (!v4Applied) {
+                            logger.info("Applying OpenWord v4 curriculum & anti-duplicate migration (CACHE_SCHEMA_VERSION={})...", CACHE_SCHEMA_VERSION)
+                            val tm = TransactionManager.current()
+                            // Drop legacy unique cache constraints/indexes first and add columns with explicit SQL defaults
+                            // BEFORE SchemaUtils inspects constraints.
+                            tm.exec("ALTER TABLE lesson_cache DROP CONSTRAINT IF EXISTS uq_lesson_cache_key;")
+                            tm.exec("ALTER TABLE lesson_cache DROP CONSTRAINT IF EXISTS uq_lesson_cache_v3_key;")
+                            tm.exec("DROP INDEX IF EXISTS uq_lesson_cache_key;")
+                            tm.exec("DROP INDEX IF EXISTS uq_lesson_cache_v3_key;")
+                            tm.exec("ALTER TABLE chapters ALTER COLUMN cefr_level TYPE VARCHAR(16);")
+                            tm.exec("ALTER TABLE chapters ADD COLUMN IF NOT EXISTS target_word_count_range VARCHAR(32) NOT NULL DEFAULT '1-3 words';")
+                            tm.exec("ALTER TABLE chapters ADD COLUMN IF NOT EXISTS syllabus_metadata JSONB;")
+                            tm.exec("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS lesson_archetype VARCHAR(40) NOT NULL DEFAULT 'MIXED_PRACTICE';")
+                            tm.exec("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS micro_topic TEXT NOT NULL DEFAULT '';")
+                            tm.exec("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS target_vocab_json JSONB NOT NULL DEFAULT '[]'::jsonb;")
+                            tm.exec("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS cache_schema_version INTEGER NOT NULL DEFAULT 1;")
+                            tm.exec("ALTER TABLE lesson_cache ADD COLUMN IF NOT EXISTS cache_schema_version INTEGER NOT NULL DEFAULT 1;")
+                            tm.exec("ALTER TABLE lesson_cache ADD COLUMN IF NOT EXISTS cefr_band VARCHAR(20) NOT NULL DEFAULT 'Pre-A1';")
+                            tm.exec("ALTER TABLE lesson_cache ADD COLUMN IF NOT EXISTS lesson_archetype VARCHAR(40) NOT NULL DEFAULT 'MIXED_PRACTICE';")
+                            tm.exec("ALTER TABLE user_language_enrollments ADD COLUMN IF NOT EXISTS introduced_vocab_json JSONB NOT NULL DEFAULT '[]'::jsonb;")
+
+                            // Clear stale cached fallback / pre-v4 lessons while keeping user XP, streaks, and completed flags intact
+                            tm.exec("DELETE FROM lesson_cache WHERE cache_schema_version < $CACHE_SCHEMA_VERSION;")
+                            var unitBpExists = false
+                            tm.exec("SELECT to_regclass('public.unit_blueprints') IS NOT NULL") { rs ->
+                                if (rs.next()) unitBpExists = rs.getBoolean(1)
+                            }
+                            if (unitBpExists) {
+                                tm.exec("DELETE FROM unit_blueprints WHERE cache_schema_version < $CACHE_SCHEMA_VERSION;")
+                            }
+                            tm.exec("UPDATE lessons SET exercises_json = NULL WHERE cache_schema_version < $CACHE_SCHEMA_VERSION;")
+                            tm.exec("UPDATE chapters SET syllabus_metadata = NULL WHERE is_completed = FALSE;")
+                        }
+
+                        SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
+
+                        if (!v4Applied) {
+                            // Refresh uncompleted chapter CEFR bands and word-count targets onto the smooth Pre-A1 -> C1 ramp
+                            val pendingChapters = ChaptersTable.selectAll()
+                                .where { ChaptersTable.isCompleted eq false }
+                                .map { row ->
+                                    Triple(
+                                        row[ChaptersTable.id].value,
+                                        row[ChaptersTable.difficultyTier],
+                                        row[ChaptersTable.chapterNumber],
+                                    )
+                                }
+                            pendingChapters.forEach { (cid, diffTier, chNum) ->
+                                val newCefr = CurriculumPlannerService.cefrForChapter(diffTier, chNum)
+                                val newRange = CurriculumPlannerService.wordCountRangeForChapter(diffTier, chNum)
+                                ChaptersTable.update({ (ChaptersTable.id eq cid) and (ChaptersTable.isCompleted eq false) }) {
+                                    it[cefrLevel] = newCefr
+                                    it[targetWordCountRange] = newRange
+                                }
+                            }
+
+                            // Backfill distinct 15-lesson titles, archetypes & micro-topics for ALL existing chapters/users
+                            CurriculumPlannerService.backfillAllExistingChapterLessons()
+
+                            SchemaMigrationsTable.insertIgnore { it[id] = "v3_curriculum_schema_003" }
+                            SchemaMigrationsTable.insertIgnore { it[id] = "v4_curriculum_schema_004" }
+                            logger.info("OpenWord v4 curriculum & backfill migration applied successfully.")
+                        }
+
+                        val v5Applied = SchemaMigrationsTable
+                            .selectAll()
+                            .where { SchemaMigrationsTable.id eq "v5_remove_mistakes_and_export_005" }
+                            .count() > 0
+                        if (!v5Applied) {
+                            logger.info("Applying OpenWord v5 cleanup migration (dropping user_mistakes table)...")
+                            TransactionManager.current().exec("DROP TABLE IF EXISTS user_mistakes CASCADE;")
+                            SchemaMigrationsTable.insertIgnore { it[id] = "v5_remove_mistakes_and_export_005" }
+                            logger.info("OpenWord v5 cleanup migration applied successfully.")
                         }
                     }
 
-                    SchemaMigrationsTable.insertIgnore {
-                        it[id] = "v3_curriculum_schema_003"
-                    }
-                    logger.info("OpenWord v3 curriculum & cache migration applied successfully.")
+                    TransactionManager.current().exec(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username));",
+                    )
+                    SeedData.seedLanguages()
                 }
-
-                TransactionManager.current().exec(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username));",
-                )
-                SeedData.seedLanguages()
+                dataSource = ds
+                initError = null
+                logger.info("Connected to Neon PostgreSQL and verified all OpenWord v2.1.4 schema tables.")
+            } catch (dbEx: Exception) {
+                runCatching { ds.close() }
+                dataSource = null
+                throw dbEx
             }
-
-            initError = null
-            logger.info("Connected to Neon PostgreSQL and verified all OpenWord v2.0 schema tables.")
         } catch (ex: Exception) {
             initError = ex.message ?: "Unknown database initialization error"
             logger.error("Failed to initialize Neon PostgreSQL database: {}", initError, ex)

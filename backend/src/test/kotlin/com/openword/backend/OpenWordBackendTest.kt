@@ -47,7 +47,7 @@ class OpenWordBackendTest {
 
     @Test
     fun `beginner 500-chapter progression ramps smoothly from Pre-A1 to C1 and preserves 5+1 grammar`() {
-        assertEquals(3, CACHE_SCHEMA_VERSION)
+        assertEquals(4, CACHE_SCHEMA_VERSION)
         assertEquals("Pre-A1", CurriculumPlannerService.cefrForChapter("beginner", 1))
         assertEquals("Pre-A1", CurriculumPlannerService.cefrForChapter("beginner", 30))
         assertEquals("A1", CurriculumPlannerService.cefrForChapter("beginner", 31))
@@ -74,20 +74,26 @@ class OpenWordBackendTest {
         val bp = CurriculumPlannerService.buildDeterministicTenChapterBlueprint("German", "beginner", 1, 10)
         assertEquals(10, bp.chapters.size)
         val ch1Lessons = bp.chapters.first().lessons
+        val ch2Lessons = bp.chapters[1].lessons
         assertEquals(15, ch1Lessons.size)
+        assertEquals(15, ch2Lessons.size)
         assertEquals(15, ch1Lessons.map { it.title }.distinct().size)
+        assertEquals(15, ch2Lessons.map { it.title }.distinct().size)
+        assertTrue((ch1Lessons.map { it.title } intersect ch2Lessons.map { it.title }.toSet()).isEmpty(), "Ch1 and Ch2 lesson titles must be distinct")
+        assertTrue(ch1Lessons.none { it.archetype == CurriculumPlannerService.Archetype.MIXED_PRACTICE })
+        assertTrue(ch1Lessons.none { it.title.startsWith("Foundation ") || it.title.startsWith("Practice ") })
         assertEquals(15, ch1Lessons.map { it.microTopic }.distinct().size)
         assertTrue(ch1Lessons.any { it.archetype == CurriculumPlannerService.Archetype.LISTENING_LAB })
         assertTrue(ch1Lessons.any { it.archetype == CurriculumPlannerService.Archetype.READING_CORNER })
-        assertTrue(ch1Lessons.any { it.archetype == CurriculumPlannerService.Archetype.STORY_DIALOGUE })
+        assertTrue(ch1Lessons.any { it.archetype == CurriculumPlannerService.Archetype.DIALOGUE_STORY })
 
         val siblingPrompts = setOf(
             GeminiLessonService.normalizePromptForDedup("Guten Morgen!"),
             GeminiLessonService.normalizePromptForDedup("Ich trinke Wasser."),
         )
         val overlappingExercises = listOf(
-            ExerciseDto(id = "1", type = "multiple_choice", instruction = "T", prompt = "Guten Morgen!", correctAnswer = "Good morning"),
-            ExerciseDto(id = "2", type = "word_bank", instruction = "T", prompt = "Ich trinke Wasser.", correctAnswer = "I drink water"),
+            ExerciseDto(id = "1", type = "MULTIPLE_CHOICE_CONTEXT", instruction = "T", prompt = "Guten Morgen!", correctAnswer = "Good morning"),
+            ExerciseDto(id = "2", type = "WORD_BANK_TRANSLATE", instruction = "T", prompt = "Ich trinke Wasser.", correctAnswer = "I drink water"),
         )
         val overlap = GeminiLessonService.computePromptOverlapRatio(
             GeminiLessonService.extractPromptsForDedup(overlappingExercises),
@@ -147,6 +153,10 @@ class OpenWordBackendTest {
 
         val headHealth = client.head("/health")
         assertEquals(HttpStatusCode.ServiceUnavailable, headHealth.status)
+
+        // Mistakes Log and Export Data endpoints are completely removed
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/mistakes").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/profile/export-data").status)
     }
 
     @Test

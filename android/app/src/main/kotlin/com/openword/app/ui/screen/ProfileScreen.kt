@@ -1,6 +1,5 @@
 package com.openword.app.ui.screen
 
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -31,15 +30,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -61,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,17 +79,12 @@ fun ProfileScreen(
     enrollments: List<EnrollmentDto>,
     isSaving: Boolean,
     isUploadingAvatar: Boolean = false,
-    isExportingData: Boolean = false,
-    exportedDataJson: String? = null,
     successMessage: String?,
     errorMessage: String?,
     onSaveProfile: (displayName: String, avatarUrl: String?, resetAvatar: Boolean) -> Unit,
     onUploadCroppedAvatar: (ByteArray, onUploaded: () -> Unit) -> Unit = { _, _ -> },
     onResetAvatar: () -> Unit = {},
     onSwitchLanguage: (EnrollmentDto) -> Unit,
-    onOpenMistakes: () -> Unit = {},
-    onExportData: () -> Unit = {},
-    onClearExportedData: () -> Unit = {},
     onCropActiveChanged: (Boolean) -> Unit = {},
     onClearMessages: () -> Unit = {},
 ) {
@@ -368,41 +358,6 @@ fun ProfileScreen(
             )
         }
 
-        // Review Mistakes & Data Portability
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedButton(
-                onClick = onOpenMistakes,
-                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = colors.amber, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Mistakes Log", color = colors.amber, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-
-            OutlinedButton(
-                onClick = onExportData,
-                enabled = !isExportingData,
-                border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                if (isExportingData) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.cyan, strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Rounded.Download, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(16.dp))
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Export Data", color = colors.cyan, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-
         // Enrolled Languages Progress
         Text(
             text = "Your Languages (${enrollments.size}/10)",
@@ -473,64 +428,6 @@ fun ProfileScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-    }
-
-    if (!exportedDataJson.isNullOrBlank()) {
-        OpenWordAlertDialog(
-            title = "Your OpenWord Data Export",
-            message = "JSON snapshot of your profile, enrolled languages, XP, and streaks.",
-            confirmText = "Copy JSON",
-            dismissText = "Close",
-            icon = Icons.Rounded.Download,
-            onConfirm = {
-                ClipboardHelper.copy(
-                    context = context,
-                    label = "OpenWord Export JSON",
-                    text = exportedDataJson,
-                    toastController = toast,
-                    feedbackMessage = "Account data JSON copied to clipboard",
-                )
-            },
-            onDismiss = onClearExportedData,
-            extraContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.bgPrimary)
-                            .border(1.dp, colors.glassStroke, RoundedCornerShape(12.dp))
-                            .verticalScroll(rememberScrollState())
-                            .padding(10.dp),
-                    ) {
-                        Text(
-                            text = exportedDataJson,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.cyan,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"
-                                putExtra(Intent.EXTRA_SUBJECT, "OpenWord Data Export (@${user.username})")
-                                putExtra(Intent.EXTRA_TEXT, exportedDataJson)
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, "Save or Share OpenWord Data"))
-                        },
-                        border = BorderStroke(1.dp, colors.indigo),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Share / Save via Android Sheet", color = colors.textPrimary)
-                    }
-                }
-            },
-        )
     }
 }
 

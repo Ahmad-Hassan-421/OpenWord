@@ -53,8 +53,8 @@ private val privacySections = listOf(
         body = "We use Brevo exclusively for transactional emails: welcome onboarding, 6-digit password reset verification codes, difficulty change approvals, and optional daily streak reminders. If push notifications are enabled, Firebase Cloud Messaging delivers study reminders to your device token.",
     ),
     PolicySection(
-        title = "5. Your Rights: Data Export, Deactivation & Permanent Deletion",
-        body = "You may export a copy of your OpenWord profile and progress JSON at any time, temporarily deactivate your account (Soft Delete — hides your profile and pauses login until restored by an admin), or permanently wipe your account (Hard Delete — removes all database rows and deletes your stored avatar).",
+        title = "5. Your Rights: Privacy Support, Deactivation & Permanent Deletion",
+        body = "You may contact us via Settings -> Help & Legal -> Contact Us for data inquiries, temporarily deactivate your account (Soft Delete — hides your profile and pauses login until restored by an admin), or permanently wipe your account (Hard Delete — removes all database rows and deletes your stored avatar).",
     ),
 )
 

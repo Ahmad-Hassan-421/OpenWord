@@ -112,7 +112,6 @@ import com.openword.app.core.model.CompleteLessonResponseDto
 import com.openword.app.core.model.ExerciseDto
 import com.openword.app.core.model.ExplainMistakeRequestDto
 import com.openword.app.core.model.LessonDetailDto
-import com.openword.app.core.model.MistakeReportItemDto
 import com.openword.app.core.network.ApiClient
 import com.openword.app.core.network.ApiErrorType
 import com.openword.app.core.network.ApiResult
@@ -214,7 +213,7 @@ fun LessonPlayerScreen(
     var totalFirstPass by remember { mutableIntStateOf(0) }
     var comboCount by remember { mutableIntStateOf(0) }
     var maxAnswerStreakInLesson by remember { mutableIntStateOf(0) }
-    val recordedMistakes = remember { mutableStateListOf<MistakeReportItemDto>() }
+    var mistakeCountInSession by remember { mutableIntStateOf(0) }
 
     var showTransliteration by remember { mutableStateOf(true) }
     var showGuidebookSheet by remember { mutableStateOf(false) }
@@ -398,7 +397,7 @@ fun LessonPlayerScreen(
                 firstPassCorrect = 0
                 comboCount = 0
                 maxAnswerStreakInLesson = 0
-                recordedMistakes.clear()
+                mistakeCountInSession = 0
                 currentIndex = 0
                 resetExerciseInputs()
                 isLoading = false
@@ -483,7 +482,7 @@ fun LessonPlayerScreen(
             if (!isSubmittingCompletion) {
                 isSubmittingCompletion = true
                 val acc = ((firstPassCorrect * 100) / totalFirstPass.coerceAtLeast(1)).coerceIn(0, 100)
-                val isPerfect = firstPassCorrect >= totalFirstPass && recordedMistakes.isEmpty()
+                val isPerfect = firstPassCorrect >= totalFirstPass && mistakeCountInSession == 0
                 runCatching {
                     api.completeLesson(
                         CompleteLessonRequestDto(
@@ -491,7 +490,6 @@ fun LessonPlayerScreen(
                             chapterNumber = chapterNumber,
                             lessonNumber = lessonNumber,
                             accuracy = acc,
-                            mistakes = recordedMistakes.toList(),
                             maxAnswerStreakInLesson = maxAnswerStreakInLesson,
                             firstTryCorrectCount = firstPassCorrect,
                             totalQuestionsCount = totalFirstPass,
@@ -610,13 +608,7 @@ fun LessonPlayerScreen(
             comboCount = 0
             sfx.playWrong()
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            recordedMistakes.add(
-                MistakeReportItemDto(
-                    promptText = promptText,
-                    correctAnswer = expectedAnswer,
-                    grammarNote = currentExercise.grammarNote,
-                ),
-            )
+            mistakeCountInSession++
             // Mistake Loop: requeue at end of lesson
             queue.add(currentExercise)
         }

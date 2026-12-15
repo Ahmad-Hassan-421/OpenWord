@@ -207,19 +207,11 @@ data class LessonDetailDto(
 )
 
 @Serializable
-data class MistakeReportItemDto(
-    val promptText: String,
-    val correctAnswer: String,
-    val grammarNote: String? = null,
-)
-
-@Serializable
 data class CompleteLessonRequestDto(
     val enrollmentId: String,
     val chapterNumber: Int,
     val lessonNumber: Int,
     val accuracy: Int,
-    val mistakes: List<MistakeReportItemDto> = emptyList(),
     val maxAnswerStreakInLesson: Int = 0,
     val firstTryCorrectCount: Int = 0,
     val totalQuestionsCount: Int = 0,

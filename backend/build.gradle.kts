@@ -58,3 +58,10 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test.junit)
 }
+
+tasks.register<JavaExec>("verifyPhase1Live") {
+    group = "verification"
+    description = "Runs live Phase 1 Neon + Gemini curriculum verification"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.openword.backend.Phase1LiveVerifierKt")
+}

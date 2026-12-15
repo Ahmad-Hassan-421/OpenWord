@@ -101,41 +101,6 @@ data class PagedDifficultyRequestsDto(
 )
 
 @Serializable
-data class UserMistakeDto(
-    val id: String,
-    val languageCode: String,
-    val languageName: String,
-    val promptText: String,
-    val correctAnswer: String,
-    val grammarNote: String? = null,
-    val mastered: Boolean = false,
-    val createdAt: String,
-)
-
-@Serializable
-data class PagedMistakesDto(
-    val items: List<UserMistakeDto> = emptyList(),
-    val page: Int = 1,
-    val pageSize: Int = 25,
-    val hasMore: Boolean = false,
-)
-
-@Serializable
-data class ExportEnrollmentSummaryDto(
-    val enrollment: EnrollmentDto,
-    val completedChaptersCount: Int,
-    val totalLessonsCompleted: Int,
-)
-
-@Serializable
-data class UserExportDataDto(
-    val exportedAt: String,
-    val profile: UserSummary,
-    val enrollments: List<ExportEnrollmentSummaryDto> = emptyList(),
-    val mistakesCount: Int = 0,
-)
-
-@Serializable
 data class AvatarUploadResponseDto(
     val avatarUrl: String,
     val user: UserSummary,

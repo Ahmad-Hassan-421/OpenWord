@@ -26,14 +26,12 @@ import com.openword.app.core.model.LanguageDto
 import com.openword.app.core.model.LessonDetailDto
 import com.openword.app.core.model.LoginRequestDto
 import com.openword.app.core.model.PagedDifficultyRequestsDto
-import com.openword.app.core.model.PagedMistakesDto
 import com.openword.app.core.model.RegisterFcmTokenRequestDto
 import com.openword.app.core.model.RequestOtpRequestDto
 import com.openword.app.core.model.ResetPasswordRequestDto
 import com.openword.app.core.model.SignUpRequestDto
 import com.openword.app.core.model.SupportInfoDto
 import com.openword.app.core.model.UpdateProfileRequestDto
-import com.openword.app.core.model.UserExportDataDto
 import com.openword.app.core.model.VerifyOtpRequestDto
 import com.openword.app.core.model.VerifyOtpResponseDto
 import okhttp3.MultipartBody
@@ -139,21 +137,6 @@ interface OpenWordApi {
         @Query("page") page: Int = 1,
         @Query("pageSize") pageSize: Int = 25,
     ): PagedDifficultyRequestsDto
-
-    @GET("api/profile/export-data")
-    suspend fun exportUserData(): UserExportDataDto
-
-    @GET("api/mistakes")
-    suspend fun getMistakes(
-        @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 25,
-    ): PagedMistakesDto
-
-    @POST("api/mistakes/{id}/soft-delete")
-    suspend fun softDeleteMistake(@Path("id") id: String): ApiMessageDto
-
-    @POST("api/mistakes/{id}/restore")
-    suspend fun restoreMistake(@Path("id") id: String): ApiMessageDto
 
     @POST("api/admin/difficulty-requests/{id}/approve")
     suspend fun approveDifficultyRequest(

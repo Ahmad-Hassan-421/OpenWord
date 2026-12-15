@@ -148,7 +148,7 @@ object LessonCacheTable : UUIDTable("lesson_cache") {
 
     init {
         uniqueIndex(
-            "uq_lesson_cache_v3_key",
+            "uq_lesson_cache_v4_key",
             cacheSchemaVersion,
             languageCode,
             difficultyTier,
@@ -162,7 +162,7 @@ object LessonCacheTable : UUIDTable("lesson_cache") {
 }
 
 object UnitBlueprintsTable : UUIDTable("unit_blueprints") {
-    val cacheSchemaVersion = integer("cache_schema_version").default(3)
+    val cacheSchemaVersion = integer("cache_schema_version").default(4)
     val languageCode = varchar("language_code", 10)
     val difficultyTier = varchar("difficulty_tier", 20)
     val blockStartChapter = integer("block_start_chapter")
@@ -178,21 +178,6 @@ object UnitBlueprintsTable : UUIDTable("unit_blueprints") {
             difficultyTier,
             blockStartChapter,
         )
-    }
-}
-
-object UserMistakesTable : UUIDTable("user_mistakes") {
-    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
-    val languageId = reference("language_id", LanguagesTable, onDelete = ReferenceOption.CASCADE)
-    val promptText = text("prompt_text")
-    val correctAnswer = text("correct_answer")
-    val grammarNote = text("grammar_note").nullable()
-    val mastered = bool("mastered").default(false)
-    val deletedAt = timestampWithTimeZone("deleted_at").nullable()
-    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
-
-    init {
-        index("idx_mistakes_user_lang", false, userId, languageId, mastered)
     }
 }
 
@@ -254,7 +239,6 @@ val ALL_TABLES = arrayOf(
     LessonsTable,
     LessonCacheTable,
     UnitBlueprintsTable,
-    UserMistakesTable,
     DifficultyChangeRequestsTable,
     EmailLogsTable,
     FriendInvitesTable,

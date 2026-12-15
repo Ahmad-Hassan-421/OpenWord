@@ -46,15 +46,64 @@ object CurriculumPlannerService {
     }
 
     object Archetype {
+        // Section 1 Standard
         const val VOCAB_INTRO = "VOCAB_INTRO"
-        const val MIXED_PRACTICE = "MIXED_PRACTICE"
+        const val WORD_BUILDER = "WORD_BUILDER"
+        const val MICRO_GRAMMAR = "MICRO_GRAMMAR"
         const val LISTENING_LAB = "LISTENING_LAB"
+        const val SECTION_REVIEW = "SECTION_REVIEW"
+
+        // Section 2 Standard
         const val READING_CORNER = "READING_CORNER"
+        const val LISTENING_DRILL = "LISTENING_DRILL"
+        const val CONVERSATION_PRACTICE = "CONVERSATION_PRACTICE"
+        const val READING_LISTENING_MIX = "READING_LISTENING_MIX"
+        const val BIDIRECTIONAL_DRILL = "BIDIRECTIONAL_DRILL"
+
+        // Section 3 Standard
+        const val SCENARIO_PRACTICE = "SCENARIO_PRACTICE"
+        const val SPEAKING_STUDIO = "SPEAKING_STUDIO"
+        const val GRAMMAR_IN_CONTEXT = "GRAMMAR_IN_CONTEXT"
+        const val DIALOGUE_STORY = "DIALOGUE_STORY"
+        const val CHAPTER_CHECKPOINT = "CHAPTER_CHECKPOINT"
+
+        // Dedicated Grammar Chapter
+        const val GRAMMAR_RULE_INTRO = "GRAMMAR_RULE_INTRO"
+        const val CONJUGATION_DRILL = "CONJUGATION_DRILL"
+        const val CLOZE_BUILDER = "CLOZE_BUILDER"
+        const val LISTENING_GRAMMAR = "LISTENING_GRAMMAR"
+        const val EXPANDED_RULES = "EXPANDED_RULES"
+        const val READING_GRAMMAR = "READING_GRAMMAR"
+        const val SYNTAX_TRANSFORMS = "SYNTAX_TRANSFORMS"
+        const val SPOKEN_SYNTAX_LAB = "SPOKEN_SYNTAX_LAB"
+        const val SPOT_THE_MISTAKE = "SPOT_THE_MISTAKE"
+        const val APPLIED_READING = "APPLIED_READING"
+
+        // Legacy compatibility aliases
+        const val MIXED_PRACTICE = "MIXED_PRACTICE"
         const val CONVERSATION_DRILL = "CONVERSATION_DRILL"
         const val GRAMMAR_BUILDER = "GRAMMAR_BUILDER"
         const val STORY_DIALOGUE = "STORY_DIALOGUE"
         const val SPEED_REVIEW = "SPEED_REVIEW"
-        const val CHAPTER_CHECKPOINT = "CHAPTER_CHECKPOINT"
+    }
+
+    fun trimWordSafe(raw: String, maxChars: Int): String {
+        val cleaned = raw.trim().replace(Regex("\\s+"), " ")
+        if (cleaned.length <= maxChars) return cleaned
+        val cut = cleaned.substring(0, maxChars)
+        val lastSpace = cut.lastIndexOf(' ')
+        return if (lastSpace >= maxChars / 2) cut.substring(0, lastSpace).trimEnd(',', '&', '•', '-', ':') else cut
+    }
+
+    private fun extractShortThemeTag(chapterTitle: String): String {
+        val cleaned = chapterTitle
+            .removePrefix("Grammar Mastery:")
+            .replace(Regex("\\(Unit \\d+\\)"), "")
+            .replace(Regex("• Part \\d+"), "")
+            .trim()
+        val firstClause = cleaned.split("&", ",", "•", ":").firstOrNull()?.trim().orEmpty()
+        val words = firstClause.split(" ").filter { it.isNotBlank() }.take(2)
+        return words.joinToString(" ").ifBlank { "Core Topic" }
     }
 
     private val standardThemesBeginner = listOf(
@@ -265,43 +314,100 @@ object CurriculumPlannerService {
         cefrLevel: String,
     ): List<LessonSlotSpec> {
         val isGrammar = chapterType == "grammar" || isGrammarChapter(chapterNumber)
-        return if (isGrammar) {
-            listOf(
-                LessonSlotSpec(1, 1, "Rule Blueprint", "Core grammar pattern introduction ($cefrLevel)", Archetype.GRAMMAR_BUILDER, "Pattern breakdown & examples for $chapterTitle"),
-                LessonSlotSpec(2, 1, "Form Recognition", "Distinguishing endings, particles, or word order", Archetype.MIXED_PRACTICE, "Guided recognition of grammatical forms"),
-                LessonSlotSpec(3, 1, "Clause Builder", "Assembling short clauses step by step", Archetype.GRAMMAR_BUILDER, "Word-order & conjugation assembly"),
-                LessonSlotSpec(4, 1, "Grammar by Ear", "Hearing grammatical markers in spoken phrases", Archetype.LISTENING_LAB, "Audio recognition of structural cues"),
-                LessonSlotSpec(5, 1, "Section 1 Sprint", "Fast check on core rule mechanics", Archetype.SPEED_REVIEW, "Timed-style recall of Section 1 rules"),
-                LessonSlotSpec(6, 2, "Expanded Rules", "Negation, questions, and modifier placement", Archetype.GRAMMAR_BUILDER, "Secondary grammar structures & agreement"),
-                LessonSlotSpec(7, 2, "Grammar in Context", "Reading short realistic notes highlighting the rule", Archetype.READING_CORNER, "Contextual passage & rule comprehension"),
-                LessonSlotSpec(8, 2, "Cloze Transformations", "Fill-in-the-blank inflection & syntax drills", Archetype.MIXED_PRACTICE, "Precision cloze & translation practice"),
-                LessonSlotSpec(9, 2, "Spoken Syntax Lab", "Dictation & listening with 0.55x Snail clarity", Archetype.LISTENING_LAB, "Spoken syntax comprehension & typing"),
-                LessonSlotSpec(10, 2, "Dialogue Practice", "Applying the grammar rule in real exchanges", Archetype.CONVERSATION_DRILL, "Interactive situational replies"),
-                LessonSlotSpec(11, 3, "Spot the Mistake", "Detecting & fixing subtle grammar errors", Archetype.GRAMMAR_BUILDER, "Error-spotting & rule correction"),
-                LessonSlotSpec(12, 3, "Applied Reading", "Multi-sentence reading with combined structures", Archetype.READING_CORNER, "Connected reading comprehension"),
-                LessonSlotSpec(13, 3, "Fluency Grammar Mix", "Rapid bidirectional grammar synthesis", Archetype.SPEED_REVIEW, "Cross-pattern production review"),
-                LessonSlotSpec(14, 3, "Story in Action", "Multi-turn dialogue applying chapter syntax", Archetype.STORY_DIALOGUE, "Conversational story comprehension"),
-                LessonSlotSpec(15, 3, "Grammar Mastery Check", "Final chapter-wide syntax checkpoint", Archetype.CHAPTER_CHECKPOINT, "Comprehensive assessment for Level $chapterNumber"),
-            )
-        } else {
-            listOf(
-                LessonSlotSpec(1, 1, "Key Words Intro", "First foundational vocabulary for $chapterTitle", Archetype.VOCAB_INTRO, "Introduce core words & pronunciation ($cefrLevel)"),
-                LessonSlotSpec(2, 1, "Active Phrase Start", "Combining core words into short natural chunks", Archetype.MIXED_PRACTICE, "Word recognition & bidirectional phrases"),
-                LessonSlotSpec(3, 1, "Quick Exchange", "Short question-and-answer patterns", Archetype.CONVERSATION_DRILL, "Polite everyday prompts and replies"),
-                LessonSlotSpec(4, 1, "Listening Lab I", "Recognizing key theme words in spoken audio", Archetype.LISTENING_LAB, "Normal & 0.55x Snail listening drills"),
-                LessonSlotSpec(5, 1, "Section 1 Sprint", "Consolidating Section 1 vocabulary & order", Archetype.SPEED_REVIEW, "Rapid recall across Lessons 1–4"),
-                LessonSlotSpec(6, 2, "Word Expansion", "New verbs, descriptors, and connecting phrases", Archetype.VOCAB_INTRO, "Second vocabulary cluster for $chapterTitle"),
-                LessonSlotSpec(7, 2, "Reading Corner I", "Signs, chats, or notes with word/phrase glosses", Archetype.READING_CORNER, "Interactive reading passage & meaning check"),
-                LessonSlotSpec(8, 2, "Both-Way Translation", "Switching smoothly between English & target", Archetype.MIXED_PRACTICE, "Bidirectional translation & pair matching"),
-                LessonSlotSpec(9, 2, "Listening Lab II", "Longer spoken phrases & dictation practice", Archetype.LISTENING_LAB, "Audio comprehension & sentence assembly"),
-                LessonSlotSpec(10, 2, "Real-World Scenario", "Using today's language in an everyday situation", Archetype.CONVERSATION_DRILL, "Practical situational dialogue & speaking"),
-                LessonSlotSpec(11, 3, "Pattern Spotlight", "How sentences snap together in this topic", Archetype.GRAMMAR_BUILDER, "Contextual syntax & fill-in-the-blank drills"),
-                LessonSlotSpec(12, 3, "Reading Corner II", "Deeper short passage integrating full chapter", Archetype.READING_CORNER, "Passage comprehension & vocabulary nuance"),
-                LessonSlotSpec(13, 3, "Fluency Mixer", "Fast recall combining all chapter expressions", Archetype.SPEED_REVIEW, "Mixed active production & error spotting"),
-                LessonSlotSpec(14, 3, "Mini-Story Dialogue", "4–6 turn animated conversation & questions", Archetype.STORY_DIALOGUE, "Multi-turn character story comprehension"),
-                LessonSlotSpec(15, 3, "Level $chapterNumber Checkpoint", "Final synthesis of vocabulary, audio & syntax", Archetype.CHAPTER_CHECKPOINT, "End-of-level mastery checkpoint"),
+        val tag = extractShortThemeTag(chapterTitle)
+
+        if (isGrammar) {
+            return listOf(
+                LessonSlotSpec(1, 1, "$tag Rules", "Introducing $tag rule foundations ($cefrLevel)", Archetype.GRAMMAR_RULE_INTRO, "Core pattern breakdown for $tag"),
+                LessonSlotSpec(2, 1, "$tag Forms", "Recognizing endings, particles & word order", Archetype.CONJUGATION_DRILL, "Guided form recognition drills"),
+                LessonSlotSpec(3, 1, "Clause Building", "Step-by-step clause construction for $tag", Archetype.CLOZE_BUILDER, "Sentence slot assembly & agreement"),
+                LessonSlotSpec(4, 1, "Grammar by Ear", "Hearing $tag markers in spoken audio", Archetype.LISTENING_GRAMMAR, "Audio recognition of grammatical cues"),
+                LessonSlotSpec(5, 1, "Rule Sprint I", "Fast recall across Section 1 grammar patterns", Archetype.SECTION_REVIEW, "Quick check on core mechanics"),
+                LessonSlotSpec(6, 2, "Expanded $tag", "Negation, questions & modifier placement", Archetype.EXPANDED_RULES, "Secondary structure rules & contrasts"),
+                LessonSlotSpec(7, 2, "Reading Grammar Note", "Short realistic note highlighting $tag", Archetype.READING_GRAMMAR, "Contextual passage & rule check"),
+                LessonSlotSpec(8, 2, "Syntax Transforms", "Transforming statements & cloze accuracy", Archetype.SYNTAX_TRANSFORMS, "Precision inflection & rewrite drills"),
+                LessonSlotSpec(9, 2, "Spoken Syntax Lab", "Slow 0.55x dictation & grammar listening", Archetype.SPOKEN_SYNTAX_LAB, "Spoken syntax comprehension"),
+                LessonSlotSpec(10, 2, "Live Grammar Chat", "Applying $tag naturally in dialogue", Archetype.CONVERSATION_PRACTICE, "Situational replies using today's grammar"),
+                LessonSlotSpec(11, 3, "Spot the Mistake", "Detecting & fixing subtle errors in $tag", Archetype.SPOT_THE_MISTAKE, "Error spotting & correction"),
+                LessonSlotSpec(12, 3, "Applied Reading", "Multi-sentence reading with combined forms", Archetype.APPLIED_READING, "Connected reading comprehension"),
+                LessonSlotSpec(13, 3, "Both-Way Grammar", "Bidirectional production of $tag patterns", Archetype.BIDIRECTIONAL_DRILL, "Target <-> English syntax mastery"),
+                LessonSlotSpec(14, 3, "Grammar Story", "4-turn interactive story showcasing $tag", Archetype.DIALOGUE_STORY, "Conversational story comprehension"),
+                LessonSlotSpec(15, 3, "Level $chapterNumber Checkpoint", "Final synthesis of $tag mastery", Archetype.CHAPTER_CHECKPOINT, "Comprehensive checkpoint for Level $chapterNumber"),
             )
         }
+
+        // Crisp custom 3-5 word titles for opening chapters, clean theme-specific titles for all others
+        val titles: List<String> = when (chapterNumber) {
+            1 -> listOf(
+                "Hello & Goodbye",
+                "Please & Thank You",
+                "Greeting Word Order",
+                "Audio Greeting Check",
+                "Greetings Sprint",
+                "Reading a Welcome Note",
+                "Slow Audio Hellos",
+                "Casual & Formal Hello",
+                "Note & Voice Mix",
+                "Both-Way Greetings",
+                "First Cafe Hello",
+                "Pronouncing Hellos",
+                "Polite Address Cues",
+                "Morning Greet Story",
+                "Level 1 Checkpoint",
+            )
+            2 -> listOf(
+                "Names & Origins",
+                "My Name Is...",
+                "Verb 'To Be' Intro",
+                "Hearing Country Names",
+                "Introductions Sprint",
+                "Reading a Name Badge",
+                "Slow Intro Phrases",
+                "Meeting Someone New",
+                "Badge & Audio Mix",
+                "Both-Way Introductions",
+                "Front Desk Check-In",
+                "Speaking Your Origin",
+                "Pronoun Order Tip",
+                "New Neighbor Story",
+                "Level 2 Checkpoint",
+            )
+            else -> listOf(
+                "$tag Essentials",
+                "Building $tag Phrases",
+                "$tag Pattern Tip",
+                "$tag Audio Lab",
+                "$tag Section Review",
+                "Reading $tag Notes",
+                "Slow $tag Listening",
+                "$tag Small Talk",
+                "Read & Hear $tag",
+                "Both-Way $tag",
+                "Real-Life $tag",
+                "Speaking $tag Aloud",
+                "$tag Structure Check",
+                "$tag Mini-Story",
+                "Level $chapterNumber Checkpoint",
+            )
+        }
+
+        return listOf(
+            LessonSlotSpec(1, 1, titles[0], "Core words & sounds for $tag ($cefrLevel)", Archetype.VOCAB_INTRO, "Introduce foundational words & pronunciation"),
+            LessonSlotSpec(2, 1, titles[1], "Combining new $tag words into simple phrases", Archetype.WORD_BUILDER, "Word bank & phrase assembly"),
+            LessonSlotSpec(3, 1, titles[2], "Essential pattern rule for $tag", Archetype.MICRO_GRAMMAR, "Micro-grammar tip & guided examples"),
+            LessonSlotSpec(4, 1, titles[3], "Audio recognition for $tag with Normal & 0.55x", Archetype.LISTENING_LAB, "Ear training & listening comprehension"),
+            LessonSlotSpec(5, 1, titles[4], "Section 1 synthesis across Lessons 1–4", Archetype.SECTION_REVIEW, "Rapid recall & pair matching"),
+            LessonSlotSpec(6, 2, titles[5], "Short reading passage on $tag with tap glosses", Archetype.READING_CORNER, "Interactive reading & comprehension"),
+            LessonSlotSpec(7, 2, titles[6], "Spoken $tag sentences & slow 0.55x dictation", Archetype.LISTENING_DRILL, "Audio dictation & listening tray"),
+            LessonSlotSpec(8, 2, titles[7], "Everyday polite exchanges around $tag", Archetype.CONVERSATION_PRACTICE, "Natural replies & situational prompts"),
+            LessonSlotSpec(9, 2, titles[8], "Combined reading snippet & spoken audio check", Archetype.READING_LISTENING_MIX, "Cross-modal reading & listening"),
+            LessonSlotSpec(10, 2, titles[9], "Switching Target <-> English cleanly for $tag", Archetype.BIDIRECTIONAL_DRILL, "Bidirectional translation drills"),
+            LessonSlotSpec(11, 3, titles[10], "Practical real-life scenario using $tag", Archetype.SCENARIO_PRACTICE, "Applied real-world communication"),
+            LessonSlotSpec(12, 3, titles[11], "Pronunciation & speaking check for $tag", Archetype.SPEAKING_STUDIO, "Speaking practice & fluency"),
+            LessonSlotSpec(13, 3, titles[12], "Applied structure & spotting $tag mistakes", Archetype.GRAMMAR_IN_CONTEXT, "Contextual cloze & error fixing"),
+            LessonSlotSpec(14, 3, titles[13], "4-turn interactive conversation story on $tag", Archetype.DIALOGUE_STORY, "Animated dialogue story & comprehension"),
+            LessonSlotSpec(15, 3, titles[14], "Final synthesis of vocabulary, audio & syntax", Archetype.CHAPTER_CHECKPOINT, "End-of-level boss checkpoint"),
+        )
     }
 
     fun buildDeterministicTenChapterBlueprint(
@@ -496,18 +602,39 @@ object CurriculumPlannerService {
             }
         }
 
-        // Upgrade any uncompleted legacy v1/v2 lesson shells so their titles/archetypes/microTopics are distinct
+        // Upgrade ALL existing lessons cleanly to latest distinct titles/archetypes/microTopics
+        // while preserving completion state and bestAccuracy on already-completed lessons.
         defaultSlots.forEach { slot ->
             val existing = existingRows[slot.lessonNumber] ?: return@forEach
-            val isStaleShell = !existing[LessonsTable.isCompleted] &&
-                (existing[LessonsTable.cacheSchemaVersion] < CACHE_SCHEMA_VERSION || existing[LessonsTable.microTopic].isBlank())
-            if (isStaleShell) {
-                val plan = byNum[slot.lessonNumber]
-                val finalTitle = plan?.title?.trim()?.takeIf { it.isNotBlank() } ?: slot.title
-                val finalTopic = plan?.microTopic?.trim()?.takeIf { it.isNotBlank() } ?: slot.microTopic
-                val finalArchetype = normalizeArchetype(plan?.archetype, slot.archetype)
-                val finalWords = plan?.targetWords?.filter { it.isNotBlank() } ?: slot.targetWords
+            val curTitle = existing[LessonsTable.title]
+            val curArchetype = existing[LessonsTable.lessonArchetype]
+            val isCompleted = existing[LessonsTable.isCompleted]
+            val plan = byNum[slot.lessonNumber]
+            val rawPlanTitle = plan?.title?.trim().orEmpty()
+            val finalTitle = if (
+                rawPlanTitle.isNotBlank() &&
+                !rawPlanTitle.startsWith("Foundation ") &&
+                !rawPlanTitle.startsWith("Practice ") &&
+                !rawPlanTitle.startsWith("Mastery ")
+            ) {
+                trimWordSafe(rawPlanTitle, 44)
+            } else {
+                slot.title
+            }
+            val finalTopic = plan?.microTopic?.trim()?.takeIf { it.isNotBlank() } ?: slot.microTopic
+            val finalArchetype = slot.archetype // Always enforce the structured 15-lesson archetype variety!
+            val finalWords = plan?.targetWords?.filter { it.isNotBlank() } ?: slot.targetWords
 
+            val needsUpgrade = existing[LessonsTable.cacheSchemaVersion] < CACHE_SCHEMA_VERSION ||
+                existing[LessonsTable.microTopic].isBlank() ||
+                curArchetype == Archetype.MIXED_PRACTICE ||
+                curTitle.startsWith("Foundation ") ||
+                curTitle.startsWith("Practice ") ||
+                curTitle.startsWith("Mastery ") ||
+                curTitle.startsWith("Level Checkpoint •") ||
+                (!isCompleted && plan != null && (curTitle != finalTitle || existing[LessonsTable.microTopic] != finalTopic || curArchetype != finalArchetype))
+
+            if (needsUpgrade) {
                 LessonsTable.update({ LessonsTable.id eq existing[LessonsTable.id].value }) {
                     it[sectionNumber] = slot.sectionNumber
                     it[title] = finalTitle
@@ -517,7 +644,7 @@ object CurriculumPlannerService {
                     if (finalWords.isNotEmpty()) {
                         it[targetVocabJson] = finalWords
                     }
-                    if (existing[LessonsTable.cacheSchemaVersion] < CACHE_SCHEMA_VERSION) {
+                    if (!isCompleted && existing[LessonsTable.cacheSchemaVersion] < CACHE_SCHEMA_VERSION) {
                         it[exercisesJson] = null
                         it[cacheSchemaVersion] = CACHE_SCHEMA_VERSION
                     }
@@ -526,17 +653,55 @@ object CurriculumPlannerService {
         }
     }
 
+    fun backfillAllExistingChapterLessons() {
+        transaction {
+            val chapterIdsWithLessons = LessonsTable.selectAll()
+                .map { it[LessonsTable.chapterId].value }
+                .distinct()
+            chapterIdsWithLessons.forEach { chId ->
+                val chRow = ChaptersTable.selectAll().where { ChaptersTable.id eq chId }.singleOrNull() ?: return@forEach
+                val planned = chRow[ChaptersTable.syllabusMetadata]?.let { meta ->
+                    runCatching { plannerJson.decodeFromJsonElement(UnitChapterPlanDto.serializer(), meta).lessons }.getOrNull()
+                }.orEmpty()
+                ensureLessonsForChapterInternal(
+                    chapterId = chId,
+                    chapterNumber = chRow[ChaptersTable.chapterNumber],
+                    chapterTitle = chRow[ChaptersTable.title],
+                    chapterType = chRow[ChaptersTable.chapterType],
+                    cefrLevel = chRow[ChaptersTable.cefrLevel],
+                    plannedLessons = planned,
+                )
+            }
+        }
+    }
+
     private fun normalizeArchetype(candidate: String?, fallback: String): String {
         val valid = setOf(
             Archetype.VOCAB_INTRO,
-            Archetype.MIXED_PRACTICE,
+            Archetype.WORD_BUILDER,
+            Archetype.MICRO_GRAMMAR,
             Archetype.LISTENING_LAB,
+            Archetype.SECTION_REVIEW,
             Archetype.READING_CORNER,
-            Archetype.CONVERSATION_DRILL,
-            Archetype.GRAMMAR_BUILDER,
-            Archetype.STORY_DIALOGUE,
-            Archetype.SPEED_REVIEW,
+            Archetype.LISTENING_DRILL,
+            Archetype.CONVERSATION_PRACTICE,
+            Archetype.READING_LISTENING_MIX,
+            Archetype.BIDIRECTIONAL_DRILL,
+            Archetype.SCENARIO_PRACTICE,
+            Archetype.SPEAKING_STUDIO,
+            Archetype.GRAMMAR_IN_CONTEXT,
+            Archetype.DIALOGUE_STORY,
             Archetype.CHAPTER_CHECKPOINT,
+            Archetype.GRAMMAR_RULE_INTRO,
+            Archetype.CONJUGATION_DRILL,
+            Archetype.CLOZE_BUILDER,
+            Archetype.LISTENING_GRAMMAR,
+            Archetype.EXPANDED_RULES,
+            Archetype.READING_GRAMMAR,
+            Archetype.SYNTAX_TRANSFORMS,
+            Archetype.SPOKEN_SYNTAX_LAB,
+            Archetype.SPOT_THE_MISTAKE,
+            Archetype.APPLIED_READING,
         )
         val upper = candidate?.trim()?.uppercase()
         return if (upper != null && upper in valid) upper else fallback

@@ -4,7 +4,6 @@ import com.openword.backend.db.ChaptersTable
 import com.openword.backend.db.LanguagesTable
 import com.openword.backend.db.LessonsTable
 import com.openword.backend.db.UserLanguageEnrollmentsTable
-import com.openword.backend.db.UserMistakesTable
 import com.openword.backend.db.UsersTable
 import com.openword.backend.models.ApiErrorResponse
 import com.openword.backend.models.GeneratedLessonPayload
@@ -20,7 +19,6 @@ import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
@@ -31,19 +29,11 @@ import kotlin.math.roundToInt
 private val lessonJsonFormat = Json { ignoreUnknownKeys = true }
 
 @Serializable
-data class MistakeReportItem(
-    val promptText: String,
-    val correctAnswer: String,
-    val grammarNote: String? = null,
-)
-
-@Serializable
 data class CompleteLessonRequest(
     val enrollmentId: String,
     val chapterNumber: Int,
     val lessonNumber: Int,
     val accuracy: Int,
-    val mistakes: List<MistakeReportItem> = emptyList(),
     val maxAnswerStreakInLesson: Int = 0,
     val firstTryCorrectCount: Int = 0,
     val totalQuestionsCount: Int = 0,
@@ -103,7 +93,7 @@ private val sidewaysComments = listOf(
     "You crossed the finish line... sideways. Good thing OpenWord doesn't have a health bar!",
     "We survived! Slightly bruised grammar, completely intact pride.",
     "Half brilliance, half plot twist. At least unlimited tries have your back!",
-    "A scenic detour through the Mistakes Log, but hey—you still made it!",
+    "A scenic detour through extra practice, but hey—you still made it!",
     "Not your cleanest lap, but your persistence deserves a trophy of its own.",
 )
 
@@ -170,7 +160,7 @@ fun Route.lessonInteractionRoutes(geminiLessonService: GeminiLessonService) {
                 Triple(enrollmentRow, chapterRow, enrollmentRow[LanguagesTable.id].value)
             } ?: return@post call.respond(HttpStatusCode.NotFound, ApiErrorResponse("not_found", "Enrollment or chapter not found"))
 
-            val (enrollmentRow, chapterRow, languageId) = chapterInfo
+            val (enrollmentRow, chapterRow, _) = chapterInfo
             val chapterId = chapterRow[ChaptersTable.id].value
             val chapterType = chapterRow[ChaptersTable.chapterType]
             val totalUnlocked = enrollmentRow[UserLanguageEnrollmentsTable.totalChaptersUnlocked]
@@ -186,7 +176,7 @@ fun Route.lessonInteractionRoutes(geminiLessonService: GeminiLessonService) {
             val baseXp = 15 + if (chapterType == "grammar") 5 else 0
             val answerStreak = req.maxAnswerStreakInLesson.coerceAtLeast(0)
             val streakBonusXp = answerStreak.coerceAtMost(12)
-            val isPerfect = req.isPerfectLesson || (accuracy == 100 && req.mistakes.isEmpty())
+            val isPerfect = req.isPerfectLesson || accuracy == 100
             val perfectBonusXp = if (isPerfect) 15 else (accuracy / 12)
             val xpEarned = baseXp + streakBonusXp + perfectBonusXp
 
@@ -280,17 +270,6 @@ fun Route.lessonInteractionRoutes(geminiLessonService: GeminiLessonService) {
                             val merged = (existingVocab + newWords).distinct().takeLast(600)
                             it[introducedVocabJson] = merged
                         }
-                    }
-                }
-
-                req.mistakes.forEach { m ->
-                    UserMistakesTable.insert {
-                        it[UserMistakesTable.userId] = userId
-                        it[UserMistakesTable.languageId] = languageId
-                        it[promptText] = m.promptText
-                        it[correctAnswer] = m.correctAnswer
-                        it[grammarNote] = m.grammarNote
-                        it[mastered] = false
                     }
                 }
 

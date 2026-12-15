@@ -2,7 +2,7 @@ package com.openword.backend.models
 
 import kotlinx.serialization.Serializable
 
-const val CACHE_SCHEMA_VERSION: Int = 3
+const val CACHE_SCHEMA_VERSION: Int = 4
 
 @Serializable
 data class ChapterSummaryDto(
@@ -146,8 +146,8 @@ data class ExerciseDto(
      * SPEAKING_PRACTICE | SPOT_THE_MISTAKE
      */
     val type: String,
-    val instruction: String,
-    val prompt: String,
+    val instruction: String = "",
+    val prompt: String = "",
     val promptLanguage: String = "",
     val answerLanguage: String = "",
     val direction: String = "TARGET_TO_ENGLISH", // "TARGET_TO_ENGLISH" | "ENGLISH_TO_TARGET" | "TARGET_MONO"
@@ -161,7 +161,7 @@ data class ExerciseDto(
     val wordBank: List<String> = emptyList(),
     val pairs: List<MatchPairDto> = emptyList(),
     val dialogue: List<DialogueTurnDto> = emptyList(),
-    val correctAnswer: String,
+    val correctAnswer: String = "",
     val acceptedAnswers: List<String> = emptyList(),
     val grammarNote: String? = null,
     val newWordTarget: String? = null,

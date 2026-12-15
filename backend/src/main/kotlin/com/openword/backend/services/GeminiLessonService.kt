@@ -18,6 +18,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -25,6 +26,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -85,6 +87,7 @@ class GeminiLessonService(
         ignoreUnknownKeys = true
         encodeDefaults = true
         isLenient = true
+        coerceInputValues = true
     }
 
     private val client = HttpClient(CIO) {
@@ -92,7 +95,7 @@ class GeminiLessonService(
             json(json)
         }
         install(HttpTimeout) {
-            requestTimeoutMillis = 60_000
+            requestTimeoutMillis = 75_000
             connectTimeoutMillis = 15_000
         }
     }
@@ -137,7 +140,15 @@ class GeminiLessonService(
             val cachedBp = runCatching {
                 json.decodeFromJsonElement(TenChapterUnitBlueprintDto.serializer(), cachedBlueprintElem)
             }.getOrNull()
-            if (cachedBp != null && cachedBp.chapters.isNotEmpty()) {
+            val hasStaleTitlesOrArchetypes = cachedBp?.chapters?.any { ch ->
+                ch.lessons.any { l ->
+                    l.archetype == CurriculumPlannerService.Archetype.MIXED_PRACTICE ||
+                        l.title.startsWith("Foundation ") ||
+                        l.title.startsWith("Practice ") ||
+                        l.title.startsWith("Mastery ")
+                }
+            } == true
+            if (cachedBp != null && cachedBp.chapters.isNotEmpty() && !hasStaleTitlesOrArchetypes) {
                 if (!chapterAlreadyHasMeta) {
                     CurriculumPlannerService.applyUnitBlueprintToEnrollment(enrollmentId, cachedBp)
                 }
@@ -262,9 +273,13 @@ class GeminiLessonService(
             val mergedLessons = fallbackCh.lessons.map { fallbackLesson ->
                 val aiLesson = aiLessonsByNum[fallbackLesson.lessonNumber]
                 if (aiLesson != null && aiLesson.title.isNotBlank() && aiLesson.microTopic.isNotBlank()) {
+                    val cleanLessonTitle = CurriculumPlannerService.trimWordSafe(aiLesson.title, 44)
+                    val isGeneric = cleanLessonTitle.startsWith("Foundation ") ||
+                        cleanLessonTitle.startsWith("Practice ") ||
+                        cleanLessonTitle.startsWith("Mastery ")
                     fallbackLesson.copy(
-                        title = aiLesson.title.trim().take(64),
-                        microTopic = aiLesson.microTopic.trim().take(160),
+                        title = if (isGeneric) fallbackLesson.title else cleanLessonTitle,
+                        microTopic = CurriculumPlannerService.trimWordSafe(aiLesson.microTopic, 160),
                         targetWords = aiLesson.targetWords.map { it.trim() }.filter { it.isNotBlank() }.take(6),
                     )
                 } else {
@@ -273,8 +288,8 @@ class GeminiLessonService(
             }
             UnitChapterPlanDto(
                 chapterNumber = fallbackCh.chapterNumber,
-                themeTitle = aiCh.themeTitle.trim().take(80).ifBlank { fallbackCh.themeTitle },
-                description = aiCh.description.trim().take(200).ifBlank { fallbackCh.description },
+                themeTitle = CurriculumPlannerService.trimWordSafe(aiCh.themeTitle, 80).ifBlank { fallbackCh.themeTitle },
+                description = CurriculumPlannerService.trimWordSafe(aiCh.description, 200).ifBlank { fallbackCh.description },
                 vocabCluster = aiCh.vocabCluster.map { it.trim() }.filter { it.isNotBlank() }.take(30),
                 lessons = mergedLessons,
             )
@@ -338,8 +353,8 @@ class GeminiLessonService(
             }
         }
 
-        // Collect prompts already used in sibling lessons of this same chapter for deduplication
-        val siblingPrompts = collectSiblingChapterPrompts(chapterId, lessonNumber)
+        // Collect prompts already used in sibling lessons of this same chapter AND previous chapter for cross-chapter dedup
+        val siblingPrompts = collectSiblingChapterPrompts(enrollmentId, chapterId, chapterNumber, lessonNumber)
 
         // 2. Check shared Neon lesson_cache with full 8-part v3 key
         val cachedElement = transaction {
@@ -420,15 +435,43 @@ class GeminiLessonService(
         return generated
     }
 
-    private fun collectSiblingChapterPrompts(chapterId: UUID, currentLessonNumber: Int): Set<String> {
+    private fun collectSiblingChapterPrompts(
+        enrollmentId: UUID,
+        chapterId: UUID,
+        chapterNumber: Int,
+        currentLessonNumber: Int,
+    ): Set<String> {
+        val prevChapterId = if (chapterNumber > 1) {
+            transaction {
+                ChaptersTable.selectAll()
+                    .where {
+                        (ChaptersTable.enrollmentId eq enrollmentId) and
+                            (ChaptersTable.chapterNumber eq (chapterNumber - 1))
+                    }
+                    .singleOrNull()
+                    ?.get(ChaptersTable.id)?.value
+            }
+        } else null
+
         val siblingJsonElems = transaction {
-            LessonsTable.selectAll()
+            val sameChapter = LessonsTable.selectAll()
                 .where {
                     (LessonsTable.chapterId eq chapterId) and
                         (LessonsTable.cacheSchemaVersion eq CACHE_SCHEMA_VERSION)
                 }
                 .filter { it[LessonsTable.lessonNumber] != currentLessonNumber }
                 .mapNotNull { it[LessonsTable.exercisesJson] }
+
+            val prevChapter = if (prevChapterId != null) {
+                LessonsTable.selectAll()
+                    .where {
+                        (LessonsTable.chapterId eq prevChapterId) and
+                            (LessonsTable.cacheSchemaVersion eq CACHE_SCHEMA_VERSION)
+                    }
+                    .mapNotNull { it[LessonsTable.exercisesJson] }
+            } else emptyList()
+
+            sameChapter + prevChapter
         }
         val prompts = mutableSetOf<String>()
         siblingJsonElems.forEach { elem ->
@@ -459,8 +502,13 @@ class GeminiLessonService(
     ): GeneratedLessonPayload {
         var correctiveFeedback: String? = null
         var lastFailureReason = "Gemini returned invalid or duplicate lesson content."
+        val accumulatedForbidden = siblingPrompts.toMutableSet()
 
         for (attempt in 1..3) {
+            val filteredTargetWords = targetWords.filter { w ->
+                val normW = normalizePromptForDedup(w)
+                normW.isNotBlank() && normW !in accumulatedForbidden
+            }
             val payload = callGeminiForLesson(
                 languageCode = languageCode,
                 languageName = languageName,
@@ -474,33 +522,45 @@ class GeminiLessonService(
                 lessonTitle = lessonTitle,
                 lessonArchetype = lessonArchetype,
                 microTopic = microTopic,
-                targetWords = targetWords,
+                targetWords = filteredTargetWords,
                 introducedVocab = introducedVocab,
-                siblingPrompts = siblingPrompts,
+                siblingPrompts = accumulatedForbidden,
                 correctiveFeedback = correctiveFeedback,
             )
 
             if (payload == null || payload.exercises.size < 6) {
                 lastFailureReason = "Gemini returned incomplete or malformed JSON on attempt $attempt."
-                correctiveFeedback = "Your previous response did not parse cleanly or had fewer than 6 exercises. Return STRICT valid JSON with 8-9 distinct exercises."
+                correctiveFeedback = "Your previous response did not parse cleanly or had fewer than 6 exercises. Return STRICT valid JSON with 6-7 distinct exercises."
                 continue
             }
 
+            val practicePrompts = payload.exercises
+                .filter { ex ->
+                    val canon = ExerciseValidator.canonicalType(ex.type)
+                    canon !in setOf("NEW_WORD_INTRO", "MICRO_GRAMMAR_TIP", "MATCH_PAIRS")
+                }
+                .map { ex ->
+                    val canon = ExerciseValidator.canonicalType(ex.type)
+                    val normP = normalizePromptForDedup(ex.resolvedPrompt())
+                    "$canon|${ex.direction}|$normP"
+                }
+                .filter { !it.endsWith("|") }
+            val internalDupCount = practicePrompts.size - practicePrompts.toSet().size
             val candidatePrompts = extractPromptsForDedup(payload.exercises)
-            val internalDupCount = candidatePrompts.size - candidatePrompts.toSet().size
             val overlap = computePromptOverlapRatio(candidatePrompts, siblingPrompts)
 
             if (internalDupCount > 0) {
-                lastFailureReason = "Generated lesson contained $internalDupCount repeated prompt(s) inside itself."
-                correctiveFeedback = "Your previous response repeated prompts inside the same lesson. Make every single exercise prompt unique."
+                lastFailureReason = "Generated lesson contained $internalDupCount repeated practice prompt(s) inside itself."
+                correctiveFeedback = "Your previous response repeated identical practice prompts inside the same lesson. Make every practice exercise prompt unique."
                 continue
             }
 
             if (overlap > MAX_SIBLING_OVERLAP) {
-                val colliding = candidatePrompts.filter { it in siblingPrompts }.distinct().take(6)
+                val colliding = candidatePrompts.filter { it in siblingPrompts }.distinct().take(8)
+                accumulatedForbidden.addAll(colliding)
                 lastFailureReason = "Generated lesson overlapped ${(overlap * 100).toInt()}% with earlier lessons in Chapter $chapterNumber."
-                correctiveFeedback = "CRITICAL: These prompts already appeared in earlier lessons of Chapter $chapterNumber: [${colliding.joinToString(" | ")}]. Replace ALL of them with brand-new sentences focused strictly on \"$microTopic\"."
-                logger.warn("Attempt {} rejected by Deduplication Guard ({}% overlap) for L{}/Ch{}", attempt, (overlap * 100).toInt(), lessonNumber, chapterNumber)
+                correctiveFeedback = "CRITICAL: These prompts already appeared in earlier lessons: [${colliding.joinToString(" | ")}]. Replace ALL of them with brand-new sentences focused strictly on \"$microTopic\"."
+                logger.warn("Attempt {} rejected by Deduplication Guard ({}% overlap) for L{}/Ch{} (colliding={})", attempt, (overlap * 100).toInt(), lessonNumber, chapterNumber, colliding)
                 continue
             }
 
@@ -648,7 +708,7 @@ class GeminiLessonService(
                 - Mix BOTH directions in every lesson (~60% TARGET_TO_ENGLISH + ~40% ENGLISH_TO_TARGET).
                 - TARGET_TO_ENGLISH: promptLanguage="$languageCode", answerLanguage="en", promptText is in $languageName, expectedAnswer MUST be strictly in English, promptInstruction="Translate this $languageName phrase into English".
                 - ENGLISH_TO_TARGET: promptLanguage="en", answerLanguage="$languageCode", promptText is in English, expectedAnswer MUST be strictly in $languageName, promptInstruction="Translate this English phrase into $languageName".
-                - NEVER expect promptText itself as expectedAnswer (unless marked isCognate=true).
+                - NEVER expect promptText itself as expectedAnswer, and NEVER use standalone identical cognates (like "name"->"Name" or "hotel"->"Hotel"); wrap cognates inside 2+ word phrases (e.g. "My name" -> "Mein Name").
             """.trimIndent()
             else -> """
                 BIDIRECTIONAL TRANSLATION RULE ($languageName <-> English, $cefrLevel):
@@ -666,23 +726,50 @@ class GeminiLessonService(
 
         val archetypeInstruction = when (lessonArchetype) {
             CurriculumPlannerService.Archetype.VOCAB_INTRO ->
-                "Archetype VOCAB_INTRO: Open with 2 NEW_WORD_INTRO cards introducing NEW target words for '$microTopic', followed by a MICRO_GRAMMAR_TIP, MATCH_PAIRS, bidirectional WORD_BANK_TRANSLATE (or MULTIPLE_CHOICE_CONTEXT), LISTENING_WORD_BANK, and a short translation check."
-            CurriculumPlannerService.Archetype.LISTENING_LAB ->
-                "Archetype LISTENING_LAB: Audio-first recognition! Include LISTENING_WORD_BANK, LISTENING_TYPE (or LISTENING_COMPREHENSION with ttsText 2-3 sentences + 4 options), SPEAKING_PRACTICE, and WORD_BANK_TRANSLATE."
-            CurriculumPlannerService.Archetype.READING_CORNER ->
-                "Archetype READING_CORNER: Include at least 1 dedicated READING_PASSAGE (realistic note, chat, menu, sign, or email scaled to $cefrLevel with passageTitle, passageGenre, passageText, passageGloss, and comprehension question + 4 options), plus bidirectional translation drills."
-            CurriculumPlannerService.Archetype.CONVERSATION_DRILL ->
-                "Archetype CONVERSATION_DRILL: Focus on situational replies, DIALOGUE_STORY (4 turns with per-turn promptGloss + comprehension question), SPEAKING_PRACTICE, and ENGLISH_TO_TARGET WORD_BANK_TRANSLATE."
+                "Archetype VOCAB_INTRO: Open with 2 NEW_WORD_INTRO cards introducing NEW target words for '$microTopic', followed by a MICRO_GRAMMAR_TIP, MATCH_PAIRS, bidirectional WORD_BANK_TRANSLATE, LISTENING_WORD_BANK, and a short comprehension check."
+            CurriculumPlannerService.Archetype.WORD_BUILDER ->
+                "Archetype WORD_BUILDER: Open with a concise MICRO_GRAMMAR_TIP, then focus on 3-4 WORD_BANK_TRANSLATE (both TARGET_TO_ENGLISH and ENGLISH_TO_TARGET), MATCH_PAIRS, and 1 MULTIPLE_CHOICE_CONTEXT."
+            CurriculumPlannerService.Archetype.MICRO_GRAMMAR,
+            CurriculumPlannerService.Archetype.GRAMMAR_RULE_INTRO,
+            CurriculumPlannerService.Archetype.EXPANDED_RULES ->
+                "Archetype $lessonArchetype: Open with a clear MICRO_GRAMMAR_TIP, then 3 FILL_IN_THE_BLANK drills, 2 WORD_BANK_TRANSLATE drills, and 1 MULTIPLE_CHOICE_CONTEXT testing pattern accuracy."
+            CurriculumPlannerService.Archetype.LISTENING_LAB,
+            CurriculumPlannerService.Archetype.LISTENING_DRILL,
+            CurriculumPlannerService.Archetype.LISTENING_GRAMMAR,
+            CurriculumPlannerService.Archetype.SPOKEN_SYNTAX_LAB ->
+                "Archetype $lessonArchetype: Audio-first recognition! Include LISTENING_WORD_BANK, LISTENING_TYPE (using ttsText), LISTENING_COMPREHENSION (2-3 sentence spoken ttsText + 4 options), and 1 SPEAKING_PRACTICE."
+            CurriculumPlannerService.Archetype.READING_CORNER,
+            CurriculumPlannerService.Archetype.READING_GRAMMAR,
+            CurriculumPlannerService.Archetype.APPLIED_READING ->
+                "Archetype $lessonArchetype: Feature at least 1 dedicated READING_PASSAGE (authentic note, chat, menu, sign, or email scaled to $cefrLevel with passageTitle, passageGenre, passageText, passageGloss, and comprehension options), plus bidirectional translation drills."
+            CurriculumPlannerService.Archetype.READING_LISTENING_MIX ->
+                "Archetype READING_LISTENING_MIX: Combine 1 READING_PASSAGE + 1 LISTENING_COMPREHENSION + 1 LISTENING_WORD_BANK + 2 bidirectional translation drills around '$microTopic'."
+            CurriculumPlannerService.Archetype.CONVERSATION_PRACTICE,
+            CurriculumPlannerService.Archetype.CONVERSATION_DRILL,
+            CurriculumPlannerService.Archetype.SCENARIO_PRACTICE ->
+                "Archetype $lessonArchetype: Focus on realistic situational replies using a 4-turn DIALOGUE_STORY, 1 SPEAKING_PRACTICE, 1 MULTIPLE_CHOICE_CONTEXT, and bidirectional WORD_BANK_TRANSLATE."
+            CurriculumPlannerService.Archetype.BIDIRECTIONAL_DRILL ->
+                "Archetype BIDIRECTIONAL_DRILL: Strictly alternate TARGET_TO_ENGLISH and ENGLISH_TO_TARGET across WORD_BANK_TRANSLATE, FREE_TYPE_TRANSLATE, FILL_IN_THE_BLANK, and MATCH_PAIRS."
+            CurriculumPlannerService.Archetype.SPEAKING_STUDIO ->
+                "Archetype SPEAKING_STUDIO: Emphasize pronunciation with 2 SPEAKING_PRACTICE items, 1 LISTENING_WORD_BANK, 1 LISTENING_TYPE, and 2 phrase drills."
+            CurriculumPlannerService.Archetype.GRAMMAR_IN_CONTEXT,
+            CurriculumPlannerService.Archetype.CONJUGATION_DRILL,
+            CurriculumPlannerService.Archetype.CLOZE_BUILDER,
+            CurriculumPlannerService.Archetype.SYNTAX_TRANSFORMS,
             CurriculumPlannerService.Archetype.GRAMMAR_BUILDER ->
-                "Archetype GRAMMAR_BUILDER: Open with MICRO_GRAMMAR_TIP, then include 3 FILL_IN_THE_BLANK, ${if (cefrLevel in setOf("Pre-A1", "A1")) "2 WORD_BANK_TRANSLATE" else "1 SPOT_THE_MISTAKE + 1 WORD_BANK_TRANSLATE"}, and 1 FREE_TYPE_TRANSLATE."
+                "Archetype $lessonArchetype: Open with MICRO_GRAMMAR_TIP, then include 3 FILL_IN_THE_BLANK, ${if (cefrLevel in setOf("Pre-A1", "A1")) "2 WORD_BANK_TRANSLATE" else "1 SPOT_THE_MISTAKE + 1 WORD_BANK_TRANSLATE"}, and 1 FREE_TYPE_TRANSLATE."
+            CurriculumPlannerService.Archetype.SPOT_THE_MISTAKE ->
+                "Archetype SPOT_THE_MISTAKE: Include at least 2 SPOT_THE_MISTAKE exercises (with mistakeSentenceTokens marking exactly 1 wrong token), 2 FILL_IN_THE_BLANK, and 2 FREE_TYPE_TRANSLATE."
+            CurriculumPlannerService.Archetype.DIALOGUE_STORY,
             CurriculumPlannerService.Archetype.STORY_DIALOGUE ->
-                "Archetype STORY_DIALOGUE: Center on a 4-6 turn DIALOGUE_STORY (character A/B natural conversation with per-turn promptGloss and final comprehension options), plus LISTENING_COMPREHENSION and follow-up drills."
+                "Archetype DIALOGUE_STORY: Center on a 4-6 turn DIALOGUE_STORY (natural character A/B conversation with per-turn promptGloss + comprehension options), plus LISTENING_COMPREHENSION and follow-up drills."
+            CurriculumPlannerService.Archetype.SECTION_REVIEW,
             CurriculumPlannerService.Archetype.SPEED_REVIEW ->
-                "Archetype SPEED_REVIEW: Rapid recall mixing MATCH_PAIRS, MULTIPLE_CHOICE_CONTEXT, bidirectional WORD_BANK_TRANSLATE, FILL_IN_THE_BLANK, and FREE_TYPE_TRANSLATE across '$microTopic' with no intro cards."
+                "Archetype $lessonArchetype: Rapid recall mixing MATCH_PAIRS, MULTIPLE_CHOICE_CONTEXT, bidirectional WORD_BANK_TRANSLATE, FILL_IN_THE_BLANK, and FREE_TYPE_TRANSLATE across '$microTopic' with zero intro fluff."
             CurriculumPlannerService.Archetype.CHAPTER_CHECKPOINT ->
                 "Archetype CHAPTER_CHECKPOINT (Lesson 15): Capstone mix with READING_PASSAGE or DIALOGUE_STORY, LISTENING_COMPREHENSION, FILL_IN_THE_BLANK, and FREE_TYPE_TRANSLATE (both directions)."
             else ->
-                "Archetype MIXED_PRACTICE: Rotate MULTIPLE_CHOICE_CONTEXT, WORD_BANK_TRANSLATE (both directions), MATCH_PAIRS, LISTENING_WORD_BANK, FILL_IN_THE_BLANK, and SPEAKING_PRACTICE."
+                "Archetype $lessonArchetype: Rotate MULTIPLE_CHOICE_CONTEXT, bidirectional WORD_BANK_TRANSLATE, MATCH_PAIRS, LISTENING_WORD_BANK, FILL_IN_THE_BLANK, and SPEAKING_PRACTICE."
         }
 
         val vocabListSnippet = if (introducedVocab.isEmpty()) {
@@ -700,7 +787,7 @@ class GeminiLessonService(
         val forbiddenSnippet = if (siblingPrompts.isEmpty()) {
             "None yet."
         } else {
-            siblingPrompts.take(40).joinToString(" | ")
+            siblingPrompts.take(120).joinToString(" | ")
         }
 
         val beginnerArcRule = if (cefrLevel == "Pre-A1" || difficultyTier == "beginner") {
@@ -722,16 +809,16 @@ class GeminiLessonService(
             """
             INTERACTIVE GLOSS RULE (English Course):
             - Populate "promptGloss": {"sentence": "...", "sentenceLanguage": "en", "glossLanguage": "en", "tokens": [...], "phraseGroups": [...]}.
-            - Each token needs {"index": 0, "word": "...", "meaning": "concise 1-3 word learner definition/synonym", "partOfSpeech": "noun|verb|...", "transliteration": null, "phraseGroupId": null or "p1"}.
-            - For 2-3 word idioms/phrasal verbs ("wake up", "give up"), add a phraseGroup with combinedMeaning & optional literalNote!
+            - Each token needs {"index": 0, "word": "...", "meaning": "concise 1-3 word learner definition/synonym", "partOfSpeech": "noun|verb|...", "phraseGroupId": null or "p1"}.
+            - For 2-3 word idioms/phrasal verbs ("wake up", "give up"), add a phraseGroup with combinedMeaning & optional literalNote.
             """.trimIndent()
         } else {
             """
             BIDIRECTIONAL WORD & PHRASE GLOSS RULE (CRITICAL):
-            - Populate BOTH "promptGloss" (structured) AND mirror flat tokens in "wordBreakdown" for compatibility:
+            - Populate "promptGloss" ONLY (do NOT duplicate it into wordBreakdown/phraseGroups):
               - If promptText is in $languageName: EVERY token's meaning and phraseGroup combinedMeaning MUST be in English (+ transliteration for ja/zh/ko/ur).
               - If promptText is in English (ENGLISH_TO_TARGET): EVERY English token's meaning and phraseGroup combinedMeaning MUST be its $languageName translation!
-            - ANTI-SENTENCE-DUMP RULE: On sentences with 4+ words, NEVER put the full sentence translation as a single word's "meaning"! Each word token gets ONLY its own word-level meaning. Use "phraseGroups" (2-4 grouped tokenIndices with shared phraseGroupId like "p1") whenever 2-4 words form an idiom or multi-word unit (e.g. "Es geht mir gut" -> combinedMeaning: "I am doing well", literalNote: "Literally: It goes well to me").
+            - ANTI-SENTENCE-DUMP RULE: On sentences with 4+ words, NEVER put the full sentence translation as a single word's "meaning"! Each word token gets ONLY its own word-level meaning. Use "phraseGroups" (2-4 grouped tokenIndices with shared phraseGroupId like "p1") whenever 2-4 words form an idiom or multi-word unit.
             """.trimIndent()
         }
 
@@ -765,17 +852,16 @@ class GeminiLessonService(
             - EVERY exercise MUST carry a unique "questionGuide": {"title": "...", "hint": "...", "patternExample": "...", "keyRule": "..."}.
             - NEVER include the exact target answer ("expectedAnswer") or verbatim solution inside questionGuide.hint, title, or patternExample!
 
-            Return ONLY valid JSON matching this exact structure:
+            Return ONLY compact valid JSON matching this structure (OMIT unused fields instead of outputting null):
             {
               "schemaVersion": $CACHE_SCHEMA_VERSION,
               "guidebook": {
                 "summary": "2-sentence summary of what this level teaches.",
                 "rules": [
                   {
-                    "title": "Rule or Pattern Name",
-                    "explanation": "Concise 1-2 sentence explanation.",
+                    "title": "Rule Name",
+                    "explanation": "1-sentence explanation.",
                     "exampleTarget": "Phrase in $languageName",
-                    "exampleTransliteration": "Romanization/Pinyin/Romaji or null",
                     "exampleEnglish": "English meaning"
                   }
                 ]
@@ -789,57 +875,47 @@ class GeminiLessonService(
                   "direction": "TARGET_TO_ENGLISH | ENGLISH_TO_TARGET | TARGET_MONO",
                   "promptInstruction": "Clear UI instruction matching direction",
                   "promptText": "Exact question or target sentence",
-                  "instruction": "Same as promptInstruction",
-                  "prompt": "Same as promptText",
-                  "promptTransliteration": "Optional romanization/pinyin/romaji or null",
-                  "ttsText": "Short $languageName phrase or full 2-3 sentence listening clip for LISTENING_* else null",
+                  "expectedAnswer": "Exact canonical answer strictly in answerLanguage (or 'continue' for intro/tip, 'matched' for MATCH_PAIRS)",
+                  "acceptedAnswers": ["canonical", "valid synonym or alternate phrasing"],
+                  "ttsText": "Spoken $languageName phrase (required for LISTENING_*, NEW_WORD_INTRO, SPEAKING_PRACTICE)",
                   "options": ["opt1", "opt2", "opt3", "opt4"],
                   "wordBank": ["word1", "word2", "distractor"],
                   "pairs": [{"id": "p1", "left": "target", "right": "english"}],
-                  "passageTitle": "For READING_PASSAGE else null",
-                  "passageGenre": "note | chat | menu | sign | email | article else null",
-                  "passageText": "Short authentic passage in $languageName for READING_PASSAGE else null",
-                  "passageTransliteration": "Optional else null",
+                  "passageTitle": "Only for READING_PASSAGE",
+                  "passageGenre": "note | chat | menu | sign | email",
+                  "passageText": "Only for READING_PASSAGE",
                   "passageGloss": {"sentence": "...", "sentenceLanguage": "$languageCode", "glossLanguage": "en", "tokens": [...], "phraseGroups": [...]},
-                  "dialogue": [{"speaker": "A", "targetLine": "...", "transliteration": null, "englishLine": "...", "promptGloss": {"sentence": "...", "sentenceLanguage": "$languageCode", "glossLanguage": "en", "tokens": [...], "phraseGroups": [...]}}],
+                  "dialogue": [{"speaker": "A", "targetLine": "...", "englishLine": "...", "promptGloss": {"sentence": "...", "sentenceLanguage": "$languageCode", "glossLanguage": "en", "tokens": [...], "phraseGroups": [...]}}],
                   "mistakeSentenceTokens": [{"tokenIndex": 0, "text": "word", "isWrong": false}],
-                  "expectedAnswer": "Exact canonical answer strictly in answerLanguage (or 'continue' for intro/tip, 'matched' for MATCH_PAIRS)",
-                  "correctAnswer": "Same as expectedAnswer",
-                  "acceptedAnswers": ["canonical", "valid synonym or alternate phrasing"],
-                  "isCognate": false,
                   "grammarNote": "1-sentence tip shown on feedback",
-                  "newWordTarget": "Single target word for NEW_WORD_INTRO else null",
-                  "newWordTransliteration": "Transliteration else null",
-                  "newWordMeaning": "Clear English meaning else null",
-                  "newWordPartOfSpeech": "noun | verb | greeting | adjective | etc. else null",
-                  "newWordUsageExample": "Short 2-4 word example else null",
-                  "newWordUsageEnglish": "Translation of example else null",
-                  "microGrammarTitle": "Short title for MICRO_GRAMMAR_TIP else null",
-                  "microGrammarBody": "1-2 sentence rule else null",
-                  "microGrammarExample": "Tiny example else null",
+                  "newWordTarget": "Single target word (only for NEW_WORD_INTRO)",
+                  "newWordMeaning": "Clear English meaning (only for NEW_WORD_INTRO)",
+                  "newWordPartOfSpeech": "noun | verb | greeting | adjective",
+                  "microGrammarTitle": "Only for MICRO_GRAMMAR_TIP",
+                  "microGrammarBody": "1-2 sentence rule (only for MICRO_GRAMMAR_TIP)",
+                  "microGrammarExample": "Short example (only for MICRO_GRAMMAR_TIP)",
                   "promptGloss": {
                     "sentence": "Exact promptText",
                     "sentenceLanguage": "$languageCode or en",
                     "glossLanguage": "en or $languageCode",
                     "tokens": [
-                      {"index": 0, "word": "token1", "meaning": "single-word meaning", "partOfSpeech": "noun", "transliteration": null, "phraseGroupId": "p1"}
+                      {"index": 0, "word": "token1", "meaning": "single-word meaning", "partOfSpeech": "noun", "phraseGroupId": "p1"}
                     ],
                     "phraseGroups": [
                       {"id": "p1", "tokenIndices": [0, 1], "phraseText": "token1 token2", "combinedMeaning": "idiomatic meaning", "literalNote": null}
                     ]
                   },
-                  "wordBreakdown": [{"index": 0, "word": "token1", "transliteration": null, "meaning": "single-word meaning", "partOfSpeech": "noun", "phraseGroupId": "p1"}],
-                  "phraseGroups": [{"id": "p1", "tokenIndices": [0, 1], "phraseText": "token1 token2", "combinedMeaning": "idiomatic meaning", "literalNote": null}],
-                  "questionGuide": {"title": "Unique tip title", "hint": "Non-spoiler clue for THIS question only", "patternExample": "Different example showing pattern", "keyRule": "Concise rule"},
+                  "questionGuide": {"title": "Unique tip title", "hint": "Non-spoiler clue", "patternExample": "Different example showing pattern", "keyRule": "Concise rule"},
                   "taughtWords": ["word1", "word2"]
                 }
               ]
             }
 
             Requirements:
-            - Generate 8-9 items in exercises.
-            - For NEW_WORD_INTRO and MICRO_GRAMMAR_TIP, set expectedAnswer="continue" and correctAnswer="continue".
-            - For MATCH_PAIRS, set expectedAnswer="matched" and correctAnswer="matched", and include 4-5 pairs.
+            - Generate 6-7 varied items in exercises (keep JSON concise and valid).
+            - Omit fields that don't apply to a given exercise type.
+            - For NEW_WORD_INTRO and MICRO_GRAMMAR_TIP, set expectedAnswer="continue".
+            - For MATCH_PAIRS, set expectedAnswer="matched" and include 4-5 pairs.
             - For WORD_BANK_TRANSLATE and LISTENING_WORD_BANK, wordBank MUST contain every token needed to form expectedAnswer (plus 1-3 distractors).
             - For MULTIPLE_CHOICE_CONTEXT, LISTENING_COMPREHENSION, READING_PASSAGE, and SPOT_THE_MISTAKE, options MUST contain 3-4 choices including exact expectedAnswer.
         """.trimIndent()
@@ -909,30 +985,54 @@ class GeminiLessonService(
         useThinking: Boolean = false,
         temperature: Double = 0.65,
     ): String? {
-        val model = envConfig.geminiModel.ifBlank { "gemini-2.5-flash" }
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${envConfig.geminiApiKey}"
-
-        val genConfig = GeminiGenerationConfig(
-            temperature = temperature,
-            thinkingConfig = if (useThinking) GeminiThinkingConfig(thinkingBudget = 2048) else null,
-        )
-
-        return try {
-            var response = client.post(url) {
-                contentType(ContentType.Application.Json)
-                setBody(
-                    GeminiRequest(
-                        contents = listOf(GeminiContent(parts = listOf(GeminiPart(prompt)))),
-                        generationConfig = genConfig,
-                    ),
-                )
+        val configured = envConfig.geminiModel.trim()
+        val candidateModels = buildList {
+            if (configured.isNotBlank() && configured != "gemini-2.5-flash") {
+                add(configured)
             }
-            // Graceful fallback if the configured Gemini model doesn't support thinkingConfig
-            if (useThinking && response.status.value == 400) {
-                val errPreview = runCatching { response.bodyAsText() }.getOrDefault("")
-                if (errPreview.contains("thinking", ignoreCase = true)) {
-                    logger.info("Model {} rejected thinkingConfig; retrying blueprint without thinkingConfig.", model)
+            add("gemini-3.5-flash-lite")
+            add("gemini-3.1-flash-lite")
+            add("gemini-3.1-flash-lite-preview")
+            add("gemini-flash-lite-latest")
+            add("gemini-3.7-flash")
+            add("gemini-3.5-flash")
+            add("gemini-flash-latest")
+            add("gemini-3.6-flash")
+            if (configured == "gemini-2.5-flash") {
+                add(configured)
+            }
+        }.distinct()
+
+        var lastRateLimit: GeminiRateLimitException? = null
+
+        for (model in candidateModels) {
+            val isLite = model.contains("lite", ignoreCase = true)
+            val genConfig = GeminiGenerationConfig(
+                temperature = temperature,
+                thinkingConfig = when {
+                    useThinking && !isLite -> GeminiThinkingConfig(thinkingBudget = 1024)
+                    !useThinking && !isLite -> GeminiThinkingConfig(thinkingBudget = 0)
+                    else -> null
+                },
+            )
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+            try {
+                var response = client.post(url) {
+                    header("x-goog-api-key", envConfig.geminiApiKey)
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        GeminiRequest(
+                            contents = listOf(GeminiContent(parts = listOf(GeminiPart(prompt)))),
+                            generationConfig = genConfig,
+                        ),
+                    )
+                }
+                // Graceful fallback if the configured Gemini model doesn't support thinkingConfig
+                if (genConfig.thinkingConfig != null && response.status.value == 400) {
+                    val errPreview = runCatching { response.bodyAsText() }.getOrDefault("")
+                    logger.info("Model {} returned 400 with thinkingConfig ({}); retrying without thinkingConfig.", model, errPreview.take(120))
                     response = client.post(url) {
+                        header("x-goog-api-key", envConfig.geminiApiKey)
                         contentType(ContentType.Application.Json)
                         setBody(
                             GeminiRequest(
@@ -942,44 +1042,56 @@ class GeminiLessonService(
                         )
                     }
                 }
-            }
 
-            if (response.status.value == 429) {
-                val bodyPreview = runCatching { response.bodyAsText() }.getOrDefault("")
-                val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
-                    ?: Regex("retry.*?(\\d+)", RegexOption.IGNORE_CASE).find(bodyPreview)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                    ?: 60L
-                val clamped = retryAfter.coerceIn(15L, 86_400L)
-                val refillAt = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(clamped).toString()
-                throw GeminiRateLimitException(
-                    retryAfterSeconds = clamped,
-                    nextRefillAt = refillAt,
-                )
-            }
-            if (!response.status.isSuccess()) {
-                val errBody = runCatching { response.bodyAsText() }.getOrDefault("")
-                if (errBody.contains("RESOURCE_EXHAUSTED", ignoreCase = true)) {
-                    val refillAt = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(60L).toString()
-                    throw GeminiRateLimitException(retryAfterSeconds = 60L, nextRefillAt = refillAt)
+                if (response.status.value == 404 || response.status.value == 503) {
+                    val errPreview = runCatching { response.bodyAsText() }.getOrDefault("")
+                    logger.warn("Gemini model {} returned HTTP {}; trying fallback model. Detail: {}", model, response.status.value, errPreview.take(160))
+                    if (response.status.value == 503) delay(1200L)
+                    continue
                 }
-                logger.warn("Gemini API returned HTTP {}: {}", response.status, errBody.take(250))
-                return null
+
+                if (response.status.value == 429) {
+                    val bodyPreview = runCatching { response.bodyAsText() }.getOrDefault("")
+                    val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
+                        ?: Regex("retry.*?(\\d+)", RegexOption.IGNORE_CASE).find(bodyPreview)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                        ?: 60L
+                    val clamped = retryAfter.coerceIn(15L, 86_400L)
+                    val refillAt = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(clamped).toString()
+                    logger.warn("Gemini model {} returned HTTP 429; trying next fallback model before enforcing cooldown.", model)
+                    lastRateLimit = GeminiRateLimitException(
+                        retryAfterSeconds = clamped,
+                        nextRefillAt = refillAt,
+                    )
+                    continue
+                }
+                if (!response.status.isSuccess()) {
+                    val errBody = runCatching { response.bodyAsText() }.getOrDefault("")
+                    if (errBody.contains("RESOURCE_EXHAUSTED", ignoreCase = true)) {
+                        val refillAt = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(60L).toString()
+                        lastRateLimit = GeminiRateLimitException(retryAfterSeconds = 60L, nextRefillAt = refillAt)
+                        continue
+                    }
+                    logger.warn("Gemini API returned HTTP {} on {}: {}", response.status, model, errBody.take(250))
+                    continue
+                }
+                val bodyText = response.bodyAsText()
+                val geminiRes = json.decodeFromString(GeminiResponse.serializer(), bodyText)
+                val rawText = geminiRes.candidates.firstOrNull()?.content?.parts?.firstOrNull()?.text?.trim()
+                    ?: continue
+                return rawText
+                    .removePrefix("```json")
+                    .removePrefix("```")
+                    .removeSuffix("```")
+                    .trim()
+            } catch (ex: Throwable) {
+                logger.warn("Gemini request failed on {}: {}", model, ex.message)
+                continue
             }
-            val bodyText = response.bodyAsText()
-            val geminiRes = json.decodeFromString(GeminiResponse.serializer(), bodyText)
-            val rawText = geminiRes.candidates.firstOrNull()?.content?.parts?.firstOrNull()?.text?.trim()
-                ?: return null
-            rawText
-                .removePrefix("```json")
-                .removePrefix("```")
-                .removeSuffix("```")
-                .trim()
-        } catch (rateEx: GeminiRateLimitException) {
-            throw rateEx
-        } catch (ex: Throwable) {
-            logger.warn("Gemini request failed: {}", ex.message)
-            null
         }
+        if (lastRateLimit != null) {
+            throw lastRateLimit
+        }
+        return null
     }
 
     private fun saveLessonAndGuidebook(
@@ -1015,15 +1127,18 @@ class GeminiLessonService(
         fun extractPromptsForDedup(exercises: List<ExerciseDto>): List<String> {
             return exercises
                 .filter { ex ->
-                    ex.type !in setOf("match_pairs") &&
-                        !ex.prompt.equals("Tap pairs to connect", ignoreCase = true) &&
-                        !ex.prompt.equals("Tap Play or Snail (0.55x) to listen", ignoreCase = true)
+                    val canon = ExerciseValidator.canonicalType(ex.type)
+                    val p = ex.resolvedPrompt()
+                    canon != "MATCH_PAIRS" &&
+                        !p.equals("Tap pairs to connect", ignoreCase = true) &&
+                        !p.equals("Tap Play or Snail (0.55x) to listen", ignoreCase = true)
                 }
                 .map { ex ->
-                    val primary = if (ex.type == "listening" && !ex.ttsText.isNullOrBlank()) {
-                        ex.ttsText
-                    } else {
-                        ex.prompt
+                    val canon = ExerciseValidator.canonicalType(ex.type)
+                    val primary = when {
+                        canon in setOf("LISTENING_WORD_BANK", "LISTENING_TYPE", "LISTENING_COMPREHENSION") && !ex.ttsText.isNullOrBlank() -> ex.ttsText
+                        canon == "READING_PASSAGE" && !ex.passageText.isNullOrBlank() -> ex.passageText
+                        else -> ex.resolvedPrompt()
                     }
                     normalizePromptForDedup(primary)
                 }
