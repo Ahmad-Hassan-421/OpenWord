@@ -1,16 +1,21 @@
 package com.openword.backend.config
 
 import com.openword.backend.db.ALL_TABLES
+import com.openword.backend.db.ChaptersTable
 import com.openword.backend.db.SchemaMigrationsTable
 import com.openword.backend.db.SeedData
+import com.openword.backend.models.CACHE_SCHEMA_VERSION
+import com.openword.backend.services.CurriculumPlannerService
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
 import org.slf4j.LoggerFactory
 import java.net.URI
 import java.net.URLDecoder
@@ -92,6 +97,47 @@ object DatabaseFactory {
                     logger.info("OpenWord v2.0 clean-slate migration applied successfully.")
                 } else {
                     SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
+                }
+
+                val v3Applied = SchemaMigrationsTable
+                    .selectAll()
+                    .where { SchemaMigrationsTable.id eq "v3_curriculum_schema_003" }
+                    .count() > 0
+
+                if (!v3Applied) {
+                    logger.info("Applying OpenWord v3 curriculum & deduplicated cache schema migration (CACHE_SCHEMA_VERSION={})...", CACHE_SCHEMA_VERSION)
+                    val tm = TransactionManager.current()
+                    tm.exec("DROP INDEX IF EXISTS uq_lesson_cache_key;")
+                    tm.exec("ALTER TABLE chapters ALTER COLUMN cefr_level TYPE VARCHAR(16);")
+                    SchemaUtils.createMissingTablesAndColumns(*ALL_TABLES)
+
+                    // Invalidate stale cached lessons & uncompleted lessons while preserving all user progress/streaks/XP
+                    tm.exec("DELETE FROM lesson_cache WHERE cache_schema_version < $CACHE_SCHEMA_VERSION;")
+                    tm.exec("UPDATE lessons SET exercises_json = NULL WHERE is_completed = FALSE AND cache_schema_version < $CACHE_SCHEMA_VERSION;")
+
+                    // Refresh uncompleted chapter CEFR bands and word-count targets onto the smooth Pre-A1 -> C1 ramp
+                    val pendingChapters = ChaptersTable.selectAll()
+                        .where { ChaptersTable.isCompleted eq false }
+                        .map { row ->
+                            Triple(
+                                row[ChaptersTable.id].value,
+                                row[ChaptersTable.difficultyTier],
+                                row[ChaptersTable.chapterNumber],
+                            )
+                        }
+                    pendingChapters.forEach { (cid, diffTier, chNum) ->
+                        val newCefr = CurriculumPlannerService.cefrForChapter(diffTier, chNum)
+                        val newRange = CurriculumPlannerService.wordCountRangeForChapter(diffTier, chNum)
+                        ChaptersTable.update({ (ChaptersTable.id eq cid) and (ChaptersTable.isCompleted eq false) }) {
+                            it[cefrLevel] = newCefr
+                            it[targetWordCountRange] = newRange
+                        }
+                    }
+
+                    SchemaMigrationsTable.insertIgnore {
+                        it[id] = "v3_curriculum_schema_003"
+                    }
+                    logger.info("OpenWord v3 curriculum & cache migration applied successfully.")
                 }
 
                 TransactionManager.current().exec(

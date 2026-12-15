@@ -5,6 +5,7 @@ import com.openword.backend.db.LanguagesTable
 import com.openword.backend.db.LessonsTable
 import com.openword.backend.db.UserLanguageEnrollmentsTable
 import com.openword.backend.models.ApiErrorResponse
+import com.openword.backend.models.CACHE_SCHEMA_VERSION
 import com.openword.backend.models.ChapterDetailResponse
 import com.openword.backend.models.ChapterGuidebookDto
 import com.openword.backend.models.ChapterSummaryDto
@@ -80,6 +81,7 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                                 chapterType = ch[ChaptersTable.chapterType],
                                 difficultyTier = ch[ChaptersTable.difficultyTier],
                                 cefrLevel = ch[ChaptersTable.cefrLevel],
+                                targetWordCountRange = ch[ChaptersTable.targetWordCountRange],
                                 isCompleted = ch[ChaptersTable.isCompleted],
                                 lessonsCompletedCount = ch[ChaptersTable.lessonsCompletedCount],
                                 totalQuestionsAnswered = ch[ChaptersTable.totalQuestionsAnswered],
@@ -123,7 +125,7 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                     ?: return@get call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("invalid_chapter", "Invalid chapterNumber"))
 
                 val info = transaction {
-                    val enrollmentRow = UserLanguageEnrollmentsTable
+                    val enrollmentRow = (UserLanguageEnrollmentsTable innerJoin LanguagesTable)
                         .selectAll()
                         .where {
                             (UserLanguageEnrollmentsTable.id eq enrollmentId) and
@@ -139,21 +141,30 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                         }
                         .singleOrNull() ?: return@transaction null
 
-                    Triple(
-                        enrollmentRow[UserLanguageEnrollmentsTable.currentChapterNumber],
-                        enrollmentRow[UserLanguageEnrollmentsTable.currentLessonNumber],
-                        chRow,
-                    )
+                    Triple(enrollmentRow, chRow, enrollmentRow[UserLanguageEnrollmentsTable.currentChapterNumber])
                 } ?: return@get call.respond(HttpStatusCode.NotFound, ApiErrorResponse("not_found", "Chapter not found"))
 
-                val (currentChapter, currentLesson, chRow) = info
+                val (enrollmentRow, chRow, currentChapter) = info
+                val currentLesson = enrollmentRow[UserLanguageEnrollmentsTable.currentLessonNumber]
+                val langCode = enrollmentRow[LanguagesTable.code]
+                val langName = enrollmentRow[LanguagesTable.name]
+                val difficulty = enrollmentRow[UserLanguageEnrollmentsTable.difficulty]
                 val chId = chRow[ChaptersTable.id].value
                 val chTitle = chRow[ChaptersTable.title]
                 val chType = chRow[ChaptersTable.chapterType]
+                val cefr = chRow[ChaptersTable.cefrLevel]
 
-                CurriculumPlannerService.ensureLessonsForChapter(chId, chTitle, chType)
+                geminiLessonService.ensureTenChapterBlueprint(
+                    enrollmentId = enrollmentId,
+                    languageCode = langCode,
+                    languageName = langName,
+                    difficultyTier = difficulty,
+                    chapterNumber = chapterNum,
+                )
+                CurriculumPlannerService.ensureLessonsForChapter(chId, chTitle, chType, chapterNum, cefr)
 
                 val detail = transaction {
+                    val refreshedChRow = ChaptersTable.selectAll().where { ChaptersTable.id eq chId }.single()
                     val lessons = LessonsTable
                         .selectAll()
                         .where { LessonsTable.chapterId eq chId }
@@ -171,30 +182,35 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                                 lessonNumber = lNum,
                                 title = l[LessonsTable.title],
                                 focusArea = l[LessonsTable.focusArea],
+                                lessonArchetype = l[LessonsTable.lessonArchetype],
+                                microTopic = l[LessonsTable.microTopic],
                                 isCompleted = l[LessonsTable.isCompleted],
                                 bestAccuracy = l[LessonsTable.bestAccuracy],
                                 isUnlocked = unlocked,
                             )
                         }
 
-                    val guidebook = chRow[ChaptersTable.guidebookJson]?.let { elem ->
+                    val guidebook = refreshedChRow[ChaptersTable.guidebookJson]?.let { elem ->
                         runCatching { curriculumJson.decodeFromJsonElement(ChapterGuidebookDto.serializer(), elem) }.getOrNull()
                     } ?: ChapterGuidebookDto(
-                        summary = "${chRow[ChaptersTable.description]} Complete all 3 sections (15 lessons) to master Level $chapterNum.",
+                        summary = "${refreshedChRow[ChaptersTable.description]} Complete all 3 sections (15 lessons) to master Level $chapterNum.",
                     )
 
                     ChapterDetailResponse(
                         chapter = ChapterSummaryDto(
                             id = chId.toString(),
                             chapterNumber = chapterNum,
-                            title = chTitle,
-                            description = chRow[ChaptersTable.description],
+                            title = refreshedChRow[ChaptersTable.title],
+                            description = refreshedChRow[ChaptersTable.description],
                             chapterType = chType,
-                            difficultyTier = chRow[ChaptersTable.difficultyTier],
-                            cefrLevel = chRow[ChaptersTable.cefrLevel],
-                            isCompleted = chRow[ChaptersTable.isCompleted],
-                            lessonsCompletedCount = chRow[ChaptersTable.lessonsCompletedCount],
-                            isUnlocked = chapterNum <= currentChapter || chRow[ChaptersTable.isCompleted],
+                            difficultyTier = refreshedChRow[ChaptersTable.difficultyTier],
+                            cefrLevel = refreshedChRow[ChaptersTable.cefrLevel],
+                            targetWordCountRange = refreshedChRow[ChaptersTable.targetWordCountRange],
+                            isCompleted = refreshedChRow[ChaptersTable.isCompleted],
+                            lessonsCompletedCount = refreshedChRow[ChaptersTable.lessonsCompletedCount],
+                            totalQuestionsAnswered = refreshedChRow[ChaptersTable.totalQuestionsAnswered],
+                            totalCorrectFirstTry = refreshedChRow[ChaptersTable.totalCorrectFirstTry],
+                            isUnlocked = chapterNum <= currentChapter || refreshedChRow[ChaptersTable.isCompleted],
                         ),
                         lessons = lessons,
                         guidebook = guidebook,
@@ -244,7 +260,7 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
             val langCode = enrollmentRow[LanguagesTable.code]
             val langName = enrollmentRow[LanguagesTable.name]
 
-            CurriculumPlannerService.ensureLessonsForChapter(chapterId, chapterTitle, chapterType)
+            CurriculumPlannerService.ensureLessonsForChapter(chapterId, chapterTitle, chapterType, chapterNum, cefr)
 
             val lessonRow = transaction {
                 LessonsTable.selectAll()
@@ -264,6 +280,7 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
             val introducedVocab = enrollmentRow[UserLanguageEnrollmentsTable.introducedVocabJson].orEmpty()
 
             val payload = geminiLessonService.getOrGenerateLesson(
+                enrollmentId = enrollmentId,
                 lessonId = lessonId,
                 chapterId = chapterId,
                 languageCode = langCode,
@@ -278,7 +295,15 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                 introducedVocab = introducedVocab,
             )
 
-            // Pre-fetch next lesson asynchronously in background for snappy UX
+            val refreshedMeta = transaction {
+                val rCh = ChaptersTable.selectAll().where { ChaptersTable.id eq chapterId }.single()
+                val rL = LessonsTable.selectAll().where { LessonsTable.id eq lessonId }.single()
+                Pair(rCh[ChaptersTable.title], rL)
+            }
+            val finalChapterTitle = refreshedMeta.first
+            val finalLessonRow = refreshedMeta.second
+
+            // Pre-fetch next lesson asynchronously in background with full v3 & vocab context
             if (lessonNum < 15) {
                 prefetchScope.launch {
                     runCatching {
@@ -290,19 +315,26 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                                 }
                                 .singleOrNull()
                         }
-                        if (nextRow != null && nextRow[LessonsTable.exercisesJson] == null) {
+                        val needsFetch = nextRow != null && (
+                            nextRow[LessonsTable.exercisesJson] == null ||
+                                nextRow[LessonsTable.cacheSchemaVersion] < CACHE_SCHEMA_VERSION
+                            )
+                        if (needsFetch) {
+                            val targetNext = nextRow!!
                             geminiLessonService.getOrGenerateLesson(
-                                lessonId = nextRow[LessonsTable.id].value,
+                                enrollmentId = enrollmentId,
+                                lessonId = targetNext[LessonsTable.id].value,
                                 chapterId = chapterId,
                                 languageCode = langCode,
                                 languageName = langName,
                                 difficultyTier = diff,
                                 chapterNumber = chapterNum,
-                                chapterTitle = chapterTitle,
+                                chapterTitle = finalChapterTitle,
                                 chapterType = chapterType,
                                 cefrLevel = cefr,
                                 lessonNumber = lessonNum + 1,
-                                focusArea = nextRow[LessonsTable.focusArea],
+                                focusArea = targetNext[LessonsTable.focusArea],
+                                introducedVocab = introducedVocab,
                             )
                         }
                     }
@@ -320,13 +352,15 @@ fun Route.curriculumRoutes(geminiLessonService: GeminiLessonService) {
                     ttsLocale = enrollmentRow[LanguagesTable.ttsLocale],
                     difficulty = diff,
                     chapterNumber = chapterNum,
-                    chapterTitle = chapterTitle,
+                    chapterTitle = finalChapterTitle,
                     chapterType = chapterType,
                     cefrLevel = cefr,
                     lessonNumber = lessonNum,
-                    sectionNumber = lessonRow[LessonsTable.sectionNumber],
-                    lessonTitle = lessonRow[LessonsTable.title],
-                    focusArea = focusArea,
+                    sectionNumber = finalLessonRow[LessonsTable.sectionNumber],
+                    lessonTitle = finalLessonRow[LessonsTable.title],
+                    focusArea = finalLessonRow[LessonsTable.focusArea],
+                    lessonArchetype = finalLessonRow[LessonsTable.lessonArchetype],
+                    microTopic = finalLessonRow[LessonsTable.microTopic],
                     guidebook = payload.guidebook,
                     exercises = payload.exercises,
                 ),

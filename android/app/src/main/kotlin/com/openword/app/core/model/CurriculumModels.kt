@@ -11,6 +11,7 @@ data class ChapterSummaryDto(
     val chapterType: String, // "standard" | "grammar"
     val difficultyTier: String,
     val cefrLevel: String,
+    val targetWordCountRange: String = "3-6 words",
     val isCompleted: Boolean,
     val lessonsCompletedCount: Int,
     val totalQuestionsAnswered: Int = 0,
@@ -44,6 +45,8 @@ data class LessonItemDto(
     val lessonNumber: Int,
     val title: String,
     val focusArea: String,
+    val lessonArchetype: String = "MIXED_PRACTICE",
+    val microTopic: String = "",
     val isCompleted: Boolean,
     val bestAccuracy: Int,
     val isUnlocked: Boolean,
@@ -72,11 +75,40 @@ data class ChapterDetailDto(
 )
 
 @Serializable
+data class WordGlossDto(
+    val word: String,
+    val transliteration: String? = null,
+    val meaning: String,
+    val partOfSpeech: String? = null,
+    val index: Int = 0,
+    val phraseGroupId: String? = null,
+)
+
+@Serializable
+data class PhraseGroupDto(
+    val id: String,
+    val tokenIndices: List<Int> = emptyList(),
+    val phraseText: String,
+    val combinedMeaning: String,
+    val literalNote: String? = null,
+)
+
+@Serializable
+data class SentenceGlossDto(
+    val sentence: String,
+    val sentenceLanguage: String = "",
+    val glossLanguage: String = "en",
+    val tokens: List<WordGlossDto> = emptyList(),
+    val phraseGroups: List<PhraseGroupDto> = emptyList(),
+)
+
+@Serializable
 data class DialogueTurnDto(
     val speaker: String,
     val targetLine: String,
     val transliteration: String? = null,
     val englishLine: String,
+    val promptGloss: SentenceGlossDto? = null,
 )
 
 @Serializable
@@ -87,11 +119,10 @@ data class MatchPairDto(
 )
 
 @Serializable
-data class WordGlossDto(
-    val word: String,
-    val transliteration: String? = null,
-    val meaning: String,
-    val partOfSpeech: String? = null,
+data class MistakeCandidateDto(
+    val tokenIndex: Int,
+    val text: String,
+    val isWrong: Boolean = false,
 )
 
 @Serializable
@@ -108,6 +139,13 @@ data class ExerciseDto(
     val type: String,
     val instruction: String,
     val prompt: String,
+    val promptLanguage: String = "",
+    val answerLanguage: String = "",
+    val direction: String = "TARGET_TO_ENGLISH",
+    val promptText: String = "",
+    val promptInstruction: String = "",
+    val expectedAnswer: String = "",
+    val isCognate: Boolean = false,
     val promptTransliteration: String? = null,
     val ttsText: String? = null,
     val options: List<String> = emptyList(),
@@ -127,9 +165,23 @@ data class ExerciseDto(
     val microGrammarBody: String? = null,
     val microGrammarExample: String? = null,
     val wordBreakdown: List<WordGlossDto> = emptyList(),
+    val phraseGroups: List<PhraseGroupDto> = emptyList(),
+    val promptGloss: SentenceGlossDto? = null,
+    val passageTitle: String? = null,
+    val passageGenre: String? = null,
+    val passageText: String? = null,
+    val passageTransliteration: String? = null,
+    val passageGloss: SentenceGlossDto? = null,
+    val mistakeSentenceTokens: List<MistakeCandidateDto> = emptyList(),
     val questionGuide: QuestionGuideDto? = null,
     val taughtWords: List<String> = emptyList(),
-)
+) {
+    fun resolvedPrompt(): String = promptText.ifBlank { prompt }
+    fun resolvedInstruction(): String = promptInstruction.ifBlank { instruction }
+    fun resolvedExpectedAnswer(): String = expectedAnswer.ifBlank { correctAnswer }
+    fun resolvedTokens(): List<WordGlossDto> = promptGloss?.tokens?.takeIf { it.isNotEmpty() } ?: wordBreakdown
+    fun resolvedPhraseGroups(): List<PhraseGroupDto> = promptGloss?.phraseGroups?.takeIf { it.isNotEmpty() } ?: phraseGroups
+}
 
 @Serializable
 data class LessonDetailDto(
@@ -148,6 +200,8 @@ data class LessonDetailDto(
     val sectionNumber: Int,
     val lessonTitle: String,
     val focusArea: String,
+    val lessonArchetype: String = "MIXED_PRACTICE",
+    val microTopic: String = "",
     val guidebook: ChapterGuidebookDto,
     val exercises: List<ExerciseDto>,
 )

@@ -19,6 +19,11 @@ sealed interface AppRoute {
     @Serializable data object About : AppRoute
     @Serializable data object Contact : AppRoute
     @Serializable data object Mistakes : AppRoute
+    @Serializable data class ChapterLessons(
+        val enrollmentId: String,
+        val chapterNumber: Int,
+        val justCompletedLessonNumber: Int? = null,
+    ) : AppRoute
     @Serializable data class LessonPlayer(
         val enrollmentId: String,
         val chapterNumber: Int,

@@ -46,3 +46,9 @@ class GeminiRateLimitException(
     retryAfterSeconds = retryAfterSeconds,
     nextRefillAt = nextRefillAt,
 )
+
+class LessonGenerationException(
+    message: String = "Could not generate a unique lesson right now. Please tap Retry.",
+    code: String = "LESSON_GENERATION_UNAVAILABLE",
+    httpStatusCode: Int = 503,
+) : OpenWordException(code, message, httpStatusCode)

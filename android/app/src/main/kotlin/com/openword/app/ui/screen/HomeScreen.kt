@@ -160,6 +160,7 @@ fun HomeScreen(
     onLoadNext10: () -> Unit = {},
     onLoadPrevious10: () -> Unit = {},
     onOpenChapterSheet: (String, Int) -> Unit,
+    onOpenChapterTrail: (String, Int) -> Unit = onOpenChapterSheet,
     onStartLesson: (enrollmentId: String, chapterNumber: Int, lessonNumber: Int) -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
@@ -167,7 +168,6 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    var selectedChapterForSheet by remember { mutableStateOf<ChapterSummaryDto?>(null) }
     var guidebookToShow by remember { mutableStateOf<ChapterGuidebookDto?>(null) }
     var pendingGuidebookChapter by remember { mutableStateOf<Int?>(null) }
 
@@ -399,8 +399,7 @@ fun HomeScreen(
                                         if (!ch.isUnlocked) {
                                             toast.showInfo("Complete earlier levels to unlock Level ${ch.chapterNumber}.")
                                         } else {
-                                            selectedChapterForSheet = ch
-                                            onOpenChapterSheet(activeEnrollment.id, ch.chapterNumber)
+                                            onOpenChapterTrail(activeEnrollment.id, ch.chapterNumber)
                                         }
                                     },
                                 )
@@ -454,164 +453,6 @@ fun HomeScreen(
                         softWrap = false,
                         maxLines = 1,
                     )
-                }
-            }
-        }
-    }
-
-    // Modal Bottom Sheet for Selected Level's 3 Sections x 5 Lessons (keeps main path decongested!)
-    val sheetChapter = selectedChapterForSheet
-    if (sheetChapter != null) {
-        ModalBottomSheet(
-            onDismissRequest = { selectedChapterForSheet = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.bgElevated,
-        ) {
-            val isGrammar = sheetChapter.chapterType == "grammar"
-            val detail = expandedChapterDetail?.takeIf { it.chapter.chapterNumber == sheetChapter.chapterNumber }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "Level ${sheetChapter.chapterNumber} • ${sheetChapter.cefrLevel}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (isGrammar) colors.amber else colors.cyan,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            if (isGrammar) {
-                                Text(
-                                    text = "GRAMMAR",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.amber,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(colors.violet.copy(alpha = 0.28f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            text = sheetChapter.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.textPrimary,
-                        )
-                    }
-                    Text(
-                        text = "${sheetChapter.lessonsCompletedCount}/15",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.emerald,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                Text(
-                    text = sheetChapter.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-
-                if (sheetChapter.totalQuestionsAnswered > 0) {
-                    val eff = ((sheetChapter.totalCorrectFirstTry * 100f) / sheetChapter.totalQuestionsAnswered).roundToInt().coerceIn(0, 100)
-                    Text(
-                        text = "Level ${sheetChapter.chapterNumber} Cumulative Efficiency: $eff%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.emerald,
-                    )
-                }
-
-                if (detail == null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(color = colors.cyan)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { guidebookToShow = detail.guidebook },
-                            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                                contentDescription = "Guidebook",
-                                tint = colors.amber,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Guidebook", color = colors.amber, softWrap = false, maxLines = 1)
-                        }
-
-                        val nextLesson = detail.lessons.firstOrNull { !it.isCompleted && it.isUnlocked }
-                            ?: detail.lessons.firstOrNull()
-                        if (nextLesson != null) {
-                            Button(
-                                onClick = {
-                                    selectedChapterForSheet = null
-                                    onStartLesson(activeEnrollment.id, sheetChapter.chapterNumber, nextLesson.lessonNumber)
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isGrammar) colors.amber else colors.cyan,
-                                    contentColor = colors.bgPrimary,
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                                modifier = Modifier.weight(1.35f),
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Start Lesson ${nextLesson.lessonNumber}",
-                                    fontWeight = FontWeight.Bold,
-                                    softWrap = false,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-
-                    val sections = detail.lessons.groupBy { it.sectionNumber }
-                    (1..3).forEach { secNum ->
-                        val secTitle = when (secNum) {
-                            1 -> "Section 1 • Foundation (1–5)"
-                            2 -> "Section 2 • Practice & Drills (6–10)"
-                            else -> "Section 3 • Mastery & Checkpoint (11–15)"
-                        }
-                        SectionRowCard(
-                            title = secTitle,
-                            lessons = sections[secNum].orEmpty(),
-                            isGrammar = isGrammar,
-                            onStartLesson = { lessonNum ->
-                                selectedChapterForSheet = null
-                                onStartLesson(activeEnrollment.id, sheetChapter.chapterNumber, lessonNum)
-                            },
-                        )
-                    }
                 }
             }
         }
@@ -1187,81 +1028,6 @@ private fun WindingLevelNodeItem(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(176.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun SectionRowCard(
-    title: String,
-    lessons: List<LessonItemDto>,
-    isGrammar: Boolean,
-    onStartLesson: (Int) -> Unit,
-) {
-    val colors = LocalOpenWordColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.bgPrimary.copy(alpha = 0.72f))
-            .border(1.dp, colors.glassStroke, RoundedCornerShape(14.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.textSecondary,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            lessons.forEach { lesson ->
-                val bg = when {
-                    lesson.isCompleted -> colors.emerald.copy(alpha = 0.22f)
-                    lesson.isUnlocked -> if (isGrammar) colors.amber.copy(alpha = 0.24f) else colors.cyan.copy(alpha = 0.22f)
-                    else -> colors.bgInteractive
-                }
-                val stroke = when {
-                    lesson.isCompleted -> colors.emerald
-                    lesson.isUnlocked -> if (isGrammar) colors.amber else colors.cyan
-                    else -> colors.glassStroke
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(bg)
-                        .border(1.dp, stroke, RoundedCornerShape(10.dp))
-                        .clickable(enabled = lesson.isUnlocked) { onStartLesson(lesson.lessonNumber) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (lesson.isCompleted) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Lesson ${lesson.lessonNumber} Complete",
-                            tint = colors.emerald,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    } else if (!lesson.isUnlocked) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = "Locked",
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    } else {
-                        Text(
-                            text = "${lesson.lessonNumber}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isGrammar) colors.amber else colors.cyan,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
         }
     }
 }

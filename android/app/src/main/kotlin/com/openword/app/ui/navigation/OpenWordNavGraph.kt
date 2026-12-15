@@ -31,6 +31,7 @@ import com.openword.app.ui.components.OpenWordTopBar
 import com.openword.app.ui.screen.AboutScreen
 import com.openword.app.ui.screen.AdminPanelScreen
 import com.openword.app.ui.screen.AiCooldownScreen
+import com.openword.app.ui.screen.ChapterLessonsScreen
 import com.openword.app.ui.screen.ContactScreen
 import com.openword.app.ui.screen.DifficultyRequestScreen
 import com.openword.app.ui.screen.FaqScreen
@@ -226,6 +227,14 @@ fun OpenWordNavGraph(
                     onLoadPrevious10 = { viewModel.loadPrevious10Chapters() },
                     onOpenChapterSheet = { enrollmentId, chNum ->
                         viewModel.openChapterDetail(enrollmentId, chNum)
+                    },
+                    onOpenChapterTrail = { enrollmentId, chNum ->
+                        navController.navigate(
+                            AppRoute.ChapterLessons(
+                                enrollmentId = enrollmentId,
+                                chapterNumber = chNum,
+                            ),
+                        )
                     },
                     onStartLesson = { enrollmentId, chNum, lNum ->
                         navController.navigate(
@@ -508,6 +517,27 @@ fun OpenWordNavGraph(
             )
         }
 
+        composable<AppRoute.ChapterLessons> { backStackEntry ->
+            val args = backStackEntry.toRoute<AppRoute.ChapterLessons>()
+            ChapterLessonsScreen(
+                api = viewModel.api,
+                enrollmentId = args.enrollmentId,
+                chapterNumber = args.chapterNumber,
+                isRtl = uiState.activeEnrollment?.isRtl == true,
+                justCompletedLessonNumber = args.justCompletedLessonNumber,
+                onBack = { navController.popBackStack() },
+                onStartLesson = { lessonNum ->
+                    navController.navigate(
+                        AppRoute.LessonPlayer(
+                            enrollmentId = args.enrollmentId,
+                            chapterNumber = args.chapterNumber,
+                            lessonNumber = lessonNum,
+                        ),
+                    )
+                },
+            )
+        }
+
         composable<AppRoute.LessonPlayer> { backStackEntry ->
             val args = backStackEntry.toRoute<AppRoute.LessonPlayer>()
             LessonPlayerScreen(
@@ -519,7 +549,15 @@ fun OpenWordNavGraph(
                 onExit = { navController.popBackStack() },
                 onCompleted = { result ->
                     viewModel.onLessonCompletedMilestoneCheck(result.reachedChapterMilestone)
-                    navController.popBackStack()
+                    navController.navigate(
+                        AppRoute.ChapterLessons(
+                            enrollmentId = args.enrollmentId,
+                            chapterNumber = args.chapterNumber,
+                            justCompletedLessonNumber = args.lessonNumber,
+                        ),
+                    ) {
+                        popUpTo<AppRoute.ChapterLessons> { inclusive = true }
+                    }
                 },
             )
         }

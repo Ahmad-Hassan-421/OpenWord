@@ -98,12 +98,14 @@ object ChaptersTable : UUIDTable("chapters") {
     val description = text("description")
     val chapterType = varchar("chapter_type", 20) // "standard" | "grammar"
     val difficultyTier = varchar("difficulty_tier", 20)
-    val cefrLevel = varchar("cefr_level", 10)
+    val cefrLevel = varchar("cefr_level", 16)
+    val targetWordCountRange = varchar("target_word_count_range", 32).default("3-5 words")
     val isCompleted = bool("is_completed").default(false)
     val lessonsCompletedCount = integer("lessons_completed_count").default(0)
     val totalQuestionsAnswered = integer("total_questions_answered").default(0)
     val totalCorrectFirstTry = integer("total_correct_first_try").default(0)
     val guidebookJson = jsonb("guidebook_json", jsonFormat, JsonElement.serializer()).nullable()
+    val syllabusMetadata = jsonb("syllabus_metadata", jsonFormat, JsonElement.serializer()).nullable()
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
 
     init {
@@ -118,6 +120,10 @@ object LessonsTable : UUIDTable("lessons") {
     val lessonNumber = integer("lesson_number") // 1..15
     val title = text("title")
     val focusArea = text("focus_area")
+    val lessonArchetype = varchar("lesson_archetype", 40).default("MIXED_PRACTICE")
+    val microTopic = text("micro_topic").default("")
+    val targetVocabJson = jsonb("target_vocab_json", jsonFormat, ListSerializer(String.serializer())).default(emptyList())
+    val cacheSchemaVersion = integer("cache_schema_version").default(1)
     val exercisesJson = jsonb("exercises_json", jsonFormat, JsonElement.serializer()).nullable()
     val isCompleted = bool("is_completed").default(false)
     val bestAccuracy = integer("best_accuracy").default(0)
@@ -129,21 +135,48 @@ object LessonsTable : UUIDTable("lessons") {
 }
 
 object LessonCacheTable : UUIDTable("lesson_cache") {
+    val cacheSchemaVersion = integer("cache_schema_version").default(1)
     val languageCode = varchar("language_code", 10)
     val difficultyTier = varchar("difficulty_tier", 20)
+    val cefrBand = varchar("cefr_band", 20).default("Pre-A1")
     val chapterNumber = integer("chapter_number")
     val chapterType = varchar("chapter_type", 20)
     val lessonNumber = integer("lesson_number")
+    val lessonArchetype = varchar("lesson_archetype", 40).default("MIXED_PRACTICE")
     val exercisesJson = jsonb("exercises_json", jsonFormat, JsonElement.serializer())
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
 
     init {
         uniqueIndex(
-            "uq_lesson_cache_key",
+            "uq_lesson_cache_v3_key",
+            cacheSchemaVersion,
             languageCode,
             difficultyTier,
+            cefrBand,
             chapterNumber,
+            chapterType,
             lessonNumber,
+            lessonArchetype,
+        )
+    }
+}
+
+object UnitBlueprintsTable : UUIDTable("unit_blueprints") {
+    val cacheSchemaVersion = integer("cache_schema_version").default(3)
+    val languageCode = varchar("language_code", 10)
+    val difficultyTier = varchar("difficulty_tier", 20)
+    val blockStartChapter = integer("block_start_chapter")
+    val blockEndChapter = integer("block_end_chapter")
+    val blueprintJson = jsonb("blueprint_json", jsonFormat, JsonElement.serializer())
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    init {
+        uniqueIndex(
+            "uq_unit_blueprint_block",
+            cacheSchemaVersion,
+            languageCode,
+            difficultyTier,
+            blockStartChapter,
         )
     }
 }
@@ -220,6 +253,7 @@ val ALL_TABLES = arrayOf(
     ChaptersTable,
     LessonsTable,
     LessonCacheTable,
+    UnitBlueprintsTable,
     UserMistakesTable,
     DifficultyChangeRequestsTable,
     EmailLogsTable,

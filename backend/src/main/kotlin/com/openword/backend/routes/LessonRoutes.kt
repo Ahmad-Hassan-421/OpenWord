@@ -179,6 +179,8 @@ fun Route.lessonInteractionRoutes(geminiLessonService: GeminiLessonService) {
                 chapterId = chapterId,
                 chapterTitle = chapterRow[ChaptersTable.title],
                 chapterType = chapterType,
+                chapterNumber = req.chapterNumber,
+                cefrLevel = chapterRow[ChaptersTable.cefrLevel],
             )
 
             val baseXp = 15 + if (chapterType == "grammar") 5 else 0

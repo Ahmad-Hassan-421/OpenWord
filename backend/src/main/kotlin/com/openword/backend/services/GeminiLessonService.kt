@@ -4,15 +4,16 @@ import com.openword.backend.config.EnvConfig
 import com.openword.backend.db.ChaptersTable
 import com.openword.backend.db.LessonCacheTable
 import com.openword.backend.db.LessonsTable
+import com.openword.backend.db.UnitBlueprintsTable
+import com.openword.backend.models.CACHE_SCHEMA_VERSION
 import com.openword.backend.models.ChapterGuidebookDto
-import com.openword.backend.models.DialogueTurnDto
 import com.openword.backend.models.ExerciseDto
 import com.openword.backend.models.GeneratedLessonPayload
-import com.openword.backend.models.GuidebookRuleDto
-import com.openword.backend.models.MatchPairDto
 import com.openword.backend.models.QuestionGuideDto
-import com.openword.backend.models.WordGlossDto
+import com.openword.backend.models.TenChapterUnitBlueprintDto
+import com.openword.backend.models.UnitChapterPlanDto
 import com.openword.backend.security.GeminiRateLimitException
+import com.openword.backend.security.LessonGenerationException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -48,9 +49,15 @@ private data class GeminiContent(
 )
 
 @Serializable
+private data class GeminiThinkingConfig(
+    val thinkingBudget: Int = 2048,
+)
+
+@Serializable
 private data class GeminiGenerationConfig(
     val temperature: Double = 0.65,
     val responseMimeType: String = "application/json",
+    val thinkingConfig: GeminiThinkingConfig? = null,
 )
 
 @Serializable
@@ -85,12 +92,202 @@ class GeminiLessonService(
             json(json)
         }
         install(HttpTimeout) {
-            requestTimeoutMillis = 45_000
+            requestTimeoutMillis = 60_000
             connectTimeoutMillis = 15_000
         }
     }
 
+    /**
+     * Ensures a cohesive 10-chapter unit blueprint exists for the block containing [chapterNumber]
+     * (e.g., 1..10, 11..20, 21..30) and applies distinct 15-lesson micro-topics/archetypes to the chapter.
+     */
+    suspend fun ensureTenChapterBlueprint(
+        enrollmentId: UUID,
+        languageCode: String,
+        languageName: String,
+        difficultyTier: String,
+        chapterNumber: Int,
+    ) {
+        val blockStart = ((chapterNumber - 1).coerceAtLeast(0) / 10) * 10 + 1
+        val blockEnd = blockStart + 9
+
+        val chapterAlreadyHasMeta = transaction {
+            ChaptersTable.selectAll()
+                .where {
+                    (ChaptersTable.enrollmentId eq enrollmentId) and
+                        (ChaptersTable.chapterNumber eq chapterNumber)
+                }
+                .singleOrNull()
+                ?.get(ChaptersTable.syllabusMetadata) != null
+        }
+
+        val cachedBlueprintElem = transaction {
+            UnitBlueprintsTable.selectAll()
+                .where {
+                    (UnitBlueprintsTable.cacheSchemaVersion eq CACHE_SCHEMA_VERSION) and
+                        (UnitBlueprintsTable.languageCode eq languageCode) and
+                        (UnitBlueprintsTable.difficultyTier eq difficultyTier) and
+                        (UnitBlueprintsTable.blockStartChapter eq blockStart)
+                }
+                .singleOrNull()
+                ?.get(UnitBlueprintsTable.blueprintJson)
+        }
+
+        if (cachedBlueprintElem != null) {
+            val cachedBp = runCatching {
+                json.decodeFromJsonElement(TenChapterUnitBlueprintDto.serializer(), cachedBlueprintElem)
+            }.getOrNull()
+            if (cachedBp != null && cachedBp.chapters.isNotEmpty()) {
+                if (!chapterAlreadyHasMeta) {
+                    CurriculumPlannerService.applyUnitBlueprintToEnrollment(enrollmentId, cachedBp)
+                }
+                return
+            }
+        }
+
+        val deterministicFallback = CurriculumPlannerService.buildDeterministicTenChapterBlueprint(
+            languageName = languageName,
+            difficulty = difficultyTier,
+            blockStart = blockStart,
+            blockEnd = blockEnd,
+        )
+
+        if (envConfig.geminiApiKey.isBlank()) {
+            CurriculumPlannerService.applyUnitBlueprintToEnrollment(enrollmentId, deterministicFallback)
+            return
+        }
+
+        val aiBlueprint = runCatching {
+            generateDeepThinkingTenChapterBlueprint(
+                languageCode = languageCode,
+                languageName = languageName,
+                difficultyTier = difficultyTier,
+                blockStart = blockStart,
+                blockEnd = blockEnd,
+                baseTemplate = deterministicFallback,
+            )
+        }.onFailure { ex ->
+            logger.warn(
+                "10-chapter blueprint AI planning failed for {}/{} block {}-{} ({}); using structured blueprint.",
+                languageCode,
+                difficultyTier,
+                blockStart,
+                blockEnd,
+                ex.message,
+            )
+        }.getOrNull()
+
+        if (aiBlueprint != null && aiBlueprint.chapters.size >= 5) {
+            val bpElem = json.encodeToJsonElement(TenChapterUnitBlueprintDto.serializer(), aiBlueprint)
+            transaction {
+                UnitBlueprintsTable.insertIgnore {
+                    it[UnitBlueprintsTable.cacheSchemaVersion] = CACHE_SCHEMA_VERSION
+                    it[UnitBlueprintsTable.languageCode] = languageCode
+                    it[UnitBlueprintsTable.difficultyTier] = difficultyTier
+                    it[UnitBlueprintsTable.blockStartChapter] = blockStart
+                    it[UnitBlueprintsTable.blockEndChapter] = blockEnd
+                    it[UnitBlueprintsTable.blueprintJson] = bpElem
+                }
+            }
+            CurriculumPlannerService.applyUnitBlueprintToEnrollment(enrollmentId, aiBlueprint)
+        } else {
+            CurriculumPlannerService.applyUnitBlueprintToEnrollment(enrollmentId, deterministicFallback)
+        }
+    }
+
+    private suspend fun generateDeepThinkingTenChapterBlueprint(
+        languageCode: String,
+        languageName: String,
+        difficultyTier: String,
+        blockStart: Int,
+        blockEnd: Int,
+        baseTemplate: TenChapterUnitBlueprintDto,
+    ): TenChapterUnitBlueprintDto? {
+        val scheduleDescription = baseTemplate.chapters.joinToString("\n") { ch ->
+            val cefr = CurriculumPlannerService.cefrForChapter(difficultyTier, ch.chapterNumber)
+            val wordRange = CurriculumPlannerService.wordCountRangeForChapter(difficultyTier, ch.chapterNumber)
+            val typeTag = if (CurriculumPlannerService.isGrammarChapter(ch.chapterNumber)) "grammar" else "standard"
+            val archetypes = ch.lessons.joinToString(", ") { "${it.lessonNumber}:${it.archetype}" }
+            "Chapter ${ch.chapterNumber} [type=$typeTag, cefr=$cefr, length=$wordRange] -> lessons [$archetypes]"
+        }
+
+        val prompt = """
+            You are designing a cohesive 10-chapter curriculum unit (Chapters $blockStart to $blockEnd) for OpenWord.
+            Language: $languageName (code=$languageCode)
+            Difficulty Tier: $difficultyTier
+            Notice:
+            - Chapters % 6 == 0 are dedicated GRAMMAR MASTERY chapters; all others are STANDARD real-world chapters.
+            - Every chapter in this 10-chapter unit MUST have a UNIQUE real-world theme and a NON-OVERLAPPING target vocabulary cluster.
+            - Inside EACH chapter, pre-assign ALL 15 lessons distinct, non-repeating titles, distinct microTopic descriptions, 3-5 unique targetWords (vocabulary or grammar tokens specific to that lesson), and preserve the exact lesson archetype listed below.
+            - ZERO overlap of targetWords or lesson topics across the 15 lessons of a chapter or across neighboring chapters.
+
+            Target Unit Schedule:
+            $scheduleDescription
+
+            Return ONLY valid JSON matching:
+            {
+              "blockStartChapter": $blockStart,
+              "blockEndChapter": $blockEnd,
+              "chapters": [
+                {
+                  "chapterNumber": $blockStart,
+                  "themeTitle": "Short crisp chapter title",
+                  "description": "1-sentence chapter objective",
+                  "vocabCluster": ["word1", "word2", "word3", "..."],
+                  "lessons": [
+                    {
+                      "lessonNumber": 1,
+                      "title": "Distinct short lesson title",
+                      "microTopic": "Specific micro-topic taught ONLY in this lesson",
+                      "archetype": "VOCAB_INTRO",
+                      "targetWords": ["word1", "word2", "word3"]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val raw = callGeminiRawJson(prompt = prompt, useThinking = true, temperature = 0.5) ?: return null
+        val parsed = runCatching {
+            json.decodeFromString(TenChapterUnitBlueprintDto.serializer(), raw)
+        }.onFailure { ex ->
+            logger.warn("Failed to parse 10-chapter blueprint JSON: {}", ex.message)
+        }.getOrNull() ?: return null
+
+        val parsedByNum = parsed.chapters.associateBy { it.chapterNumber }
+        val mergedChapters = baseTemplate.chapters.map { fallbackCh ->
+            val aiCh = parsedByNum[fallbackCh.chapterNumber] ?: return@map fallbackCh
+            val aiLessonsByNum = aiCh.lessons.associateBy { it.lessonNumber }
+            val mergedLessons = fallbackCh.lessons.map { fallbackLesson ->
+                val aiLesson = aiLessonsByNum[fallbackLesson.lessonNumber]
+                if (aiLesson != null && aiLesson.title.isNotBlank() && aiLesson.microTopic.isNotBlank()) {
+                    fallbackLesson.copy(
+                        title = aiLesson.title.trim().take(64),
+                        microTopic = aiLesson.microTopic.trim().take(160),
+                        targetWords = aiLesson.targetWords.map { it.trim() }.filter { it.isNotBlank() }.take(6),
+                    )
+                } else {
+                    fallbackLesson
+                }
+            }
+            UnitChapterPlanDto(
+                chapterNumber = fallbackCh.chapterNumber,
+                themeTitle = aiCh.themeTitle.trim().take(80).ifBlank { fallbackCh.themeTitle },
+                description = aiCh.description.trim().take(200).ifBlank { fallbackCh.description },
+                vocabCluster = aiCh.vocabCluster.map { it.trim() }.filter { it.isNotBlank() }.take(30),
+                lessons = mergedLessons,
+            )
+        }
+        return TenChapterUnitBlueprintDto(
+            blockStartChapter = blockStart,
+            blockEndChapter = blockEnd,
+            chapters = mergedChapters,
+        )
+    }
+
     suspend fun getOrGenerateLesson(
+        enrollmentId: UUID,
         lessonId: UUID,
         chapterId: UUID,
         languageCode: String,
@@ -104,12 +301,35 @@ class GeminiLessonService(
         focusArea: String,
         introducedVocab: List<String> = emptyList(),
     ): GeneratedLessonPayload {
-        // 1. Check lesson row directly
-        val existingOnLesson = transaction {
-            LessonsTable.selectAll().where { LessonsTable.id eq lessonId }.singleOrNull()
-                ?.get(LessonsTable.exercisesJson)
+        // Ensure cohesive 10-chapter blueprint & distinct 15-lesson metadata exist before generating exercises
+        ensureTenChapterBlueprint(
+            enrollmentId = enrollmentId,
+            languageCode = languageCode,
+            languageName = languageName,
+            difficultyTier = difficultyTier,
+            chapterNumber = chapterNumber,
+        )
+
+        val lessonMeta = transaction {
+            val lRow = LessonsTable.selectAll().where { LessonsTable.id eq lessonId }.singleOrNull()
+            val chRow = ChaptersTable.selectAll().where { ChaptersTable.id eq chapterId }.singleOrNull()
+            Triple(lRow, chRow, Unit)
         }
-        if (existingOnLesson != null) {
+        val lRow = lessonMeta.first
+        val chRow = lessonMeta.second
+        val resolvedTitle = chRow?.get(ChaptersTable.title) ?: chapterTitle
+        val wordCountRange = chRow?.get(ChaptersTable.targetWordCountRange)
+            ?: CurriculumPlannerService.wordCountRangeForChapter(difficultyTier, chapterNumber)
+        val lessonTitle = lRow?.get(LessonsTable.title)?.takeIf { it.isNotBlank() } ?: "Lesson $lessonNumber"
+        val lessonArchetype = lRow?.get(LessonsTable.lessonArchetype)?.takeIf { it.isNotBlank() }
+            ?: CurriculumPlannerService.Archetype.MIXED_PRACTICE
+        val microTopic = lRow?.get(LessonsTable.microTopic)?.takeIf { it.isNotBlank() } ?: focusArea
+        val targetWords = lRow?.get(LessonsTable.targetVocabJson).orEmpty()
+        val lessonSchemaVer = lRow?.get(LessonsTable.cacheSchemaVersion) ?: 1
+
+        // 1. Check lesson row directly (strictly requiring v3 schema!)
+        val existingOnLesson = lRow?.get(LessonsTable.exercisesJson)
+        if (existingOnLesson != null && lessonSchemaVer >= CACHE_SCHEMA_VERSION) {
             val parsed = runCatching {
                 json.decodeFromJsonElement(GeneratedLessonPayload.serializer(), existingOnLesson)
             }.getOrNull()
@@ -118,14 +338,21 @@ class GeminiLessonService(
             }
         }
 
-        // 2. Check shared Neon lesson_cache
+        // Collect prompts already used in sibling lessons of this same chapter for deduplication
+        val siblingPrompts = collectSiblingChapterPrompts(chapterId, lessonNumber)
+
+        // 2. Check shared Neon lesson_cache with full 8-part v3 key
         val cachedElement = transaction {
             LessonCacheTable.selectAll()
                 .where {
-                    (LessonCacheTable.languageCode eq languageCode) and
+                    (LessonCacheTable.cacheSchemaVersion eq CACHE_SCHEMA_VERSION) and
+                        (LessonCacheTable.languageCode eq languageCode) and
                         (LessonCacheTable.difficultyTier eq difficultyTier) and
+                        (LessonCacheTable.cefrBand eq cefrLevel) and
                         (LessonCacheTable.chapterNumber eq chapterNumber) and
-                        (LessonCacheTable.lessonNumber eq lessonNumber)
+                        (LessonCacheTable.chapterType eq chapterType) and
+                        (LessonCacheTable.lessonNumber eq lessonNumber) and
+                        (LessonCacheTable.lessonArchetype eq lessonArchetype)
                 }
                 .singleOrNull()
                 ?.get(LessonCacheTable.exercisesJson)
@@ -134,48 +361,177 @@ class GeminiLessonService(
             val parsed = runCatching {
                 json.decodeFromJsonElement(GeneratedLessonPayload.serializer(), cachedElement)
             }.getOrNull()
-            if (parsed != null && parsed.exercises.isNotEmpty() && parsed.exercises.any { it.questionGuide != null }) {
+            if (
+                parsed != null &&
+                parsed.schemaVersion >= CACHE_SCHEMA_VERSION &&
+                parsed.exercises.isNotEmpty() &&
+                parsed.exercises.any { it.questionGuide != null } &&
+                computePromptOverlapRatio(extractPromptsForDedup(parsed.exercises), siblingPrompts) <= MAX_SIBLING_OVERLAP
+            ) {
                 saveLessonAndGuidebook(lessonId, chapterId, cachedElement, parsed.guidebook)
                 return parsed
             }
         }
 
-        // 3. Generate via Google Gemini API (throws GeminiRateLimitException on 429; falls back if no API key or transient error)
-        val generated = callGeminiForLesson(
+        // 3. Generate via Google Gemini API with deduplication guard + up to 2 corrective retries.
+        //    NEVER silently return a single-lesson fallback template across lessons!
+        if (envConfig.geminiApiKey.isBlank()) {
+            throw LessonGenerationException(
+                message = "AI curriculum generator is not configured on the server (missing GEMINI_API_KEY).",
+                code = "GEMINI_UNCONFIGURED",
+                httpStatusCode = 503,
+            )
+        }
+
+        val generated = generateUniqueLessonWithRetry(
             languageCode = languageCode,
             languageName = languageName,
             difficultyTier = difficultyTier,
             chapterNumber = chapterNumber,
-            chapterTitle = chapterTitle,
+            chapterTitle = resolvedTitle,
             chapterType = chapterType,
             cefrLevel = cefrLevel,
+            wordCountRange = wordCountRange,
             lessonNumber = lessonNumber,
-            focusArea = focusArea,
+            lessonTitle = lessonTitle,
+            lessonArchetype = lessonArchetype,
+            microTopic = microTopic,
+            targetWords = targetWords,
             introducedVocab = introducedVocab,
-        ) ?: buildFallbackLesson(
-            languageCode = languageCode,
-            languageName = languageName,
-            difficultyTier = difficultyTier,
-            chapterNumber = chapterNumber,
-            chapterTitle = chapterTitle,
-            chapterType = chapterType,
-            lessonNumber = lessonNumber,
+            siblingPrompts = siblingPrompts,
         )
 
         val element: JsonElement = json.encodeToJsonElement(GeneratedLessonPayload.serializer(), generated)
 
         transaction {
             LessonCacheTable.insertIgnore {
+                it[LessonCacheTable.cacheSchemaVersion] = CACHE_SCHEMA_VERSION
                 it[LessonCacheTable.languageCode] = languageCode
                 it[LessonCacheTable.difficultyTier] = difficultyTier
+                it[LessonCacheTable.cefrBand] = cefrLevel
                 it[LessonCacheTable.chapterNumber] = chapterNumber
                 it[LessonCacheTable.chapterType] = chapterType
                 it[LessonCacheTable.lessonNumber] = lessonNumber
+                it[LessonCacheTable.lessonArchetype] = lessonArchetype
                 it[LessonCacheTable.exercisesJson] = element
             }
         }
         saveLessonAndGuidebook(lessonId, chapterId, element, generated.guidebook)
         return generated
+    }
+
+    private fun collectSiblingChapterPrompts(chapterId: UUID, currentLessonNumber: Int): Set<String> {
+        val siblingJsonElems = transaction {
+            LessonsTable.selectAll()
+                .where {
+                    (LessonsTable.chapterId eq chapterId) and
+                        (LessonsTable.cacheSchemaVersion eq CACHE_SCHEMA_VERSION)
+                }
+                .filter { it[LessonsTable.lessonNumber] != currentLessonNumber }
+                .mapNotNull { it[LessonsTable.exercisesJson] }
+        }
+        val prompts = mutableSetOf<String>()
+        siblingJsonElems.forEach { elem ->
+            val payload = runCatching {
+                json.decodeFromJsonElement(GeneratedLessonPayload.serializer(), elem)
+            }.getOrNull() ?: return@forEach
+            prompts.addAll(extractPromptsForDedup(payload.exercises))
+        }
+        return prompts
+    }
+
+    private suspend fun generateUniqueLessonWithRetry(
+        languageCode: String,
+        languageName: String,
+        difficultyTier: String,
+        chapterNumber: Int,
+        chapterTitle: String,
+        chapterType: String,
+        cefrLevel: String,
+        wordCountRange: String,
+        lessonNumber: Int,
+        lessonTitle: String,
+        lessonArchetype: String,
+        microTopic: String,
+        targetWords: List<String>,
+        introducedVocab: List<String>,
+        siblingPrompts: Set<String>,
+    ): GeneratedLessonPayload {
+        var correctiveFeedback: String? = null
+        var lastFailureReason = "Gemini returned invalid or duplicate lesson content."
+
+        for (attempt in 1..3) {
+            val payload = callGeminiForLesson(
+                languageCode = languageCode,
+                languageName = languageName,
+                difficultyTier = difficultyTier,
+                chapterNumber = chapterNumber,
+                chapterTitle = chapterTitle,
+                chapterType = chapterType,
+                cefrLevel = cefrLevel,
+                wordCountRange = wordCountRange,
+                lessonNumber = lessonNumber,
+                lessonTitle = lessonTitle,
+                lessonArchetype = lessonArchetype,
+                microTopic = microTopic,
+                targetWords = targetWords,
+                introducedVocab = introducedVocab,
+                siblingPrompts = siblingPrompts,
+                correctiveFeedback = correctiveFeedback,
+            )
+
+            if (payload == null || payload.exercises.size < 6) {
+                lastFailureReason = "Gemini returned incomplete or malformed JSON on attempt $attempt."
+                correctiveFeedback = "Your previous response did not parse cleanly or had fewer than 6 exercises. Return STRICT valid JSON with 8-9 distinct exercises."
+                continue
+            }
+
+            val candidatePrompts = extractPromptsForDedup(payload.exercises)
+            val internalDupCount = candidatePrompts.size - candidatePrompts.toSet().size
+            val overlap = computePromptOverlapRatio(candidatePrompts, siblingPrompts)
+
+            if (internalDupCount > 0) {
+                lastFailureReason = "Generated lesson contained $internalDupCount repeated prompt(s) inside itself."
+                correctiveFeedback = "Your previous response repeated prompts inside the same lesson. Make every single exercise prompt unique."
+                continue
+            }
+
+            if (overlap > MAX_SIBLING_OVERLAP) {
+                val colliding = candidatePrompts.filter { it in siblingPrompts }.distinct().take(6)
+                lastFailureReason = "Generated lesson overlapped ${(overlap * 100).toInt()}% with earlier lessons in Chapter $chapterNumber."
+                correctiveFeedback = "CRITICAL: These prompts already appeared in earlier lessons of Chapter $chapterNumber: [${colliding.joinToString(" | ")}]. Replace ALL of them with brand-new sentences focused strictly on \"$microTopic\"."
+                logger.warn("Attempt {} rejected by Deduplication Guard ({}% overlap) for L{}/Ch{}", attempt, (overlap * 100).toInt(), lessonNumber, chapterNumber)
+                continue
+            }
+
+            val normalizedExercises = payload.exercises.mapIndexed { idx, ex ->
+                val norm = ExerciseValidator.normalizeExerciseFields(ex, languageCode)
+                val cleanGuide = sanitizeQuestionGuide(norm.questionGuide, norm.resolvedExpectedAnswer(), idx, languageName)
+                norm.copy(
+                    id = norm.id.ifBlank { "ex_${idx + 1}" },
+                    questionGuide = cleanGuide,
+                )
+            }
+            val normalizedPayload = payload.copy(
+                schemaVersion = CACHE_SCHEMA_VERSION,
+                exercises = normalizedExercises,
+            )
+            val validation = ExerciseValidator.validateLesson(normalizedPayload, languageCode)
+            if (!validation.isValid) {
+                lastFailureReason = validation.errors.firstOrNull() ?: "Exercise validation failed."
+                correctiveFeedback = "CRITICAL VALIDATION ERRORS TO FIX: ${validation.errors.take(4).joinToString(" | ")}"
+                logger.warn("Attempt {} failed ExerciseValidator for L{}/Ch{} ({}): {}", attempt, lessonNumber, chapterNumber, languageCode, lastFailureReason)
+                continue
+            }
+
+            return normalizedPayload
+        }
+
+        throw LessonGenerationException(
+            message = "Could not generate a unique lesson ($lastFailureReason). Please tap Retry.",
+            code = "LESSON_GENERATION_INVALID",
+            httpStatusCode = 502,
+        )
     }
 
     suspend fun explainMistake(
@@ -261,78 +617,157 @@ class GeminiLessonService(
         chapterTitle: String,
         chapterType: String,
         cefrLevel: String,
+        wordCountRange: String,
         lessonNumber: Int,
-        focusArea: String,
-        introducedVocab: List<String> = emptyList(),
+        lessonTitle: String,
+        lessonArchetype: String,
+        microTopic: String,
+        targetWords: List<String>,
+        introducedVocab: List<String>,
+        siblingPrompts: Set<String>,
+        correctiveFeedback: String?,
     ): GeneratedLessonPayload? {
         if (envConfig.geminiApiKey.isBlank()) return null
 
         val translitRule = when (languageCode) {
-            "ja" -> "ALWAYS include Hiragana/Romaji in promptTransliteration and wordBreakdown[].transliteration for Japanese."
-            "zh" -> "ALWAYS include Pinyin with tone marks in promptTransliteration and wordBreakdown[].transliteration for Mandarin."
-            "ko" -> "ALWAYS include Revised Romanization in promptTransliteration and wordBreakdown[].transliteration for Korean."
-            "ur" -> "ALWAYS include Latin Romanization in promptTransliteration and wordBreakdown[].transliteration for Urdu, and use authentic Urdu Nastaliq/Arabic script in prompt."
+            "ja" -> "ALWAYS include Hiragana/Romaji in promptTransliteration, token transliteration, and newWordTransliteration for Japanese."
+            "zh" -> "ALWAYS include Pinyin with tone marks in promptTransliteration, token transliteration, and newWordTransliteration for Mandarin."
+            "ko" -> "ALWAYS include Revised Romanization in promptTransliteration, token transliteration, and newWordTransliteration for Korean."
+            "ur" -> "ALWAYS include Latin Romanization in promptTransliteration, token transliteration, and newWordTransliteration for Urdu, and use authentic Urdu Nastaliq/Arabic script whenever showing Urdu."
             else -> "Set promptTransliteration to null unless helpful."
         }
 
-        val grammarRule = if (chapterType == "grammar") {
-            "This is a dedicated 6th-level GRAMMAR MASTERY chapter. At least 4 exercises MUST be fill_in_blank or word_bank focusing on verb conjugation, syntax, particles/cases, or tense accuracy."
-        } else {
-            "This is a STANDARD chapter focusing on practical vocabulary, conversation, listening, and reading, WITH an inline 'micro_grammar_tip' card right before phrase building."
+        val directionRule = when {
+            languageCode == "en" -> """
+                DIRECTION RULE (English Course):
+                - Set direction="TARGET_MONO", promptLanguage="en", answerLanguage="en".
+                - Test English synonyms, natural replies, reading/listening comprehension, or idiom/sentence completion so promptText and expectedAnswer are NEVER the same identical string.
+            """.trimIndent()
+            cefrLevel in setOf("Pre-A1", "A1") -> """
+                BIDIRECTIONAL TRANSLATION RULE ($languageName <-> English, Pre-A1/A1):
+                - Mix BOTH directions in every lesson (~60% TARGET_TO_ENGLISH + ~40% ENGLISH_TO_TARGET).
+                - TARGET_TO_ENGLISH: promptLanguage="$languageCode", answerLanguage="en", promptText is in $languageName, expectedAnswer MUST be strictly in English, promptInstruction="Translate this $languageName phrase into English".
+                - ENGLISH_TO_TARGET: promptLanguage="en", answerLanguage="$languageCode", promptText is in English, expectedAnswer MUST be strictly in $languageName, promptInstruction="Translate this English phrase into $languageName".
+                - NEVER expect promptText itself as expectedAnswer (unless marked isCognate=true).
+            """.trimIndent()
+            else -> """
+                BIDIRECTIONAL TRANSLATION RULE ($languageName <-> English, $cefrLevel):
+                - Balance 50% TARGET_TO_ENGLISH (promptLanguage="$languageCode", answerLanguage="en") and 50% ENGLISH_TO_TARGET (promptLanguage="en", answerLanguage="$languageCode").
+                - Include FREE_TYPE_TRANSLATE in BOTH directions alongside WORD_BANK_TRANSLATE, FILL_IN_THE_BLANK, LISTENING_TYPE, and SPOT_THE_MISTAKE (A2+).
+                - expectedAnswer & acceptedAnswers (2-5 natural variants) MUST strictly be in answerLanguage!
+            """.trimIndent()
         }
 
-        val checkpointRule = if (lessonNumber == 15) {
-            "This is Lesson 15 (Level Checkpoint): include at least 1 'mini_dialogue' exercise with 3-4 turns in 'dialogue' plus a comprehension question."
+        val grammarRule = if (chapterType == "grammar") {
+            "This is a dedicated 6th-level GRAMMAR MASTERY chapter. At least 4 exercises MUST be FILL_IN_THE_BLANK, WORD_BANK_TRANSLATE, or SPOT_THE_MISTAKE (A2+) focusing on verb conjugation, syntax, particles/cases, or tense accuracy, opened by a MICRO_GRAMMAR_TIP."
         } else {
-            ""
+            "This is a STANDARD chapter focusing on practical vocabulary, conversation, reading, and listening, WITH a concise MICRO_GRAMMAR_TIP card right before phrase building."
+        }
+
+        val archetypeInstruction = when (lessonArchetype) {
+            CurriculumPlannerService.Archetype.VOCAB_INTRO ->
+                "Archetype VOCAB_INTRO: Open with 2 NEW_WORD_INTRO cards introducing NEW target words for '$microTopic', followed by a MICRO_GRAMMAR_TIP, MATCH_PAIRS, bidirectional WORD_BANK_TRANSLATE (or MULTIPLE_CHOICE_CONTEXT), LISTENING_WORD_BANK, and a short translation check."
+            CurriculumPlannerService.Archetype.LISTENING_LAB ->
+                "Archetype LISTENING_LAB: Audio-first recognition! Include LISTENING_WORD_BANK, LISTENING_TYPE (or LISTENING_COMPREHENSION with ttsText 2-3 sentences + 4 options), SPEAKING_PRACTICE, and WORD_BANK_TRANSLATE."
+            CurriculumPlannerService.Archetype.READING_CORNER ->
+                "Archetype READING_CORNER: Include at least 1 dedicated READING_PASSAGE (realistic note, chat, menu, sign, or email scaled to $cefrLevel with passageTitle, passageGenre, passageText, passageGloss, and comprehension question + 4 options), plus bidirectional translation drills."
+            CurriculumPlannerService.Archetype.CONVERSATION_DRILL ->
+                "Archetype CONVERSATION_DRILL: Focus on situational replies, DIALOGUE_STORY (4 turns with per-turn promptGloss + comprehension question), SPEAKING_PRACTICE, and ENGLISH_TO_TARGET WORD_BANK_TRANSLATE."
+            CurriculumPlannerService.Archetype.GRAMMAR_BUILDER ->
+                "Archetype GRAMMAR_BUILDER: Open with MICRO_GRAMMAR_TIP, then include 3 FILL_IN_THE_BLANK, ${if (cefrLevel in setOf("Pre-A1", "A1")) "2 WORD_BANK_TRANSLATE" else "1 SPOT_THE_MISTAKE + 1 WORD_BANK_TRANSLATE"}, and 1 FREE_TYPE_TRANSLATE."
+            CurriculumPlannerService.Archetype.STORY_DIALOGUE ->
+                "Archetype STORY_DIALOGUE: Center on a 4-6 turn DIALOGUE_STORY (character A/B natural conversation with per-turn promptGloss and final comprehension options), plus LISTENING_COMPREHENSION and follow-up drills."
+            CurriculumPlannerService.Archetype.SPEED_REVIEW ->
+                "Archetype SPEED_REVIEW: Rapid recall mixing MATCH_PAIRS, MULTIPLE_CHOICE_CONTEXT, bidirectional WORD_BANK_TRANSLATE, FILL_IN_THE_BLANK, and FREE_TYPE_TRANSLATE across '$microTopic' with no intro cards."
+            CurriculumPlannerService.Archetype.CHAPTER_CHECKPOINT ->
+                "Archetype CHAPTER_CHECKPOINT (Lesson 15): Capstone mix with READING_PASSAGE or DIALOGUE_STORY, LISTENING_COMPREHENSION, FILL_IN_THE_BLANK, and FREE_TYPE_TRANSLATE (both directions)."
+            else ->
+                "Archetype MIXED_PRACTICE: Rotate MULTIPLE_CHOICE_CONTEXT, WORD_BANK_TRANSLATE (both directions), MATCH_PAIRS, LISTENING_WORD_BANK, FILL_IN_THE_BLANK, and SPEAKING_PRACTICE."
         }
 
         val vocabListSnippet = if (introducedVocab.isEmpty()) {
-            "None yet — this learner is starting from zero words!"
+            "None yet — introduce only the target words assigned to this lesson cleanly."
         } else {
             introducedVocab.takeLast(80).joinToString(", ")
         }
 
-        val beginnerArcRule = if (difficultyTier == "beginner") {
+        val assignedWordsSnippet = if (targetWords.isEmpty()) {
+            "Choose 3-5 fresh words specifically matching '$microTopic' ($cefrLevel) that do NOT duplicate sibling lessons."
+        } else {
+            targetWords.joinToString(", ")
+        }
+
+        val forbiddenSnippet = if (siblingPrompts.isEmpty()) {
+            "None yet."
+        } else {
+            siblingPrompts.take(40).joinToString(" | ")
+        }
+
+        val beginnerArcRule = if (cefrLevel == "Pre-A1" || difficultyTier == "beginner") {
             """
-            MANDATORY ZERO-ASSUMPTION BEGINNER 4-STEP ARC:
-            Assume a Level 1 beginner knows ZERO words and ZERO grammar beyond previously taught words: [$vocabListSnippet].
-            1) Questions 1-2 MUST use type="new_word_intro": introduce 1 foundational word per card (newWordTarget, newWordTransliteration, newWordMeaning, newWordPartOfSpeech, newWordUsageExample, newWordUsageEnglish, ttsText=newWordTarget, correctAnswer="continue").
-            2) Questions 3-4 MUST be single-word recognition (multiple_choice or match_pairs) using ONLY those newly introduced words and previously taught words.
-            3) Question 5 MUST be type="micro_grammar_tip": teach how to combine the words just learned (microGrammarTitle, microGrammarBody, microGrammarExample, correctAnswer="continue") before asking for phrases.
-            4) Questions 6-8 MUST build gentle 2-4 word phrases strictly from [$vocabListSnippet] + this lesson's new words. NEVER include unseen words!
+            CEFR SCALING & ZERO-ASSUMPTION SCAFFOLDING ($cefrLevel, target length: $wordCountRange):
+            Previously taught words: [$vocabListSnippet].
+            1) Introduce ONLY 2-4 words specific to "$microTopic" before asking the learner to build phrases.
+            2) Keep sentence complexity strictly within "$wordCountRange" for $cefrLevel!
+            3) Insert a concise 'micro_grammar_tip' card before multi-word sentence construction.
             """.trimIndent()
         } else {
             """
-            Previously introduced vocabulary context: [$vocabListSnippet].
-            Optionally open with 1 concise 'new_word_intro' or 'micro_grammar_tip' card if helpful, then mix advanced exercises.
+            CEFR SCALING ($cefrLevel, target length: $wordCountRange):
+            Previously taught context: [$vocabListSnippet]. Keep phrasing natural and calibrated to $cefrLevel ($wordCountRange).
             """.trimIndent()
         }
 
         val wordBreakdownRule = if (languageCode == "en") {
-            "For EVERY exercise, include wordBreakdown with simple learner-friendly definitions/synonyms and partOfSpeech for key words."
+            """
+            INTERACTIVE GLOSS RULE (English Course):
+            - Populate "promptGloss": {"sentence": "...", "sentenceLanguage": "en", "glossLanguage": "en", "tokens": [...], "phraseGroups": [...]}.
+            - Each token needs {"index": 0, "word": "...", "meaning": "concise 1-3 word learner definition/synonym", "partOfSpeech": "noun|verb|...", "transliteration": null, "phraseGroupId": null or "p1"}.
+            - For 2-3 word idioms/phrasal verbs ("wake up", "give up"), add a phraseGroup with combinedMeaning & optional literalNote!
+            """.trimIndent()
         } else {
-            "For EVERY exercise displaying a $languageName word/sentence, include wordBreakdown listing every word's meaning in English, transliteration (for ja/zh/ko/ur, else null), and partOfSpeech."
+            """
+            BIDIRECTIONAL WORD & PHRASE GLOSS RULE (CRITICAL):
+            - Populate BOTH "promptGloss" (structured) AND mirror flat tokens in "wordBreakdown" for compatibility:
+              - If promptText is in $languageName: EVERY token's meaning and phraseGroup combinedMeaning MUST be in English (+ transliteration for ja/zh/ko/ur).
+              - If promptText is in English (ENGLISH_TO_TARGET): EVERY English token's meaning and phraseGroup combinedMeaning MUST be its $languageName translation!
+            - ANTI-SENTENCE-DUMP RULE: On sentences with 4+ words, NEVER put the full sentence translation as a single word's "meaning"! Each word token gets ONLY its own word-level meaning. Use "phraseGroups" (2-4 grouped tokenIndices with shared phraseGroupId like "p1") whenever 2-4 words form an idiom or multi-word unit (e.g. "Es geht mir gut" -> combinedMeaning: "I am doing well", literalNote: "Literally: It goes well to me").
+            """.trimIndent()
+        }
+
+        val retryBanner = if (!correctiveFeedback.isNullOrBlank()) {
+            "\nCORRECTION REQUIRED FROM PREVIOUS ATTEMPT:\n$correctiveFeedback\n"
+        } else {
+            ""
         }
 
         val prompt = """
             Create an interactive Duolingo-style language lesson in strict JSON for OpenWord.
             Target Language: $languageName (code=$languageCode)
-            Difficulty Tier: $difficultyTier (CEFR: $cefrLevel)
+            Difficulty Tier: $difficultyTier | CEFR Band: $cefrLevel | Sentence Length: $wordCountRange
             Level/Chapter: $chapterNumber — "$chapterTitle" ($chapterType)
-            Lesson $lessonNumber/15 — Focus: $focusArea
+            Lesson $lessonNumber/15 — Title: "$lessonTitle" | Archetype: $lessonArchetype
+            Assigned Micro-Topic: "$microTopic"
+            Assigned Target Words for THIS Lesson ONLY: [$assignedWordsSnippet]
+
+            STRICT DEDUPLICATION RULE:
+            - ALREADY USED PROMPTS IN EARLIER LESSONS OF THIS CHAPTER (DO NOT REPEAT OR CLOSELY PARAPHRASE ANY OF THESE): [$forbiddenSnippet]
+            - Every exercise in this lesson must have a unique prompt and test "$microTopic".
+            $retryBanner
+            $directionRule
+            $archetypeInstruction
             $beginnerArcRule
             $grammarRule
-            $checkpointRule
             $translitRule
             $wordBreakdownRule
 
             CRITICAL NON-SPOILER GUIDE RULE:
             - EVERY exercise MUST carry a unique "questionGuide": {"title": "...", "hint": "...", "patternExample": "...", "keyRule": "..."}.
-            - NEVER include the exact target answer ("correctAnswer") or verbatim solution inside questionGuide.hint, title, or patternExample! Give structural/grammatical clues instead.
+            - NEVER include the exact target answer ("expectedAnswer") or verbatim solution inside questionGuide.hint, title, or patternExample!
 
             Return ONLY valid JSON matching this exact structure:
             {
+              "schemaVersion": $CACHE_SCHEMA_VERSION,
               "guidebook": {
                 "summary": "2-sentence summary of what this level teaches.",
                 "rules": [
@@ -348,29 +783,54 @@ class GeminiLessonService(
               "exercises": [
                 {
                   "id": "ex1",
-                  "type": "new_word_intro | micro_grammar_tip | multiple_choice | word_bank | match_pairs | fill_in_blank | listening | speaking | free_typing | mini_dialogue",
-                  "instruction": "Short user instruction",
-                  "prompt": "Question or target sentence",
-                  "promptTransliteration": "Optional romanization or null",
-                  "ttsText": "Short $languageName phrase for audio playback or null",
+                  "type": "NEW_WORD_INTRO | MICRO_GRAMMAR_TIP | WORD_BANK_TRANSLATE | FREE_TYPE_TRANSLATE | MULTIPLE_CHOICE_CONTEXT | MATCH_PAIRS | FILL_IN_THE_BLANK | LISTENING_WORD_BANK | LISTENING_TYPE | LISTENING_COMPREHENSION | READING_PASSAGE | DIALOGUE_STORY | SPEAKING_PRACTICE | SPOT_THE_MISTAKE",
+                  "promptLanguage": "$languageCode or en",
+                  "answerLanguage": "en or $languageCode",
+                  "direction": "TARGET_TO_ENGLISH | ENGLISH_TO_TARGET | TARGET_MONO",
+                  "promptInstruction": "Clear UI instruction matching direction",
+                  "promptText": "Exact question or target sentence",
+                  "instruction": "Same as promptInstruction",
+                  "prompt": "Same as promptText",
+                  "promptTransliteration": "Optional romanization/pinyin/romaji or null",
+                  "ttsText": "Short $languageName phrase or full 2-3 sentence listening clip for LISTENING_* else null",
                   "options": ["opt1", "opt2", "opt3", "opt4"],
-                  "wordBank": ["word1", "word2", "word3", "distractor"],
+                  "wordBank": ["word1", "word2", "distractor"],
                   "pairs": [{"id": "p1", "left": "target", "right": "english"}],
-                  "dialogue": [{"speaker": "A", "targetLine": "...", "transliteration": null, "englishLine": "..."}],
-                  "correctAnswer": "Exact canonical answer string (or 'continue' for intro/tip cards, 'matched' for match_pairs)",
-                  "acceptedAnswers": ["canonical", "alternative without punctuation"],
+                  "passageTitle": "For READING_PASSAGE else null",
+                  "passageGenre": "note | chat | menu | sign | email | article else null",
+                  "passageText": "Short authentic passage in $languageName for READING_PASSAGE else null",
+                  "passageTransliteration": "Optional else null",
+                  "passageGloss": {"sentence": "...", "sentenceLanguage": "$languageCode", "glossLanguage": "en", "tokens": [...], "phraseGroups": [...]},
+                  "dialogue": [{"speaker": "A", "targetLine": "...", "transliteration": null, "englishLine": "...", "promptGloss": {"sentence": "...", "sentenceLanguage": "$languageCode", "glossLanguage": "en", "tokens": [...], "phraseGroups": [...]}}],
+                  "mistakeSentenceTokens": [{"tokenIndex": 0, "text": "word", "isWrong": false}],
+                  "expectedAnswer": "Exact canonical answer strictly in answerLanguage (or 'continue' for intro/tip, 'matched' for MATCH_PAIRS)",
+                  "correctAnswer": "Same as expectedAnswer",
+                  "acceptedAnswers": ["canonical", "valid synonym or alternate phrasing"],
+                  "isCognate": false,
                   "grammarNote": "1-sentence tip shown on feedback",
-                  "newWordTarget": "Single target word for new_word_intro else null",
+                  "newWordTarget": "Single target word for NEW_WORD_INTRO else null",
                   "newWordTransliteration": "Transliteration else null",
                   "newWordMeaning": "Clear English meaning else null",
                   "newWordPartOfSpeech": "noun | verb | greeting | adjective | etc. else null",
                   "newWordUsageExample": "Short 2-4 word example else null",
                   "newWordUsageEnglish": "Translation of example else null",
-                  "microGrammarTitle": "Short title for micro_grammar_tip else null",
-                  "microGrammarBody": "1-2 sentence combination rule else null",
-                  "microGrammarExample": "Tiny example showing pattern else null",
-                  "wordBreakdown": [{"word": "hola", "transliteration": null, "meaning": "hello", "partOfSpeech": "greeting"}],
-                  "questionGuide": {"title": "Unique tip title", "hint": "Non-spoiler clue for THIS question only", "patternExample": "Different example showing the grammar pattern", "keyRule": "Concise rule"},
+                  "microGrammarTitle": "Short title for MICRO_GRAMMAR_TIP else null",
+                  "microGrammarBody": "1-2 sentence rule else null",
+                  "microGrammarExample": "Tiny example else null",
+                  "promptGloss": {
+                    "sentence": "Exact promptText",
+                    "sentenceLanguage": "$languageCode or en",
+                    "glossLanguage": "en or $languageCode",
+                    "tokens": [
+                      {"index": 0, "word": "token1", "meaning": "single-word meaning", "partOfSpeech": "noun", "transliteration": null, "phraseGroupId": "p1"}
+                    ],
+                    "phraseGroups": [
+                      {"id": "p1", "tokenIndices": [0, 1], "phraseText": "token1 token2", "combinedMeaning": "idiomatic meaning", "literalNote": null}
+                    ]
+                  },
+                  "wordBreakdown": [{"index": 0, "word": "token1", "transliteration": null, "meaning": "single-word meaning", "partOfSpeech": "noun", "phraseGroupId": "p1"}],
+                  "phraseGroups": [{"id": "p1", "tokenIndices": [0, 1], "phraseText": "token1 token2", "combinedMeaning": "idiomatic meaning", "literalNote": null}],
+                  "questionGuide": {"title": "Unique tip title", "hint": "Non-spoiler clue for THIS question only", "patternExample": "Different example showing pattern", "keyRule": "Concise rule"},
                   "taughtWords": ["word1", "word2"]
                 }
               ]
@@ -378,29 +838,29 @@ class GeminiLessonService(
 
             Requirements:
             - Generate 8-9 items in exercises.
-            - For new_word_intro and micro_grammar_tip, set correctAnswer to "continue".
-            - For match_pairs, set correctAnswer to "matched".
-            - For word_bank, correctAnswer must be the space-joined words from wordBank in the right order.
-            - For multiple_choice and fill_in_blank, options must contain 4 choices including exact correctAnswer.
+            - For NEW_WORD_INTRO and MICRO_GRAMMAR_TIP, set expectedAnswer="continue" and correctAnswer="continue".
+            - For MATCH_PAIRS, set expectedAnswer="matched" and correctAnswer="matched", and include 4-5 pairs.
+            - For WORD_BANK_TRANSLATE and LISTENING_WORD_BANK, wordBank MUST contain every token needed to form expectedAnswer (plus 1-3 distractors).
+            - For MULTIPLE_CHOICE_CONTEXT, LISTENING_COMPREHENSION, READING_PASSAGE, and SPOT_THE_MISTAKE, options MUST contain 3-4 choices including exact expectedAnswer.
         """.trimIndent()
 
-        val raw = callGeminiRawJson(prompt) ?: return null
+        val raw = callGeminiRawJson(prompt = prompt, useThinking = false, temperature = 0.7) ?: return null
         val parsed = runCatching {
             json.decodeFromString(GeneratedLessonPayload.serializer(), raw)
         }.onFailure { ex ->
-            logger.warn("Gemini lesson JSON failed validation: {}", ex.message)
+            logger.warn("Gemini lesson JSON failed deserialization: {}", ex.message)
         }.getOrNull() ?: return null
 
         if (parsed.exercises.isEmpty()) return null
         val sanitizedExercises = parsed.exercises.mapIndexed { idx, ex ->
-            val cleanGuide = sanitizeQuestionGuide(ex.questionGuide, ex.correctAnswer, idx, languageName)
-            ex.copy(
-                id = ex.id.ifBlank { "ex_${idx + 1}" },
-                acceptedAnswers = (ex.acceptedAnswers + ex.correctAnswer).distinct().filter { it.isNotBlank() },
+            val norm = ExerciseValidator.normalizeExerciseFields(ex, languageCode)
+            val cleanGuide = sanitizeQuestionGuide(norm.questionGuide, norm.resolvedExpectedAnswer(), idx, languageName)
+            norm.copy(
+                id = norm.id.ifBlank { "ex_${idx + 1}" },
                 questionGuide = cleanGuide,
             )
         }
-        return parsed.copy(exercises = sanitizedExercises)
+        return parsed.copy(schemaVersion = CACHE_SCHEMA_VERSION, exercises = sanitizedExercises)
     }
 
     private fun sanitizeQuestionGuide(
@@ -444,19 +904,46 @@ class GeminiLessonService(
             .trim()
     }
 
-    private suspend fun callGeminiRawJson(prompt: String): String? {
+    private suspend fun callGeminiRawJson(
+        prompt: String,
+        useThinking: Boolean = false,
+        temperature: Double = 0.65,
+    ): String? {
         val model = envConfig.geminiModel.ifBlank { "gemini-2.5-flash" }
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${envConfig.geminiApiKey}"
 
+        val genConfig = GeminiGenerationConfig(
+            temperature = temperature,
+            thinkingConfig = if (useThinking) GeminiThinkingConfig(thinkingBudget = 2048) else null,
+        )
+
         return try {
-            val response = client.post(url) {
+            var response = client.post(url) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     GeminiRequest(
                         contents = listOf(GeminiContent(parts = listOf(GeminiPart(prompt)))),
+                        generationConfig = genConfig,
                     ),
                 )
             }
+            // Graceful fallback if the configured Gemini model doesn't support thinkingConfig
+            if (useThinking && response.status.value == 400) {
+                val errPreview = runCatching { response.bodyAsText() }.getOrDefault("")
+                if (errPreview.contains("thinking", ignoreCase = true)) {
+                    logger.info("Model {} rejected thinkingConfig; retrying blueprint without thinkingConfig.", model)
+                    response = client.post(url) {
+                        contentType(ContentType.Application.Json)
+                        setBody(
+                            GeminiRequest(
+                                contents = listOf(GeminiContent(parts = listOf(GeminiPart(prompt)))),
+                                generationConfig = genConfig.copy(thinkingConfig = null),
+                            ),
+                        )
+                    }
+                }
+            }
+
             if (response.status.value == 429) {
                 val bodyPreview = runCatching { response.bodyAsText() }.getOrDefault("")
                 val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
@@ -505,6 +992,7 @@ class GeminiLessonService(
         transaction {
             LessonsTable.update({ LessonsTable.id eq lessonId }) {
                 it[exercisesJson] = exercisesElement
+                it[cacheSchemaVersion] = CACHE_SCHEMA_VERSION
             }
             ChaptersTable.update({ ChaptersTable.id eq chapterId }) {
                 it[guidebookJson] = guidebookElement
@@ -512,239 +1000,43 @@ class GeminiLessonService(
         }
     }
 
-    private fun buildFallbackLesson(
-        languageCode: String,
-        languageName: String,
-        difficultyTier: String,
-        chapterNumber: Int,
-        chapterTitle: String,
-        chapterType: String,
-        lessonNumber: Int,
-    ): GeneratedLessonPayload {
-        data class SamplePhrase(val target: String, val translit: String?, val english: String)
+    companion object {
+        const val MAX_SIBLING_OVERLAP = 0.10
 
-        val samples = when (languageCode) {
-            "es" -> listOf(
-                SamplePhrase("Buenos días", null, "Good morning"),
-                SamplePhrase("agua", null, "water"),
-                SamplePhrase("Quiero agua, por favor.", null, "I want water, please."),
-                SamplePhrase("Muchas gracias.", null, "Thank you very much."),
-            )
-            "fr" -> listOf(
-                SamplePhrase("Bonjour", null, "Hello"),
-                SamplePhrase("eau", null, "water"),
-                SamplePhrase("Je voudrais de l'eau.", null, "I would like water."),
-                SamplePhrase("Merci beaucoup.", null, "Thank you very much."),
-            )
-            "ja" -> listOf(
-                SamplePhrase("おはようございます", "Ohayō gozaimasu", "Good morning"),
-                SamplePhrase("水", "Mizu", "water"),
-                SamplePhrase("水をください。", "Mizu o kudasai.", "Water, please."),
-                SamplePhrase("ありがとうございます。", "Arigatō gozaimasu.", "Thank you very much."),
-            )
-            "de" -> listOf(
-                SamplePhrase("Guten Morgen", null, "Good morning"),
-                SamplePhrase("Wasser", null, "water"),
-                SamplePhrase("Ich möchte Wasser, bitte.", null, "I would like water, please."),
-                SamplePhrase("Vielen Dank.", null, "Thank you very much."),
-            )
-            "ko" -> listOf(
-                SamplePhrase("안녕하세요", "Annyeonghaseyo", "Hello"),
-                SamplePhrase("물", "Mul", "water"),
-                SamplePhrase("물 주세요.", "Mul juseyo.", "Water, please."),
-                SamplePhrase("감사합니다.", "Gamsahamnida.", "Thank you."),
-            )
-            "it" -> listOf(
-                SamplePhrase("Buongiorno", null, "Good morning"),
-                SamplePhrase("acqua", null, "water"),
-                SamplePhrase("Vorrei dell'acqua.", null, "I would like some water."),
-                SamplePhrase("Grazie mille.", null, "Thank you very much."),
-            )
-            "zh" -> listOf(
-                SamplePhrase("你好", "Nǐ hǎo", "Hello"),
-                SamplePhrase("水", "Shuǐ", "water"),
-                SamplePhrase("请给我水。", "Qǐng gěi wǒ shuǐ.", "Please give me water."),
-                SamplePhrase("非常感谢。", "Fēicháng gǎnxiè.", "Thank you very much."),
-            )
-            "pt" -> listOf(
-                SamplePhrase("Bom dia", null, "Good morning"),
-                SamplePhrase("água", null, "water"),
-                SamplePhrase("Quero água, por favor.", null, "I want water, please."),
-                SamplePhrase("Muito obrigado.", null, "Thank you very much."),
-            )
-            "ur" -> listOf(
-                SamplePhrase("السلام علیکم", "Assalamu Alaikum", "Peace be upon you (Hello)"),
-                SamplePhrase("پانی", "Pani", "water"),
-                SamplePhrase("مجھے پانی چاہیے۔", "Mujhe pani chahiye.", "I want water."),
-                SamplePhrase("بہت شکریہ۔", "Bohat shukriya.", "Thank you very much."),
-            )
-            else -> listOf(
-                SamplePhrase("Greeting", null, "A polite hello when meeting someone"),
-                SamplePhrase("Essential", null, "Very important or necessary"),
-                SamplePhrase("Water is essential every morning.", null, "Everyday clear statement"),
-                SamplePhrase("Thank you kindly.", null, "Warm polite gratitude"),
-            )
+        fun normalizePromptForDedup(raw: String): String {
+            val nfd = Normalizer.normalize(raw, Normalizer.Form.NFD)
+            return nfd.replace(Regex("\\p{M}+"), "")
+                .lowercase()
+                .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
         }
 
-        val guidebook = ChapterGuidebookDto(
-            summary = "Level $chapterNumber ($chapterTitle) builds essential $languageName fluency step-by-step—introducing new words before gentle phrase building.",
-            rules = listOf(
-                GuidebookRuleDto(
-                    title = "Core Pattern — Level $chapterNumber",
-                    explanation = "Practice natural rhythm, polite phrasing, and word order in $languageName.",
-                    exampleTarget = samples[2].target,
-                    exampleTransliteration = samples[2].translit,
-                    exampleEnglish = samples[2].english,
-                ),
-            ),
-        )
-
-        val exList = mutableListOf(
-            ExerciseDto(
-                id = "fb_1",
-                type = "new_word_intro",
-                instruction = "Meet your first new word",
-                prompt = samples[0].target,
-                promptTransliteration = samples[0].translit,
-                ttsText = samples[0].target,
-                correctAnswer = "continue",
-                acceptedAnswers = listOf("continue"),
-                newWordTarget = samples[0].target,
-                newWordTransliteration = samples[0].translit,
-                newWordMeaning = samples[0].english,
-                newWordPartOfSpeech = "greeting",
-                newWordUsageExample = samples[0].target,
-                newWordUsageEnglish = samples[0].english,
-                wordBreakdown = listOf(WordGlossDto(samples[0].target, samples[0].translit, samples[0].english, "greeting")),
-                questionGuide = QuestionGuideDto("New Word", "Tap the speaker or Snail button to hear the rhythm before continuing.", null, "Zero-assumption vocabulary card"),
-                taughtWords = listOf(samples[0].target),
-            ),
-            ExerciseDto(
-                id = "fb_2",
-                type = "new_word_intro",
-                instruction = "Learn one essential noun",
-                prompt = samples[1].target,
-                promptTransliteration = samples[1].translit,
-                ttsText = samples[1].target,
-                correctAnswer = "continue",
-                acceptedAnswers = listOf("continue"),
-                newWordTarget = samples[1].target,
-                newWordTransliteration = samples[1].translit,
-                newWordMeaning = samples[1].english,
-                newWordPartOfSpeech = "noun",
-                newWordUsageExample = samples[2].target,
-                newWordUsageEnglish = samples[2].english,
-                wordBreakdown = listOf(WordGlossDto(samples[1].target, samples[1].translit, samples[1].english, "noun")),
-                questionGuide = QuestionGuideDto("Sound & Meaning", "Notice how clearly this noun fits inside polite requests.", null, "Everyday noun"),
-                taughtWords = listOf(samples[1].target),
-            ),
-            ExerciseDto(
-                id = "fb_3",
-                type = "multiple_choice",
-                instruction = "Recognize what you just learned",
-                prompt = samples[0].target,
-                promptTransliteration = samples[0].translit,
-                ttsText = samples[0].target,
-                options = listOf(samples[0].english, samples[1].english, samples[2].english, samples[3].english),
-                correctAnswer = samples[0].english,
-                acceptedAnswers = listOf(samples[0].english),
-                grammarNote = "Polite everyday greetings open natural conversation.",
-                wordBreakdown = listOf(WordGlossDto(samples[0].target, samples[0].translit, samples[0].english, "greeting")),
-                questionGuide = QuestionGuideDto("Greeting Cue", "Think back to the first word card shown at the start of this lesson.", null, "Everyday greeting"),
-            ),
-            ExerciseDto(
-                id = "fb_4",
-                type = "micro_grammar_tip",
-                instruction = "Quick word-order insight",
-                prompt = samples[2].target,
-                promptTransliteration = samples[2].translit,
-                ttsText = samples[2].target,
-                correctAnswer = "continue",
-                acceptedAnswers = listOf("continue"),
-                microGrammarTitle = "Building Polite Requests in $languageName",
-                microGrammarBody = "Combine the noun you just learned (${samples[1].target}) with a polite request marker so you sound natural from day one.",
-                microGrammarExample = "${samples[2].target} = ${samples[2].english}",
-                wordBreakdown = listOf(
-                    WordGlossDto(samples[1].target, samples[1].translit, samples[1].english, "noun"),
-                    WordGlossDto(samples[2].target, samples[2].translit, samples[2].english, "phrase"),
-                ),
-                questionGuide = QuestionGuideDto("Pattern Preview", "Use this combination pattern in the phrase drills coming next.", null, "Polite request framing"),
-            ),
-            ExerciseDto(
-                id = "fb_5",
-                type = "match_pairs",
-                instruction = "Match each $languageName word or phrase",
-                prompt = "Tap pairs to connect",
-                pairs = samples.mapIndexed { idx, s -> MatchPairDto("p_${idx + 1}", s.target, s.english) },
-                correctAnswer = "matched",
-                acceptedAnswers = listOf("matched"),
-                grammarNote = "Connecting sound and meaning builds rapid recall.",
-                questionGuide = QuestionGuideDto("Pair Matching", "Start with the shortest noun and greeting you unlocked first, then eliminate the rest.", null, "Active recognition"),
-            ),
-            ExerciseDto(
-                id = "fb_6",
-                type = "listening",
-                instruction = "Listen carefully and select what you hear",
-                prompt = "Tap Play or Snail (0.55x) to listen",
-                promptTransliteration = samples[2].translit,
-                ttsText = samples[2].target,
-                options = listOf(samples[2].english, samples[0].english, samples[1].english, samples[3].english),
-                correctAnswer = samples[2].english,
-                acceptedAnswers = listOf(samples[2].english),
-                grammarNote = "Use the Snail button anytime to hear clear syllable boundaries at 0.55x speed.",
-                wordBreakdown = listOf(WordGlossDto(samples[1].target, samples[1].translit, samples[1].english, "noun")),
-                questionGuide = QuestionGuideDto("Listening Clue", "Listen for the key noun meaning '${samples[1].english}' inside the spoken phrase.", null, "Audio focus"),
-            ),
-            ExerciseDto(
-                id = "fb_7",
-                type = "word_bank",
-                instruction = "Arrange the words to translate",
-                prompt = samples[2].english,
-                promptTransliteration = samples[2].translit,
-                ttsText = samples[2].target,
-                wordBank = (samples[2].target.split(" ") + listOf("hoy")).distinct().shuffled(),
-                correctAnswer = samples[2].target,
-                acceptedAnswers = listOf(samples[2].target),
-                grammarNote = "Notice how the noun sits right inside the polite request pattern.",
-                wordBreakdown = listOf(WordGlossDto(samples[2].target, samples[2].translit, samples[2].english, "phrase")),
-                questionGuide = QuestionGuideDto("Sentence Order Clue", "Follow the word order from the micro-grammar tip—there is 1 extra distractor word.", null, "Subject/polite frame + noun"),
-            ),
-            ExerciseDto(
-                id = "fb_8",
-                type = "speaking",
-                instruction = "Speak this polite phrase aloud",
-                prompt = samples[3].target,
-                promptTransliteration = samples[3].translit,
-                ttsText = samples[3].target,
-                correctAnswer = samples[3].target,
-                acceptedAnswers = listOf(samples[3].target),
-                grammarNote = "Tap 'Can't speak now' anytime if you are in a quiet space.",
-                wordBreakdown = listOf(WordGlossDto(samples[3].target, samples[3].translit, samples[3].english, "expression")),
-                questionGuide = QuestionGuideDto("Pronunciation Tip", "Play the Snail (0.55x) audio once first, then mirror the cadence clearly.", null, "Tone & rhythm"),
-            ),
-        )
-
-        if (lessonNumber == 15) {
-            exList.add(
-                ExerciseDto(
-                    id = "fb_9",
-                    type = "mini_dialogue",
-                    instruction = "Read the mini-dialogue and answer the checkpoint",
-                    prompt = "What did Speaker B politely request?",
-                    dialogue = listOf(
-                        DialogueTurnDto("A", samples[0].target, samples[0].translit, samples[0].english),
-                        DialogueTurnDto("B", samples[2].target, samples[2].translit, samples[2].english),
-                        DialogueTurnDto("A", samples[3].target, samples[3].translit, samples[3].english),
-                    ),
-                    options = listOf(samples[2].english, samples[0].english, samples[3].english, samples[1].english),
-                    correctAnswer = samples[2].english,
-                    acceptedAnswers = listOf(samples[2].english),
-                    grammarNote = "Dialogue checkpoints confirm comprehension in real conversational context.",
-                    questionGuide = QuestionGuideDto("Dialogue Check", "Focus specifically on Speaker B's second line in the conversation card.", null, "Reading comprehension"),
-                ),
-            )
+        fun extractPromptsForDedup(exercises: List<ExerciseDto>): List<String> {
+            return exercises
+                .filter { ex ->
+                    ex.type !in setOf("match_pairs") &&
+                        !ex.prompt.equals("Tap pairs to connect", ignoreCase = true) &&
+                        !ex.prompt.equals("Tap Play or Snail (0.55x) to listen", ignoreCase = true)
+                }
+                .map { ex ->
+                    val primary = if (ex.type == "listening" && !ex.ttsText.isNullOrBlank()) {
+                        ex.ttsText
+                    } else {
+                        ex.prompt
+                    }
+                    normalizePromptForDedup(primary)
+                }
+                .filter { it.isNotBlank() }
         }
 
-        return GeneratedLessonPayload(guidebook = guidebook, exercises = exList)
+        fun computePromptOverlapRatio(
+            candidatePrompts: List<String>,
+            siblingPrompts: Set<String>,
+        ): Double {
+            if (candidatePrompts.isEmpty() || siblingPrompts.isEmpty()) return 0.0
+            val overlapCount = candidatePrompts.count { it in siblingPrompts }
+            return overlapCount.toDouble() / candidatePrompts.size.toDouble()
+        }
     }
 }
