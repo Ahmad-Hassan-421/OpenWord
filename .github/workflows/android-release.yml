@@ -123,7 +123,13 @@ jobs:
           name: OpenWord ${{ steps.meta.outputs.tag }}
           body: |
             OpenWord Android release (${{ steps.meta.outputs.tag }}).
-            Includes layout polish, distraction-free circular avatar cropper with Neon Object Storage persistence, semantic update checks, and signed in-app updates.
+            New in v2.1.3:
+            - Deep-thinking 10-chapter syllabus blueprints and zero-duplicate 15-lesson generation
+            - Gradual 500-chapter CEFR progression curve (Pre-A1 through C1/C2+)
+            - Bidirectional translation engine with strict answer-language validation
+            - Interactive single-word and combined phrase-group tap glosses in both directions
+            - All 14 interactive exercise types including Reading Passages, Dialogue Stories, Listening Comprehension, and Spot the Mistake
+            - Animated winding 15-lesson journey screen replacing plain lesson tables
             Download directly from Settings -> App Updates inside OpenWord.
           files: ${{ steps.meta.outputs.apk_path }}
           make_latest: true
