@@ -1,0 +1,28 @@
+{
+  "name": "openword-backend",
+  "version": "2.2.0",
+  "private": true,
+  "description": "OpenWord API: Fastify + Neon Postgres, hosted on Hostinger",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test --test-timeout=120000 \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/multipart": "^10.1.10",
+    "aws4fetch": "^1.0.20",
+    "bcryptjs": "^3.0.3",
+    "fastify": "^5.12.10",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^19.0.0-beta.20"
+  }
+}

@@ -31,3 +31,6 @@ captures/
 .navigation/
 .neon
 node_modules/
+
+# Hosting account details, only needed on this computer
+.hostinger/

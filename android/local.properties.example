@@ -1,5 +1,5 @@
 # Copy this file to local.properties and set your Android SDK path and backend API URL.
-# For Android Emulator talking to local Ktor server: http://10.0.2.2:8080
+# For Android Emulator talking to local backend: http://10.0.2.2:8080
 # For physical phone on same Wi-Fi: http://<YOUR_PC_LAN_IP>:8080
-# For production Render deployment: https://your-openword-api.onrender.com
+# For the live server: https://openword.umarazam.com
 API_BASE_URL=http://10.0.2.2:8080

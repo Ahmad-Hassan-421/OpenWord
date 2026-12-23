@@ -13,11 +13,11 @@ jobs:
     steps:
       - name: Call /api/cron/streak-reminders
         env:
-          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          BACKEND_URL: https://openword.umarazam.com
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "Set BACKEND_URL and CRON_SECRET in GitHub Repository Secrets to enable scheduled streak reminders."
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Set CRON_SECRET in GitHub Repository Secrets to enable scheduled streak reminders."
             exit 0
           fi
           curl -fsSL -X POST "${BACKEND_URL%/}/api/cron/streak-reminders" \

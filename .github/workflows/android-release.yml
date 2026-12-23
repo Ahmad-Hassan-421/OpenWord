@@ -76,7 +76,7 @@ jobs:
       - name: Run Unit Tests & Build OpenWord APK
         working-directory: android
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://openword-api.onrender.com' }}
+          API_BASE_URL: https://openword.umarazam.com
           OPENWORD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           OPENWORD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           OPENWORD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -123,10 +123,10 @@ jobs:
           name: OpenWord ${{ steps.meta.outputs.tag }}
           body: |
             OpenWord Android release (${{ steps.meta.outputs.tag }}).
-            New in v2.1.4:
-            - Fixed repeated lessons across chapters and upgraded all 15 lessons per level with unique titles and varied archetypes (Vocab Intro, Reading Corner, Listening Lab, Conversation, Grammar, Story, Checkpoint)
-            - Removed Mistakes Log and Export Data from Profile and Backend (in-lesson retry loop remains intact)
-            - Fixed lesson trail winding connector lines so paths never overlap icons, badges, or lesson titles
+            New in v2.2.0:
+            - OpenWord now runs on a new server. Versions before v2.2.0 cannot connect any more, so please install this update.
+            - Difficulty change requests work again
+            Your account, streak and progress are unchanged.
             Download directly from Settings -> App Updates inside OpenWord.
           files: ${{ steps.meta.outputs.apk_path }}
           make_latest: true

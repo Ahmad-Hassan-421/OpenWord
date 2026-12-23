@@ -54,7 +54,7 @@ jobs:
       - name: Run Lint, Unit Tests & Assemble Debug APK
         working-directory: android
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://openword-api.onrender.com' }}
+          API_BASE_URL: https://openword.umarazam.com
           OPENWORD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           OPENWORD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           OPENWORD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}

@@ -1,6 +1,6 @@
 # OpenWord — AI-Powered Multi-Language Learning Platform
 
-OpenWord is a dark-themed native **Android** language-learning platform (**Kotlin + Jetpack Compose Material 3**) powered by a **Kotlin Ktor backend**, **Neon PostgreSQL**, **Google Gemini AI**, **Brevo Transactional Email**, and **Firebase Cloud Messaging (FCM)**.
+OpenWord is a dark-themed native **Android** language-learning platform (**Kotlin + Jetpack Compose Material 3**) powered by a **Node.js (Fastify) backend** hosted on **Hostinger**, **Neon PostgreSQL**, **Google Gemini AI**, **Brevo Transactional Email**, and **Firebase Cloud Messaging (FCM)**.
 
 ---
 
@@ -19,25 +19,30 @@ OpenWord is a dark-themed native **Android** language-learning platform (**Kotli
 ### 1. Backend (`/backend`)
 1. Copy `backend/.env.example` to `backend/.env` and fill in your credentials:
    - `DATABASE_URL` (Neon PostgreSQL connection string)
-   - `GEMINI_API_KEY` & `GEMINI_MODEL` (`gemini-2.5-flash`)
+   - `GEMINI_API_KEY` & `GEMINI_MODEL` (`gemini-3.5-flash-lite`)
    - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`
    - `JWT_SECRET`, `CRON_SECRET`, `ADMIN_EMAIL`
    - `FIREBASE_SERVICE_ACCOUNT_BASE64` (Base64-encoded Firebase service account JSON)
-2. Run the Ktor server:
+2. Install and start the server (Node.js 22 or newer):
    ```powershell
    cd backend
-   .\gradlew.bat run --no-daemon
+   npm install
+   npm start
    ```
 3. Verify health & Neon schema:
    ```powershell
    Invoke-RestMethod http://localhost:8080/health
+   ```
+4. Run the tests. They start their own temporary PostgreSQL and never use the database in `.env`:
+   ```powershell
+   npm test
    ```
 
 ### 2. Android (`/android`)
 1. Copy `android/local.properties.example` to `android/local.properties`, ensure `sdk.dir` points to your Android SDK, and set `API_BASE_URL`:
    - Emulator -> `http://10.0.2.2:8080`
    - Physical Phone (LAN) -> `http://<PC_LAN_IP>:8080`
-   - Production Render -> `https://your-openword-api.onrender.com`
+   - Live server -> `https://openword.umarazam.com`
 2. *(Optional for client FCM push)* Place your Firebase `google-services.json` inside `android/app/google-services.json`.
 3. Build or open `/android` in Android Studio:
    ```powershell
@@ -47,20 +52,32 @@ OpenWord is a dark-themed native **Android** language-learning platform (**Kotli
 
 ---
 
-## Render Deployment & Environment Variables
+## Hostinger Deployment
 
-Deploy using `render.yaml` (or create a **Web Service** -> Docker -> `backend/Dockerfile`, Health Check Path: `/health`).
+The API runs as a **Node.js app** on Hostinger at **https://openword.umarazam.com**.
 
-Add these **Environment Variables** in Render Dashboard:
+| Build setting | Value |
+|-----|-------|
+| Framework | Fastify |
+| Node.js version | 22 |
+| Root directory | `backend` when deploying from GitHub, empty when uploading a zip of the `backend` files |
+| Entry file | `server.js` |
+| Build command | none |
+
+To deploy a new version, open the website in hPanel and upload a zip of `backend` without `node_modules`, `.env` and `test`, or connect this GitHub repository there to deploy on every push.
+
+Hostinger loads `server.js` with `require()`, so no file may use a top-level `await`.
+
+Set these **Environment Variables** for the website in hPanel. Hostinger sets the port itself.
+
 | Key | Value |
 |-----|-------|
 | `APP_NAME` | `OpenWord` |
-| `PORT` | `8080` |
 | `APP_ENV` | `production` |
 | `ENABLE_INTERNAL_CRON` | `true` |
 | `DATABASE_URL` | Your Neon PostgreSQL URI |
 | `GEMINI_API_KEY` | Your Google Gemini API key |
-| `GEMINI_MODEL` | `gemini-2.5-flash` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
 | `BREVO_API_KEY` | Your Brevo API key |
 | `BREVO_SENDER_EMAIL` | Your verified Brevo sender email |
 | `BREVO_SENDER_NAME` | `OpenWord` |
@@ -71,26 +88,16 @@ Add these **Environment Variables** in Render Dashboard:
 | `AWS_ENDPOINT_URL_S3` | Neon Object Storage S3 endpoint URL |
 | `AWS_ACCESS_KEY_ID` | Neon Object Storage access key ID |
 | `AWS_SECRET_ACCESS_KEY` | Neon Object Storage secret key |
-| `AWS_REGION` | `us-east-1` |
+| `AWS_REGION` | Region in the S3 endpoint, such as `us-east-2` |
 | `AVATAR_BUCKET_NAME` | `uploads` |
 
----
-
-## UptimeRobot Configuration (Keep Render Awake & Monitored)
-1. Create a free monitor in **UptimeRobot**:
-   - **Monitor Type:** `HTTP(s)`
-   - **Friendly Name:** `OpenWord API Health`
-   - **URL:** `https://<your-render-service>.onrender.com/health`
-   - **Monitoring Interval:** `5 minutes`
-   - **HTTP Method:** `HEAD` (supported on UptimeRobot Free plan) or `GET` — both `/` and `/health` handle `HEAD` and `GET` requests.
+After a deploy, check `https://openword.umarazam.com/health`. It answers `200` with `"database":"connected"` when everything works, so an uptime monitor can use it too.
 
 ---
 
 ## GitHub Actions (In-App Updates, Persistent Signing & Daily Streak Cron)
-1. **Repository Variable:** `API_BASE_URL` = `https://<your-render-service>.onrender.com`
-2. **Repository Secrets:**
-   - `BACKEND_URL` = `https://<your-render-service>.onrender.com`
-   - `CRON_SECRET` = same `CRON_SECRET` configured on Render
+1. **Repository Secrets:**
+   - `CRON_SECRET` = same `CRON_SECRET` configured on Hostinger
    - `GOOGLE_SERVICES_JSON_BASE64` *(optional)* = Base64-encoded `google-services.json`
    - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` — consistent release signing secrets so every GitHub Release updates smoothly in-place without package signature conflicts.
 
@@ -102,4 +109,5 @@ keytool -genkeypair -v -keystore openword-release.jks -alias openword -keyalg RS
 ```
 Paste the copied Base64 string into `ANDROID_KEYSTORE_BASE64`, and set `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`openword`), and `ANDROID_KEY_PASSWORD` in **GitHub Repository Settings → Secrets and variables → Actions**.
 
+2. The server address is set in the three workflow files as `https://openword.umarazam.com`.
 3. Pushing to `android/**`, tagging `v*`, or manually dispatching **OpenWord Android Release & In-App Update** publishes a signed GitHub Release with the `.apk` asset, which users can install directly from **Settings → App Updates** inside OpenWord.
