@@ -123,10 +123,13 @@ jobs:
           name: OpenWord ${{ steps.meta.outputs.tag }}
           body: |
             OpenWord Android release (${{ steps.meta.outputs.tag }}).
-            New in v2.2.0:
-            - OpenWord now runs on a new server. Versions before v2.2.0 cannot connect any more, so please install this update.
-            - Difficulty change requests work again
-            Your account, streak and progress are unchanged.
-            Download directly from Settings -> App Updates inside OpenWord.
+            New in v2.3.0:
+            - Daily quests with an XP goal
+            - New learning trail, buttons and animations
+            - Words and listening questions play by themselves, and you can skip listening when you can't listen
+            - A finished lesson is never lost: if saving fails, save it again
+            - The keyboard no longer changes the words you type
+            - OpenWord opens faster and no longer signs you out while the server wakes up
+            - New versions are offered when you open the app
           files: ${{ steps.meta.outputs.apk_path }}
           make_latest: true

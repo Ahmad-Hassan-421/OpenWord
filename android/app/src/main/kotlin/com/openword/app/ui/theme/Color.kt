@@ -9,6 +9,8 @@ object OpenWordPalette {
     val GlassStroke = Color(0xFF2A3359)
 
     val Indigo = Color(0xFF2C3192)
+    /** Indigo light enough for text and lines on the dark background. */
+    val IndigoBright = Color(0xFF8391FF)
     val IndigoLauncher = Color(0xFF242980)
     val Cyan = Color(0xFF1CC5DC)
     val Coral = Color(0xFFF44D3A)

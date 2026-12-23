@@ -16,7 +16,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,20 +45,16 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +72,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,22 +86,27 @@ import com.openword.app.core.model.ChapterGuidebookDto
 import com.openword.app.core.model.ChapterSummaryDto
 import com.openword.app.core.model.ChaptersPageDto
 import com.openword.app.core.model.EnrollmentDto
-import com.openword.app.core.model.LessonItemDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.network.ApiErrorType
+import com.openword.app.core.progress.DailyProgress
+import com.openword.app.core.progress.learnerToday
 import com.openword.app.core.util.MarkdownFormatter
+import com.openword.app.ui.components.DailyQuestsCard
+import com.openword.app.ui.components.FillBar
 import com.openword.app.ui.components.HomePathSkeleton
 import com.openword.app.ui.components.ListRowSkeleton
 import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.OpenWordErrorView
+import com.openword.app.ui.components.TrailCallout
+import com.openword.app.ui.components.TrailNode
+import com.openword.app.ui.components.edge
+import com.openword.app.ui.components.trailPath
 import com.openword.app.ui.theme.LocalOpenWordColors
-import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.ZoneId
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 private val HexagonShape = GenericShape { size, _ ->
     val cx = size.width / 2f
@@ -121,8 +121,13 @@ private val HexagonShape = GenericShape { size, _ ->
     close()
 }
 
+private val MAX_NODE_SHIFT = 78.dp
+private val TRAIL_SPACING = 10.dp
+private const val LESSONS_PER_LEVEL = 15
+
 private sealed interface HomePathRow {
     data class CompanionHeader(val id: String) : HomePathRow
+    data object DailyQuests : HomePathRow
     data object LoadEarlierButton : HomePathRow
     data class UnitBanner(
         val unitNumber: Int,
@@ -137,9 +142,9 @@ private sealed interface HomePathRow {
 
     data class LevelNode(
         val chapter: ChapterSummaryDto,
-        val prevCurveX: Float?,
         val curveX: Float,
         val nextCurveX: Float?,
+        val isPreviousCompleted: Boolean?,
         val unitAccent: Color,
     ) : HomePathRow
 }
@@ -154,6 +159,8 @@ fun HomeScreen(
     expandedChapterDetail: ChapterDetailDto?,
     isLoading: Boolean,
     isLoadingMore: Boolean = false,
+    loadMoreError: String? = null,
+    dailyProgress: DailyProgress = DailyProgress(),
     errorMessage: String?,
     errorType: ApiErrorType? = null,
     onRefreshRoadmap: (EnrollmentDto, Int?) -> Unit,
@@ -161,7 +168,6 @@ fun HomeScreen(
     onLoadPrevious10: () -> Unit = {},
     onOpenChapterSheet: (String, Int) -> Unit,
     onOpenChapterTrail: (String, Int) -> Unit = onOpenChapterSheet,
-    onStartLesson: (enrollmentId: String, chapterNumber: Int, lessonNumber: Int) -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
     val toast = LocalToastController.current
@@ -202,7 +208,7 @@ fun HomeScreen(
     }
 
     val unitPalette = listOf(
-        colors.indigo,
+        colors.indigoBright,
         colors.cyan,
         colors.emerald,
         colors.amber,
@@ -215,6 +221,7 @@ fun HomeScreen(
     val flatRows = remember(chapters, activeEnrollment.currentChapterNumber) {
         buildList {
             add(HomePathRow.CompanionHeader("companion_hdr"))
+            add(HomePathRow.DailyQuests)
             if (chapters.isNotEmpty() && chapters.first().chapterNumber > 1) {
                 add(HomePathRow.LoadEarlierButton)
             }
@@ -239,14 +246,13 @@ fun HomeScreen(
                 )
                 unitChapters.forEachIndexed { idx, ch ->
                     val curveX = sin(idx * 0.95).toFloat()
-                    val prevCurveX = if (idx > 0) sin((idx - 1) * 0.95).toFloat() else null
                     val nextCurveX = if (idx < unitChapters.lastIndex) sin((idx + 1) * 0.95).toFloat() else null
                     add(
                         HomePathRow.LevelNode(
                             chapter = ch,
-                            prevCurveX = prevCurveX,
                             curveX = curveX,
                             nextCurveX = nextCurveX,
+                            isPreviousCompleted = unitChapters.getOrNull(idx - 1)?.isCompleted,
                             unitAccent = accent,
                         ),
                     )
@@ -268,12 +274,13 @@ fun HomeScreen(
     }
 
     // Auto-load next 10 chapters cleanly when approaching bottom
-    val shouldAutoLoadNext10 by remember(chapters.size, chaptersPage?.hasMore, isLoadingMore, isLoading) {
+    val shouldAutoLoadNext10 by remember(chapters.size, chaptersPage?.hasMore, isLoadingMore, isLoading, loadMoreError) {
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             (chaptersPage?.hasMore == true) &&
                 !isLoading &&
                 !isLoadingMore &&
+                loadMoreError == null &&
                 chapters.isNotEmpty() &&
                 lastVisible >= (flatRows.size - 3).coerceAtLeast(1)
         }
@@ -297,13 +304,21 @@ fun HomeScreen(
         }
     }
 
-    val isStreakSafeToday = remember(user.lastLessonCompletedDate, user.timezone) {
-        runCatching {
-            val zone = ZoneId.of(user.timezone.ifBlank { "UTC" })
-            val todayStr = LocalDate.now(zone).toString()
-            user.lastLessonCompletedDate == todayStr
-        }.getOrDefault(false)
+    // Open on the current level. Later visits keep the learner's own scroll position.
+    var focusedLevel by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentNodeIndex, activeEnrollment.id) {
+        val level = "${activeEnrollment.id}/${activeEnrollment.currentChapterNumber}"
+        if (currentNodeIndex < 0 || focusedLevel == level) return@LaunchedEffect
+        val isFirstVisit = focusedLevel == null
+        focusedLevel = level
+        val levelsBefore = activeEnrollment.currentChapterNumber - chapters.first().chapterNumber
+        if (levelsBefore > 1) {
+            if (isFirstVisit) listState.scrollToItem(currentNodeIndex - 1) else listState.animateScrollToItem(currentNodeIndex - 1)
+        }
     }
+
+    val today = learnerToday(user.timezone)
+    val isStreakSafeToday = user.lastLessonCompletedDate == today.toString()
 
     Box(
         modifier = Modifier
@@ -334,13 +349,14 @@ fun HomeScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(TRAIL_SPACING),
                 ) {
                     items(
                         items = flatRows,
                         key = { row ->
                             when (row) {
                                 is HomePathRow.CompanionHeader -> row.id
+                                HomePathRow.DailyQuests -> "daily_quests"
                                 HomePathRow.LoadEarlierButton -> "load_earlier_10"
                                 is HomePathRow.UnitBanner -> "unit_${row.unitNumber}"
                                 is HomePathRow.LevelNode -> "lvl_${row.chapter.chapterNumber}"
@@ -349,6 +365,7 @@ fun HomeScreen(
                         contentType = { row ->
                             when (row) {
                                 is HomePathRow.CompanionHeader -> "companion"
+                                HomePathRow.DailyQuests -> "daily_quests"
                                 HomePathRow.LoadEarlierButton -> "load_earlier"
                                 is HomePathRow.UnitBanner -> "unit_banner"
                                 is HomePathRow.LevelNode -> "level_node"
@@ -364,6 +381,8 @@ fun HomeScreen(
                                     totalUnlocked = chaptersPage?.totalChaptersUnlocked ?: activeEnrollment.totalChaptersUnlocked,
                                 )
                             }
+
+                            HomePathRow.DailyQuests -> DailyQuestsCard(dailyProgress.questsFor(today))
 
                             HomePathRow.LoadEarlierButton -> {
                                 OutlinedButton(
@@ -410,6 +429,23 @@ fun HomeScreen(
                     if (isLoadingMore) {
                         item(key = "home_auto_loader", contentType = "loader") {
                             ListRowSkeleton(count = 2)
+                        }
+                    } else if (loadMoreError != null) {
+                        item(key = "home_load_more_error", contentType = "load_more_error") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = loadMoreError,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center,
+                                )
+                                TextButton(onClick = onLoadNext10) {
+                                    Text("Load more levels", color = colors.cyan)
+                                }
+                            }
                         }
                     }
                 }
@@ -710,9 +746,11 @@ private fun CompanionOrbStatusHeader(
                 )
                 Text(
                     text = if (isStreakSafeToday) {
-                        "Today's streak is locked (${currentStreak}d)! Ready for Level ${enrollment.currentChapterNumber}?"
+                        "$currentStreak-day streak! You're done for today, but keep going if you like."
+                    } else if (currentStreak > 0) {
+                        "Do a lesson today to keep your $currentStreak-day streak."
                     } else {
-                        "Complete 1 lesson today to keep your ${currentStreak}d streak alive."
+                        "Do a lesson today to start a streak."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = orbAccent,
@@ -795,15 +833,7 @@ private fun UnitBannerCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                LinearProgressIndicator(
-                    progress = { ratio },
-                    color = unit.accent,
-                    trackColor = colors.bgPrimary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(999.dp)),
-                )
+                FillBar(ratio, unit.accent, Modifier.weight(1f))
                 Text(
                     text = "${unit.completedCount}/${unit.totalCount}",
                     style = MaterialTheme.typography.labelSmall,
@@ -825,164 +855,67 @@ private fun WindingLevelNodeItem(
     val isGrammar = ch.chapterType == "grammar"
     val nodeShape = if (isGrammar) HexagonShape else CircleShape
 
-    val pulseTransition = rememberInfiniteTransition(label = "node_${ch.chapterNumber}")
-    val haloScale by pulseTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1300, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "halo",
-    )
-    val startBounce by pulseTransition.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "start_bounce",
-    )
-
-    val nodeGradient = when {
-        ch.isCompleted -> Brush.linearGradient(listOf(colors.emerald, colors.cyan))
-        isGrammar && ch.isUnlocked -> Brush.linearGradient(listOf(colors.violet, colors.amber))
-        isCurrent -> Brush.linearGradient(listOf(colors.indigo, row.unitAccent))
-        ch.isUnlocked -> Brush.linearGradient(listOf(colors.indigo, colors.bgInteractive))
-        else -> Brush.linearGradient(listOf(colors.bgElevated, colors.bgInteractive))
-    }
-
-    val ringColor = when {
-        isCurrent -> colors.cyan
+    val nodeColor = when {
         ch.isCompleted -> colors.emerald
-        isGrammar && ch.isUnlocked -> colors.amber
-        ch.isUnlocked -> row.unitAccent.copy(alpha = 0.65f)
-        else -> colors.glassStroke
+        isGrammar -> colors.violet
+        isCurrent -> colors.cyan
+        else -> row.unitAccent
     }
-
-    val maxShiftPx = 78.dp
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+            .trailPath(
+                curveX = row.curveX,
+                nextCurveX = row.nextCurveX,
+                maxShift = MAX_NODE_SHIFT,
+                spacing = TRAIL_SPACING,
+                leadInColor = row.isPreviousCompleted?.let { if (it) colors.emerald.edge() else colors.bgInteractive },
+                color = if (ch.isCompleted) colors.emerald.edge() else colors.bgInteractive,
+            ),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        // Curved spline connectors to previous and next S-curve nodes
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(126.dp),
-        ) {
-            val shiftPx = maxShiftPx.toPx()
-            val cx = size.width / 2f + row.curveX * shiftPx
-            val cy = size.height / 2f
-
-            if (row.prevCurveX != null) {
-                val px = size.width / 2f + row.prevCurveX * shiftPx
-                val path = Path().apply {
-                    moveTo(px, 0f)
-                    cubicTo(px, cy * 0.45f, cx, cy * 0.55f, cx, cy)
-                }
-                drawPath(
-                    path = path,
-                    color = if (ch.isUnlocked) row.unitAccent.copy(alpha = 0.42f) else colors.glassStroke.copy(alpha = 0.4f),
-                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-            if (row.nextCurveX != null) {
-                val nx = size.width / 2f + row.nextCurveX * shiftPx
-                val path = Path().apply {
-                    moveTo(cx, cy)
-                    cubicTo(cx, cy + (size.height - cy) * 0.45f, nx, cy + (size.height - cy) * 0.55f, nx, size.height)
-                }
-                drawPath(
-                    path = path,
-                    color = if (ch.isCompleted) colors.emerald.copy(alpha = 0.42f) else colors.glassStroke.copy(alpha = 0.35f),
-                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-        }
-
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.offset(x = maxShiftPx * row.curveX),
+            modifier = Modifier.offset(x = MAX_NODE_SHIFT * row.curveX),
         ) {
-            if (isCurrent) {
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer { translationY = startBounce }
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.cyan)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "START",
-                        style = MaterialTheme.typography.labelMedium,
+            if (isCurrent) TrailCallout(if (ch.lessonsCompletedCount > 0) "CONTINUE" else "START", colors.cyan)
+
+            TrailNode(
+                onClick = onTapNode,
+                color = nodeColor,
+                size = 74.dp,
+                isCurrent = isCurrent,
+                isLocked = !ch.isUnlocked,
+                shape = nodeShape,
+            ) {
+                when {
+                    !ch.isUnlocked -> Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Level ${ch.chapterNumber}, locked",
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    ch.isCompleted -> Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Level ${ch.chapterNumber}, completed",
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
+                    )
+                    isGrammar -> Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Level ${ch.chapterNumber}, grammar",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                    else -> Text(
+                        text = "${ch.chapterNumber}",
+                        style = MaterialTheme.typography.headlineMedium,
                         color = colors.bgPrimary,
                         fontWeight = FontWeight.ExtraBold,
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
             }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(84.dp),
-            ) {
-                if (isCurrent) {
-                    Box(
-                        modifier = Modifier
-                            .size(82.dp)
-                            .graphicsLayer {
-                                scaleX = haloScale
-                                scaleY = haloScale
-                            }
-                            .clip(nodeShape)
-                            .border(2.5.dp, colors.cyan.copy(alpha = 0.55f), nodeShape),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(nodeShape)
-                        .background(nodeGradient)
-                        .border(if (isCurrent || isGrammar) 2.2.dp else 1.2.dp, ringColor, nodeShape)
-                        .clickable(onClick = onTapNode),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        !ch.isUnlocked -> Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = "Locked",
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        ch.isCompleted -> Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Completed",
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp),
-                        )
-                        isGrammar -> Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Grammar Mastery",
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        else -> Text(
-                            text = "${ch.chapterNumber}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1012,7 +945,7 @@ private fun WindingLevelNodeItem(
                     )
                 } else if (ch.isUnlocked && !ch.isCompleted && ch.lessonsCompletedCount > 0) {
                     Text(
-                        text = "${ch.lessonsCompletedCount}/15",
+                        text = "${ch.lessonsCompletedCount}/$LESSONS_PER_LEVEL",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.cyan,
                     )

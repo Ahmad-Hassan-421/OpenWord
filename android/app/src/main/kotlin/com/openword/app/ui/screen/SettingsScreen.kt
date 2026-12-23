@@ -40,7 +40,7 @@ import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
@@ -96,6 +96,7 @@ fun SettingsScreen(
     appUpdateInfo: AppUpdateInfoDto?,
     isCheckingUpdate: Boolean,
     isDownloadingUpdate: Boolean,
+    downloadProgress: Float?,
     updateStatusMessage: String?,
     updateSignatureConflictMessage: String? = null,
     onDismissUpdateSignatureConflict: () -> Unit = {},
@@ -275,7 +276,7 @@ fun SettingsScreen(
                     )
                     Column {
                         Text(
-                            text = "App Updates (GitHub Releases)",
+                            text = "App updates",
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
                         )
@@ -365,7 +366,7 @@ fun SettingsScreen(
                             if (isDownloadingUpdate) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.bgPrimary, strokeWidth = 2.dp)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Downloading APK...", softWrap = false, maxLines = 1)
+                                Text("Downloading ${((downloadProgress ?: 0f) * 100).toInt()}%", softWrap = false, maxLines = 1)
                             } else {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -381,7 +382,7 @@ fun SettingsScreen(
                             border = BorderStroke(1.dp, colors.cyan),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Open GitHub Release Page", color = colors.cyan, softWrap = false, maxLines = 1)
+                            Text("Open the download page", color = colors.cyan, softWrap = false, maxLines = 1)
                         }
                     }
                 }
@@ -396,7 +397,7 @@ fun SettingsScreen(
                     if (isCheckingUpdate) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.cyan, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Checking GitHub Releases...", color = colors.cyan, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Checking for updates…", color = colors.cyan, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -601,7 +602,7 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Open GitHub Release Page", color = colors.cyan, softWrap = false, maxLines = 1)
+                        Text("Open the download page", color = colors.cyan, softWrap = false, maxLines = 1)
                     }
                 }
             } else {
@@ -783,6 +784,6 @@ private fun SettingsActionRow(
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
             Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
         }
-        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
     }
 }

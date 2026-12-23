@@ -1,6 +1,5 @@
 package com.openword.app.ui.screen
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -12,18 +11,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,8 +54,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,7 +61,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -89,7 +78,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,7 +86,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.openword.app.core.model.ChapterDetailDto
@@ -112,11 +99,20 @@ import com.openword.app.ui.components.CelebrationConfettiOverlay
 import com.openword.app.ui.components.HomePathSkeleton
 import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.OpenWordErrorView
+import com.openword.app.ui.components.TactileButton
+import com.openword.app.ui.components.TrailCallout
+import com.openword.app.ui.components.TrailNode
+import com.openword.app.ui.components.edge
+import com.openword.app.ui.components.trailPath
 import com.openword.app.ui.theme.LocalOpenWordColors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+
+private val MAX_NODE_SHIFT = 54.dp
+private val TRAIL_SPACING = 8.dp
 
 private sealed interface TrailRow {
     val key: String
@@ -136,12 +132,11 @@ private sealed interface TrailRow {
 
     data class LessonNode(
         val lesson: LessonItemDto,
-        val prevCurveX: Float?,
         val curveX: Float,
         val nextCurveX: Float?,
+        val isPreviousCompleted: Boolean?,
         val isActiveNext: Boolean,
         val justUnlocked: Boolean,
-        val unitAccent: Color,
     ) : TrailRow {
         override val key = "lesson_${lesson.lessonNumber}"
         override val contentType = "lesson_node"
@@ -194,7 +189,7 @@ fun ChapterLessonsScreen(
         }
     }
 
-    val unitPalette = listOf(colors.indigo, colors.cyan, colors.emerald, colors.amber, colors.violet)
+    val unitPalette = listOf(colors.indigoBright, colors.cyan, colors.emerald, colors.amber, colors.violet)
     val unitIndex = ((chapterNumber - 1) / 10).coerceAtLeast(0)
     val baseAccent = if (chapterNumber % 6 == 0) colors.violet else unitPalette[unitIndex % unitPalette.size]
 
@@ -263,18 +258,16 @@ fun ChapterLessonsScreen(
                         ),
                     )
                     secLessons.forEachIndexed { idx, lesson ->
-                        val curveX = sin(idx * 0.92).toFloat() * 0.72f
-                        val prevCurveX = if (idx > 0) sin((idx - 1) * 0.92).toFloat() * 0.72f else null
-                        val nextCurveX = if (idx < secLessons.lastIndex) sin((idx + 1) * 0.92).toFloat() * 0.72f else null
+                        val curveX = sin(idx * 0.92).toFloat()
+                        val nextCurveX = if (idx < secLessons.lastIndex) sin((idx + 1) * 0.92).toFloat() else null
                         add(
                             TrailRow.LessonNode(
                                 lesson = lesson,
-                                prevCurveX = prevCurveX,
                                 curveX = curveX,
                                 nextCurveX = nextCurveX,
+                                isPreviousCompleted = secLessons.getOrNull(idx - 1)?.isCompleted,
                                 isActiveNext = activeNextLesson?.lessonNumber == lesson.lessonNumber,
                                 justUnlocked = unlockedLessonTarget == lesson.lessonNumber && lesson.isUnlocked,
-                                unitAccent = baseAccent,
                             ),
                         )
                     }
@@ -295,7 +288,7 @@ fun ChapterLessonsScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(TRAIL_SPACING),
         ) {
             item(key = "chapter_hero", contentType = "hero") {
                 ChapterHeroHeader(
@@ -421,7 +414,7 @@ private fun ChapterHeroHeader(
 ) {
     val colors = LocalOpenWordColors.current
     val ch = detail.chapter
-    val progressRatio = (ch.lessonsCompletedCount / 15f).coerceIn(0f, 1f)
+    val progressRatio = (ch.lessonsCompletedCount.toFloat() / detail.lessons.size.coerceAtLeast(1)).coerceIn(0f, 1f)
     val animatedArc by animateFloatAsState(
         targetValue = progressRatio,
         animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
@@ -515,7 +508,7 @@ private fun ChapterHeroHeader(
                     }
                 }
 
-                // Animated Progress Arc (X / 15)
+                // Animated progress arc
                 Box(
                     modifier = Modifier.size(64.dp),
                     contentAlignment = Alignment.Center,
@@ -545,7 +538,7 @@ private fun ChapterHeroHeader(
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "${ch.lessonsCompletedCount}/15",
+                            text = "${ch.lessonsCompletedCount}/${detail.lessons.size}",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.ExtraBold,
@@ -599,45 +592,24 @@ private fun ChapterHeroHeader(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedButton(
+                TactileButton(
+                    text = "Guidebook",
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    color = colors.bgInteractive,
+                    contentColor = colors.amber,
                     onClick = onOpenGuidebook,
-                    border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.65f)),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = "Guidebook",
-                        tint = colors.amber,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Guidebook", color = colors.amber, softWrap = false, maxLines = 1)
-                }
+                )
 
                 val nextLesson = detail.lessons.firstOrNull { !it.isCompleted && it.isUnlocked } ?: detail.lessons.firstOrNull()
                 if (nextLesson != null) {
-                    Button(
+                    TactileButton(
+                        text = if (nextLesson.isCompleted) "Replay" else "Lesson ${nextLesson.lessonNumber}",
+                        icon = Icons.Rounded.PlayArrow,
+                        color = if (isGrammar) colors.amber else colors.cyan,
                         onClick = onStartActive,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isGrammar) colors.amber else colors.cyan,
-                            contentColor = colors.bgPrimary,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        modifier = Modifier.weight(1.35f),
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (nextLesson.isCompleted) "Replay Lesson ${nextLesson.lessonNumber}" else "Play Lesson ${nextLesson.lessonNumber}",
-                            fontWeight = FontWeight.Bold,
-                            softWrap = false,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -693,179 +665,70 @@ private fun LessonSteppingStoneNode(
 ) {
     val colors = LocalOpenWordColors.current
     val lesson = row.lesson
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "lesson_press_scale",
-    )
+    val isHighlighted = row.isActiveNext || row.justUnlocked
+    val nodeColor = if (lesson.isCompleted) colors.emerald else visual.color
 
-    val entryAnim = remember(lesson.lessonNumber) { Animatable(0.86f) }
-    LaunchedEffect(lesson.lessonNumber) {
-        kotlinx.coroutines.delay((lesson.lessonNumber % 5) * 35L)
-        entryAnim.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy))
+    val entryScale = remember { Animatable(0.86f) }
+    LaunchedEffect(Unit) {
+        delay((lesson.lessonNumber % 5) * 35L)
+        entryScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy))
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "lesson_pulse_${lesson.lessonNumber}")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.24f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse_ring",
-    )
-    val bobOffset by infiniteTransition.animateFloat(
-        initialValue = -3f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "bob_pill",
-    )
-
-    val nodeSize = if (row.isActiveNext || lesson.lessonNumber == 15) 78.dp else 68.dp
-    val nodeAccent = when {
-        lesson.isCompleted -> colors.emerald
-        lesson.isUnlocked -> visual.color
-        else -> colors.textMuted
-    }
-    val fillBg = when {
-        lesson.isCompleted -> colors.emerald.copy(alpha = 0.22f)
-        lesson.isUnlocked -> visual.color.copy(alpha = 0.20f)
-        else -> colors.bgInteractive.copy(alpha = 0.72f)
-    }
-
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .trailPath(
+                curveX = row.curveX,
+                nextCurveX = row.nextCurveX,
+                maxShift = MAX_NODE_SHIFT,
+                spacing = TRAIL_SPACING,
+                leadInColor = row.isPreviousCompleted?.let { if (it) colors.emerald.edge() else colors.bgInteractive },
+                color = if (lesson.isCompleted) colors.emerald.edge() else colors.bgInteractive,
+            ),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val maxOffsetPx = with(density) { 54.dp.toPx() }
-        val nodeRadiusPx = with(density) { (nodeSize / 2).toPx() }
-        val centerPx = constraints.maxWidth / 2f
-        val xShiftPx = (row.curveX * maxOffsetPx).roundToInt()
-
-        // Background winding S-curve connector strictly behind opaque nodes and label cards
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val circleCenterY = size.height * 0.40f
-            val curX = centerPx + row.curveX * maxOffsetPx
-            row.prevCurveX?.let { prev ->
-                val prevX = centerPx + prev * maxOffsetPx
-                val endY = (circleCenterY - nodeRadiusPx * 0.9f).coerceAtLeast(8f)
-                val path = Path().apply {
-                    moveTo(prevX, 0f)
-                    cubicTo(prevX, endY * 0.48f, curX, endY * 0.56f, curX, endY)
-                }
-                drawPath(
-                    path = path,
-                    color = if (lesson.isUnlocked) nodeAccent.copy(alpha = 0.45f) else colors.glassStroke.copy(alpha = 0.45f),
-                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-            row.nextCurveX?.let { next ->
-                val nextX = centerPx + next * maxOffsetPx
-                val startY = (circleCenterY + nodeRadiusPx * 0.9f).coerceAtMost(size.height - 8f)
-                val path = Path().apply {
-                    moveTo(curX, startY)
-                    cubicTo(curX, startY + (size.height - startY) * 0.48f, nextX, startY + (size.height - startY) * 0.56f, nextX, size.height)
-                }
-                drawPath(
-                    path = path,
-                    color = if (lesson.isCompleted) colors.emerald.copy(alpha = 0.45f) else colors.glassStroke.copy(alpha = 0.4f),
-                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-        }
-
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
-                .offset { IntOffset(x = xShiftPx, y = 0) }
+                .offset(x = MAX_NODE_SHIFT * row.curveX)
                 .graphicsLayer {
-                    val s = pressScale * entryAnim.value
-                    scaleX = s
-                    scaleY = s
+                    scaleX = entryScale.value
+                    scaleY = entryScale.value
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            AnimatedVisibility(
-                visible = row.isActiveNext || row.justUnlocked,
-                enter = scaleIn() + fadeIn(),
-            ) {
-                Text(
-                    text = if (row.justUnlocked) "UNLOCKED!" else if (lesson.lessonNumber == 1) "START" else "NEXT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.bgPrimary,
-                    fontWeight = FontWeight.ExtraBold,
-                    softWrap = false,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .offset { IntOffset(0, bobOffset.roundToInt()) }
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (row.justUnlocked) colors.emerald else colors.cyan)
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
+            if (isHighlighted) {
+                TrailCallout(
+                    text = when {
+                        row.justUnlocked -> "UNLOCKED!"
+                        lesson.isCompleted -> "REPLAY"
+                        lesson.lessonNumber == 1 -> "START"
+                        else -> "NEXT"
+                    },
+                    color = nodeColor,
                 )
             }
 
-            Box(contentAlignment = Alignment.Center) {
-                if (row.isActiveNext || row.justUnlocked) {
-                    Box(
-                        modifier = Modifier
-                            .size(nodeSize)
-                            .graphicsLayer {
-                                scaleX = pulseScale
-                                scaleY = pulseScale
-                            }
-                            .clip(CircleShape)
-                            .border(2.dp, nodeAccent.copy(alpha = 0.45f), CircleShape),
-                    )
-                }
-
-                // Opaque dark core circle prevents connector curves from ever cutting behind icons/numbers
-                Box(
-                    modifier = Modifier
-                        .size(nodeSize)
-                        .clip(CircleShape)
-                        .background(colors.bgPrimary)
-                        .background(fillBg)
-                        .border(if (row.isActiveNext) 2.5.dp else 1.8.dp, nodeAccent, CircleShape)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = onTap,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!lesson.isUnlocked) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = "Locked Lesson ${lesson.lessonNumber}",
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = if (lesson.isCompleted) Icons.Rounded.Check else visual.icon,
-                                contentDescription = lesson.title,
-                                tint = nodeAccent,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Text(
-                                text = "${lesson.lessonNumber}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = nodeAccent,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
-                    }
-                }
+            TrailNode(
+                onClick = onTap,
+                color = nodeColor,
+                size = if (isHighlighted) 78.dp else 68.dp,
+                isCurrent = isHighlighted,
+                isLocked = !lesson.isUnlocked,
+            ) {
+                Icon(
+                    imageVector = when {
+                        !lesson.isUnlocked -> Icons.Rounded.Lock
+                        lesson.isCompleted -> Icons.Rounded.Check
+                        else -> visual.icon
+                    },
+                    contentDescription = "Lesson ${lesson.lessonNumber}" + when {
+                        !lesson.isUnlocked -> ", locked"
+                        lesson.isCompleted -> ", completed"
+                        else -> ""
+                    },
+                    tint = if (lesson.isUnlocked) Color.White else colors.textMuted,
+                    modifier = Modifier.size(32.dp),
+                )
             }
 
             // Opaque label card below node keeps badges & titles completely clear of connector lines
@@ -908,7 +771,7 @@ private fun LessonSteppingStoneNode(
                 }
 
                 Text(
-                    text = lesson.title,
+                    text = "${lesson.lessonNumber}. ${lesson.title}",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (lesson.isUnlocked) colors.textPrimary else colors.textMuted,
                     fontWeight = FontWeight.SemiBold,
@@ -920,7 +783,7 @@ private fun LessonSteppingStoneNode(
                     Text(
                         text = lesson.microTopic,
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.textSecondary,
+                        color = if (lesson.isUnlocked) colors.textSecondary else colors.textMuted,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -936,14 +799,16 @@ private fun archetypeVisual(
     isGrammar: Boolean,
     colors: com.openword.app.ui.theme.OpenWordColors,
 ): ArchetypeVisual {
-    val listeningColor = Color(0xFF7B8BFF)
+    val listeningColor = colors.indigoBright
+    // Green is kept for finished lessons, so that a review never looks done before it is.
+    val reviewColor = Color(0xFFEC5FA6)
     return when (archetype.trim().uppercase()) {
         "VOCAB_INTRO" -> ArchetypeVisual("Vocab Intro", Icons.Rounded.Star, colors.cyan)
         "WORD_BUILDER" -> ArchetypeVisual("Word Builder", Icons.Rounded.AutoAwesome, colors.cyan)
         "MICRO_GRAMMAR" -> ArchetypeVisual("Pattern Tip", Icons.Rounded.School, colors.violet)
         "LISTENING_LAB" -> ArchetypeVisual("Listening Lab", Icons.Rounded.Headphones, listeningColor)
         "LISTENING_DRILL" -> ArchetypeVisual("Audio Drill", Icons.Rounded.Headphones, listeningColor)
-        "SECTION_REVIEW" -> ArchetypeVisual("Section Review", Icons.Rounded.Bolt, colors.emerald)
+        "SECTION_REVIEW" -> ArchetypeVisual("Section Review", Icons.Rounded.Bolt, reviewColor)
         "READING_CORNER" -> ArchetypeVisual("Reading Corner", Icons.Rounded.AutoStories, colors.amber)
         "CONVERSATION_PRACTICE", "CONVERSATION_DRILL" -> ArchetypeVisual("Conversation", Icons.Rounded.ChatBubbleOutline, colors.coral)
         "READING_LISTENING_MIX" -> ArchetypeVisual("Read & Listen", Icons.Rounded.GraphicEq, colors.cyan)
@@ -960,7 +825,7 @@ private fun archetypeVisual(
         "EXPANDED_RULES", "SYNTAX_TRANSFORMS" -> ArchetypeVisual("Syntax Lab", Icons.Rounded.School, colors.violet)
         "READING_GRAMMAR", "APPLIED_READING" -> ArchetypeVisual("Reading Grammar", Icons.Rounded.AutoStories, colors.amber)
         "SPOT_THE_MISTAKE" -> ArchetypeVisual("Spot Mistake", Icons.Rounded.FindReplace, colors.coral)
-        "SPEED_REVIEW" -> ArchetypeVisual("Speed Review", Icons.Rounded.Bolt, colors.emerald)
+        "SPEED_REVIEW" -> ArchetypeVisual("Speed Review", Icons.Rounded.Bolt, reviewColor)
         else -> ArchetypeVisual(
             if (isGrammar) "Grammar Drill" else "Practice",
             Icons.Rounded.AutoAwesome,

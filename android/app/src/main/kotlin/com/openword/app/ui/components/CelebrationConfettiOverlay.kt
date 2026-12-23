@@ -41,7 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openword.app.R
 import com.openword.app.ui.theme.LocalOpenWordColors
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -104,7 +107,7 @@ fun CelebrationConfettiOverlay(
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = 2800, easing = LinearEasing),
         )
     }
 
@@ -145,19 +148,9 @@ fun AnimatedLessonProgressBar(
         label = "lesson_progress",
     )
 
-    val shimmerShift by rememberInfiniteTransition(label = "prog_shimmer").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shift",
-    )
-
     Canvas(
         modifier = modifier
-            .height(12.dp)
+            .height(16.dp)
             .clip(RoundedCornerShape(999.dp)),
     ) {
         val w = size.width
@@ -169,24 +162,16 @@ fun AnimatedLessonProgressBar(
         val fillW = (w * animatedProgress).coerceAtLeast(if (animatedProgress > 0f) h else 0f)
         if (fillW > 0f) {
             drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(colors.indigo, colors.cyan, colors.emerald),
-                    endX = fillW.coerceAtLeast(1f),
-                ),
+                color = colors.emerald,
                 size = Size(fillW, h),
                 cornerRadius = CornerRadius(h / 2f, h / 2f),
             )
-            // Luminous shimmer sweep + spark tip
-            val gleamX = fillW * shimmerShift
-            drawCircle(
-                color = Color.White.copy(alpha = 0.45f),
-                radius = h * 0.65f,
-                center = Offset(gleamX, h / 2f),
-            )
-            drawCircle(
-                color = colors.amber.copy(alpha = 0.85f),
-                radius = h * 0.42f,
-                center = Offset(fillW - h * 0.25f, h / 2f),
+            // A strip of light along the top makes the bar look rounded.
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.28f),
+                topLeft = Offset(h * 0.5f, h * 0.24f),
+                size = Size((fillW - h).coerceAtLeast(0f), h * 0.2f),
+                cornerRadius = CornerRadius(h * 0.1f, h * 0.1f),
             )
         }
     }
@@ -198,7 +183,14 @@ fun ComboStreakBurstOverlay(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalOpenWordColors.current
-    val visible = comboCount in setOf(3, 5, 8, 10) || (comboCount > 10 && comboCount % 5 == 0)
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(comboCount) {
+        visible = comboCount in setOf(3, 5, 8, 10) || (comboCount > 10 && comboCount % 5 == 0)
+        if (visible) {
+            delay(1600)
+            visible = false
+        }
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -311,19 +303,18 @@ private fun AudioRippleChip(
     icon: @Composable () -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
-    val rippleTransition = rememberInfiniteTransition(label = "audio_ripple")
-    val ripplePhase by rippleTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(950, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "phase",
-    )
-
     Box(contentAlignment = Alignment.Center) {
         if (isPlaying) {
+            val rippleTransition = rememberInfiniteTransition(label = "audio_ripple")
+            val ripplePhase by rippleTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(950, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "phase",
+            )
             Canvas(
                 modifier = Modifier
                     .height(42.dp)

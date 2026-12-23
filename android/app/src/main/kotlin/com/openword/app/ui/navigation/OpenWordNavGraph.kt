@@ -1,5 +1,11 @@
 package com.openword.app.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,13 +20,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.permissions.NotificationPermissionPrompt
+import com.openword.app.core.progress.learnerToday
 import com.openword.app.ui.components.AddLanguageDialog
+import com.openword.app.ui.components.AppUpdateDialog
 import com.openword.app.ui.components.CelebrationConfettiOverlay
 import com.openword.app.ui.components.LearnNewLanguagePromptDialog
 import com.openword.app.ui.components.LocalToastController
@@ -83,12 +93,46 @@ fun OpenWordNavGraph(
         }
     }
 
+    /** Shows a main screen. Home stays below it, so back always leads there. */
+    fun openTab(route: AppRoute) {
+        navController.navigate(route) {
+            popUpTo<AppRoute.Home> { inclusive = route == AppRoute.Home }
+            launchSingleTop = true
+        }
+    }
+
+    @Composable
+    fun TopBar(activeTab: TopNavTab?) {
+        OpenWordTopBar(
+            user = currentUser,
+            activeTab = activeTab,
+            enrollments = uiState.enrollments,
+            activeEnrollment = uiState.activeEnrollment,
+            onProfileClick = { openTab(AppRoute.Profile) },
+            onTabSelected = { tab ->
+                when (tab) {
+                    activeTab -> Unit
+                    TopNavTab.LEARN -> navController.popBackStack<AppRoute.Home>(inclusive = false)
+                    TopNavTab.FRIENDS -> openTab(AppRoute.Friends)
+                    TopNavTab.SETTINGS -> openTab(AppRoute.Settings)
+                    TopNavTab.ADMIN -> openTab(AppRoute.Admin)
+                }
+            },
+            onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
+            onAddLanguageClick = { viewModel.openAddLanguageModal() },
+        )
+    }
+
     CompositionLocalProvider(LocalToastController provides toastController) {
     Box(modifier = Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
         startDestination = AppRoute.Splash,
         modifier = Modifier.fillMaxSize(),
+        enterTransition = { fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.96f) },
+        exitTransition = { fadeOut(tween(120)) },
+        popEnterTransition = { fadeIn(tween(200)) },
+        popExitTransition = { fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.97f) },
     ) {
         composable<AppRoute.Splash> {
             SplashScreen(
@@ -192,23 +236,7 @@ fun OpenWordNavGraph(
 
         composable<AppRoute.Home> {
             Column(modifier = Modifier.fillMaxSize()) {
-                OpenWordTopBar(
-                    user = currentUser,
-                    activeTab = TopNavTab.LEARN,
-                    enrollments = uiState.enrollments,
-                    activeEnrollment = uiState.activeEnrollment,
-                    onProfileClick = { navController.navigate(AppRoute.Profile) },
-                    onTabSelected = { tab ->
-                        when (tab) {
-                            TopNavTab.LEARN -> Unit
-                            TopNavTab.FRIENDS -> navController.navigate(AppRoute.Friends)
-                            TopNavTab.SETTINGS -> navController.navigate(AppRoute.Settings)
-                            TopNavTab.ADMIN -> navController.navigate(AppRoute.Admin)
-                        }
-                    },
-                    onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
-                    onAddLanguageClick = { viewModel.openAddLanguageModal() },
-                )
+                TopBar(TopNavTab.LEARN)
                 HomeScreen(
                     user = currentUser,
                     activeEnrollment = uiState.activeEnrollment,
@@ -217,6 +245,8 @@ fun OpenWordNavGraph(
                     expandedChapterDetail = uiState.expandedChapterDetail,
                     isLoading = uiState.isRoadmapLoading,
                     isLoadingMore = uiState.isLoadingMoreChapters,
+                    loadMoreError = uiState.loadMoreError,
+                    dailyProgress = uiState.dailyProgress,
                     errorMessage = uiState.roadmapError,
                     errorType = uiState.roadmapErrorType,
                     onRefreshRoadmap = { enrollment, offset ->
@@ -225,7 +255,7 @@ fun OpenWordNavGraph(
                     onLoadNext10 = { viewModel.loadNext10Chapters() },
                     onLoadPrevious10 = { viewModel.loadPrevious10Chapters() },
                     onOpenChapterSheet = { enrollmentId, chNum ->
-                        viewModel.openChapterDetail(enrollmentId, chNum)
+                        viewModel.openChapterDetail(enrollmentId, chNum, reportFailure = true)
                     },
                     onOpenChapterTrail = { enrollmentId, chNum ->
                         navController.navigate(
@@ -235,65 +265,20 @@ fun OpenWordNavGraph(
                             ),
                         )
                     },
-                    onStartLesson = { enrollmentId, chNum, lNum ->
-                        navController.navigate(
-                            AppRoute.LessonPlayer(
-                                enrollmentId = enrollmentId,
-                                chapterNumber = chNum,
-                                lessonNumber = lNum,
-                            ),
-                        )
-                    },
                 )
             }
         }
 
         composable<AppRoute.Friends> {
             Column(modifier = Modifier.fillMaxSize()) {
-                OpenWordTopBar(
-                    user = currentUser,
-                    activeTab = TopNavTab.FRIENDS,
-                    enrollments = uiState.enrollments,
-                    activeEnrollment = uiState.activeEnrollment,
-                    onProfileClick = { navController.navigate(AppRoute.Profile) },
-                    onTabSelected = { tab ->
-                        when (tab) {
-                            TopNavTab.LEARN -> navController.navigate(AppRoute.Home) {
-                                popUpTo(AppRoute.Home) { inclusive = true }
-                            }
-                            TopNavTab.FRIENDS -> Unit
-                            TopNavTab.SETTINGS -> navController.navigate(AppRoute.Settings)
-                            TopNavTab.ADMIN -> navController.navigate(AppRoute.Admin)
-                        }
-                    },
-                    onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
-                    onAddLanguageClick = { viewModel.openAddLanguageModal() },
-                )
+                TopBar(TopNavTab.FRIENDS)
                 FriendsScreen(user = currentUser)
             }
         }
 
         composable<AppRoute.Settings> {
             Column(modifier = Modifier.fillMaxSize()) {
-                OpenWordTopBar(
-                    user = currentUser,
-                    activeTab = TopNavTab.SETTINGS,
-                    enrollments = uiState.enrollments,
-                    activeEnrollment = uiState.activeEnrollment,
-                    onProfileClick = { navController.navigate(AppRoute.Profile) },
-                    onTabSelected = { tab ->
-                        when (tab) {
-                            TopNavTab.LEARN -> navController.navigate(AppRoute.Home) {
-                                popUpTo(AppRoute.Home) { inclusive = true }
-                            }
-                            TopNavTab.FRIENDS -> navController.navigate(AppRoute.Friends)
-                            TopNavTab.SETTINGS -> Unit
-                            TopNavTab.ADMIN -> navController.navigate(AppRoute.Admin)
-                        }
-                    },
-                    onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
-                    onAddLanguageClick = { viewModel.openAddLanguageModal() },
-                )
+                TopBar(TopNavTab.SETTINGS)
                 SettingsScreen(
                     user = currentUser,
                     enrollments = uiState.enrollments,
@@ -304,6 +289,7 @@ fun OpenWordNavGraph(
                     appUpdateInfo = uiState.appUpdateInfo,
                     isCheckingUpdate = uiState.isCheckingUpdate,
                     isDownloadingUpdate = uiState.isDownloadingUpdate,
+                    downloadProgress = uiState.updateDownloadProgress,
                     updateStatusMessage = uiState.updateStatusMessage,
                     updateSignatureConflictMessage = uiState.updateSignatureConflictMessage,
                     onDismissUpdateSignatureConflict = { viewModel.dismissUpdateSignatureConflict() },
@@ -375,25 +361,7 @@ fun OpenWordNavGraph(
             var isProfileCropping by remember { mutableStateOf(false) }
             Column(modifier = Modifier.fillMaxSize()) {
                 if (!isProfileCropping) {
-                    OpenWordTopBar(
-                        user = currentUser,
-                        activeTab = null,
-                        enrollments = uiState.enrollments,
-                        activeEnrollment = uiState.activeEnrollment,
-                        onProfileClick = {},
-                        onTabSelected = { tab ->
-                            when (tab) {
-                                TopNavTab.LEARN -> navController.navigate(AppRoute.Home) {
-                                    popUpTo(AppRoute.Home) { inclusive = true }
-                                }
-                                TopNavTab.FRIENDS -> navController.navigate(AppRoute.Friends)
-                                TopNavTab.SETTINGS -> navController.navigate(AppRoute.Settings)
-                                TopNavTab.ADMIN -> navController.navigate(AppRoute.Admin)
-                            }
-                        },
-                        onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
-                        onAddLanguageClick = { viewModel.openAddLanguageModal() },
-                    )
+                    TopBar(null)
                 }
                 ProfileScreen(
                     user = currentUser,
@@ -411,9 +379,7 @@ fun OpenWordNavGraph(
                     onResetAvatar = { viewModel.deleteAvatar() },
                     onSwitchLanguage = {
                         viewModel.switchActiveEnrollment(it)
-                        navController.navigate(AppRoute.Home) {
-                            popUpTo(AppRoute.Home) { inclusive = true }
-                        }
+                        navController.popBackStack<AppRoute.Home>(inclusive = false)
                     },
                     onCropActiveChanged = { isProfileCropping = it },
                     onClearMessages = { viewModel.clearAccountMessages() },
@@ -423,25 +389,7 @@ fun OpenWordNavGraph(
 
         composable<AppRoute.Admin> {
             Column(modifier = Modifier.fillMaxSize()) {
-                OpenWordTopBar(
-                    user = currentUser,
-                    activeTab = TopNavTab.ADMIN,
-                    enrollments = uiState.enrollments,
-                    activeEnrollment = uiState.activeEnrollment,
-                    onProfileClick = { navController.navigate(AppRoute.Profile) },
-                    onTabSelected = { tab ->
-                        when (tab) {
-                            TopNavTab.LEARN -> navController.navigate(AppRoute.Home) {
-                                popUpTo(AppRoute.Home) { inclusive = true }
-                            }
-                            TopNavTab.FRIENDS -> navController.navigate(AppRoute.Friends)
-                            TopNavTab.SETTINGS -> navController.navigate(AppRoute.Settings)
-                            TopNavTab.ADMIN -> Unit
-                        }
-                    },
-                    onSwitchLanguage = { viewModel.switchActiveEnrollment(it) },
-                    onAddLanguageClick = { viewModel.openAddLanguageModal() },
-                )
+                TopBar(TopNavTab.ADMIN)
                 AdminPanelScreen(
                     requests = uiState.adminDifficultyRequests,
                     archivedUsers = uiState.adminArchivedUsers,
@@ -515,7 +463,9 @@ fun OpenWordNavGraph(
             )
         }
 
-        composable<AppRoute.LessonPlayer> { backStackEntry ->
+        composable<AppRoute.LessonPlayer>(
+            enterTransition = { slideInVertically(tween(300)) { it / 5 } + fadeIn(tween(240)) },
+        ) { backStackEntry ->
             val args = backStackEntry.toRoute<AppRoute.LessonPlayer>()
             LessonPlayerScreen(
                 api = viewModel.api,
@@ -523,9 +473,11 @@ fun OpenWordNavGraph(
                 chapterNumber = args.chapterNumber,
                 lessonNumber = args.lessonNumber,
                 soundEnabled = uiState.soundEnabled,
+                quests = uiState.dailyProgress.questsFor(learnerToday(currentUser.timezone)),
+                onSaved = { viewModel.onLessonSaved(it) },
                 onExit = { navController.popBackStack() },
                 onCompleted = { result ->
-                    viewModel.onLessonCompletedMilestoneCheck(result.reachedChapterMilestone)
+                    viewModel.celebrateMilestone(result.reachedChapterMilestone)
                     navController.navigate(
                         AppRoute.ChapterLessons(
                             enrollmentId = args.enrollmentId,
@@ -570,6 +522,22 @@ fun OpenWordNavGraph(
             isSubmitting = uiState.isAddingLanguage,
             onEnroll = { code, diff -> viewModel.enrollAdditionalLanguage(code, diff) },
             onDismiss = { viewModel.closeAddLanguageModal() },
+        )
+    }
+
+    val updateInfo = uiState.appUpdateInfo
+    val currentEntry by navController.currentBackStackEntryAsState()
+    // Only on Home, so that it never lands in the middle of a lesson.
+    if (uiState.isUpdatePromptVisible && updateInfo != null && currentEntry?.destination?.hasRoute<AppRoute.Home>() == true) {
+        AppUpdateDialog(
+            info = updateInfo,
+            isDownloading = uiState.isDownloadingUpdate,
+            downloadProgress = uiState.updateDownloadProgress,
+            statusMessage = uiState.updateStatusMessage,
+            onUpdate = {
+                updateInfo.apkDownloadUrl?.let { viewModel.downloadAndInstallApk(it, updateInfo.apkFileName) }
+            },
+            onLater = { viewModel.snoozeUpdatePrompt() },
         )
     }
 

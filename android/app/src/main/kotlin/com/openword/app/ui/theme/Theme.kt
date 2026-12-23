@@ -15,6 +15,7 @@ data class OpenWordColors(
     val bgInteractive: Color = OpenWordPalette.BgInteractive,
     val glassStroke: Color = OpenWordPalette.GlassStroke,
     val indigo: Color = OpenWordPalette.Indigo,
+    val indigoBright: Color = OpenWordPalette.IndigoBright,
     val cyan: Color = OpenWordPalette.Cyan,
     val coral: Color = OpenWordPalette.Coral,
     val amber: Color = OpenWordPalette.Amber,

@@ -7,6 +7,7 @@ import androidx.security.crypto.MasterKey
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.network.ApiClient
+import com.openword.app.core.progress.DailyProgress
 import kotlinx.serialization.encodeToString
 
 class SessionStore(context: Context) {
@@ -89,6 +90,23 @@ class SessionStore(context: Context) {
         prefs.edit().putBoolean(KEY_SOUND, enabled).apply()
     }
 
+    fun getDailyProgress(userId: String): DailyProgress {
+        val raw = prefs.getString(KEY_DAILY_PROGRESS + userId, null) ?: return DailyProgress()
+        return runCatching { ApiClient.json.decodeFromString<DailyProgress>(raw) }.getOrDefault(DailyProgress())
+    }
+
+    fun saveDailyProgress(userId: String, progress: DailyProgress) {
+        prefs.edit().putString(KEY_DAILY_PROGRESS + userId, ApiClient.json.encodeToString(progress)).apply()
+    }
+
+    /** The version whose update prompt was put off, and when. */
+    fun getSnoozedUpdate(): Pair<String, Long> =
+        prefs.getString(KEY_SNOOZED_UPDATE, null).orEmpty() to prefs.getLong(KEY_SNOOZED_UPDATE_AT, 0L)
+
+    fun snoozeUpdate(version: String, now: Long) {
+        prefs.edit().putString(KEY_SNOOZED_UPDATE, version).putLong(KEY_SNOOZED_UPDATE_AT, now).apply()
+    }
+
     fun hasPromptedNotificationPermission(): Boolean = prefs.getBoolean(KEY_NOTIF_PROMPTED, false)
 
     fun setPromptedNotificationPermission() {
@@ -99,6 +117,9 @@ class SessionStore(context: Context) {
         private const val KEY_JWT = "jwt_token"
         private const val KEY_FCM = "fcm_token"
         private const val KEY_SOUND = "sound_enabled"
+        private const val KEY_DAILY_PROGRESS = "daily_progress_"
+        private const val KEY_SNOOZED_UPDATE = "snoozed_update"
+        private const val KEY_SNOOZED_UPDATE_AT = "snoozed_update_at"
         private const val KEY_NOTIF_PROMPTED = "notif_prompted"
         private const val KEY_CACHED_USER = "cached_user_json"
         private const val KEY_CACHED_ENROLLMENTS = "cached_enrollments_json"

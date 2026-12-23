@@ -21,6 +21,7 @@ import com.openword.app.core.model.ArchivedUserDto
 import com.openword.app.core.model.ChangePasswordRequestDto
 import com.openword.app.core.model.ChapterDetailDto
 import com.openword.app.core.model.ChaptersPageDto
+import com.openword.app.core.model.CompleteLessonResponseDto
 import com.openword.app.core.model.CompleteOnboardingRequestDto
 import com.openword.app.core.model.ContactSupportRequestDto
 import com.openword.app.core.model.CreateDifficultyRequestDto
@@ -40,9 +41,17 @@ import com.openword.app.core.network.ApiClient
 import com.openword.app.core.network.ApiErrorType
 import com.openword.app.core.network.ApiResult
 import com.openword.app.core.network.safeApiCall
+import com.openword.app.core.progress.DailyProgress
+import com.openword.app.core.progress.learnerToday
 import com.openword.app.core.storage.SessionStore
 import com.openword.app.core.util.VersionComparator
 import com.openword.app.notifications.FcmTokenSync
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.TimeZone
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,9 +68,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
-import java.io.File
-import java.security.MessageDigest
-import java.util.TimeZone
 
 enum class SessionDestination {
     LOGIN,
@@ -102,6 +108,8 @@ data class OpenWordUiState(
     val expandedChapterDetail: ChapterDetailDto? = null,
     val isRoadmapLoading: Boolean = false,
     val isLoadingMoreChapters: Boolean = false,
+    val loadMoreError: String? = null,
+    val dailyProgress: DailyProgress = DailyProgress(),
     val roadmapError: String? = null,
     val roadmapErrorType: ApiErrorType? = null,
     val milestoneReachedChapter: Int? = null,
@@ -127,9 +135,13 @@ data class OpenWordUiState(
     val appUpdateInfo: AppUpdateInfoDto? = null,
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Float? = null,
+    val isUpdatePromptVisible: Boolean = false,
     val updateStatusMessage: String? = null,
     val updateSignatureConflictMessage: String? = null,
 )
+
+private const val UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000L
 
 class OpenWordViewModel(application: Application) : AndroidViewModel(application) {
     val sessionStore = SessionStore(application.applicationContext)
@@ -157,6 +169,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
 
     init {
         bootstrapSession()
+        offerNewVersion()
     }
 
     private fun persistSnapshot(
@@ -166,11 +179,12 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     ) {
         if (user != null && user.id.isNotBlank()) {
             sessionStore.saveSessionSnapshot(user, enrollments, activeEnrollment)
+            _uiState.update { it.copy(dailyProgress = sessionStore.getDailyProgress(user.id)) }
         }
     }
 
     fun handleUnauthorizedIfNeeded(throwable: Throwable): Boolean {
-        if (throwable is HttpException && (throwable.code() == 401 || throwable.code() == 403)) {
+        if (throwable is HttpException && throwable.code() == 401) {
             sessionStore.clearSession()
             _uiState.update {
                 OpenWordUiState(
@@ -179,11 +193,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     isAuthenticated = false,
                     languages = it.languages,
                     soundEnabled = it.soundEnabled,
-                    accountError = if (throwable.code() == 401) {
-                        "Your session expired. Please log in again."
-                    } else {
-                        ApiClient.extractErrorMessage(throwable)
-                    },
+                    accountError = "Your session expired. Please log in again.",
                 )
             }
             return true
@@ -207,6 +217,24 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
+            // Open with what this phone already knows. The server may need a while to answer.
+            val cachedUser = sessionStore.getCachedUser()?.takeIf { it.onboardingCompleted }
+            val cachedActive = sessionStore.getCachedActiveEnrollment()
+            if (cachedUser != null) {
+                _uiState.update {
+                    it.copy(
+                        isBootstrapping = false,
+                        isAuthenticated = true,
+                        sessionDestination = SessionDestination.HOME,
+                        user = cachedUser,
+                        enrollments = sessionStore.getCachedEnrollments(),
+                        activeEnrollment = cachedActive,
+                        dailyProgress = sessionStore.getDailyProgress(cachedUser.id),
+                    )
+                }
+                cachedActive?.let { loadRoadmapForEnrollment(it) }
+            }
+
             runCatching { api.getMe() }
                 .onSuccess { auth ->
                     FcmTokenSync.syncIfAvailable(getApplication(), sessionStore)
@@ -226,40 +254,21 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                             activeEnrollment = auth.activeEnrollment,
                         )
                     }
-                    auth.activeEnrollment?.let { loadRoadmapForEnrollment(it) }
+                    val active = auth.activeEnrollment
+                    val isAlreadyLoading = cachedUser != null &&
+                        active?.id == cachedActive?.id &&
+                        active?.currentChapterNumber == cachedActive?.currentChapterNumber
+                    if (active != null && !isAlreadyLoading) loadRoadmapForEnrollment(active)
                 }
                 .onFailure { ex ->
-                    val isAuthFailure = ex is HttpException && (ex.code() == 401 || ex.code() == 403)
-                    val cachedUser = sessionStore.getCachedUser()
-                    if (!isAuthFailure && cachedUser != null && cachedUser.onboardingCompleted) {
-                        val cachedEnrollments = sessionStore.getCachedEnrollments()
-                        val cachedActive = sessionStore.getCachedActiveEnrollment()
-                        _uiState.update {
-                            it.copy(
-                                isBootstrapping = false,
-                                isAuthenticated = true,
-                                sessionDestination = SessionDestination.HOME,
-                                user = cachedUser,
-                                enrollments = cachedEnrollments,
-                                activeEnrollment = cachedActive,
-                            )
-                        }
-                        cachedActive?.let { loadRoadmapForEnrollment(it) }
-                    } else {
-                        if (isAuthFailure) {
-                            sessionStore.clearSession()
-                        }
-                        _uiState.update {
-                            it.copy(
-                                isBootstrapping = false,
-                                isAuthenticated = false,
-                                sessionDestination = SessionDestination.LOGIN,
-                                user = null,
-                                enrollments = emptyList(),
-                                activeEnrollment = null,
-                                accountError = if (isAuthFailure) "Your session expired. Please log in again." else null,
-                            )
-                        }
+                    if (handleUnauthorizedIfNeeded(ex) || cachedUser != null) return@onFailure
+                    _uiState.update {
+                        it.copy(
+                            isBootstrapping = false,
+                            isAuthenticated = false,
+                            sessionDestination = SessionDestination.LOGIN,
+                            accountError = ApiClient.extractErrorMessage(ex),
+                        )
                     }
                 }
         }
@@ -634,7 +643,9 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 10
             }
 
-            _uiState.update { it.copy(isRoadmapLoading = true, roadmapError = null, roadmapErrorType = null) }
+            _uiState.update {
+                it.copy(isRoadmapLoading = true, roadmapError = null, roadmapErrorType = null, loadMoreError = null)
+            }
             when (val res = safeApiCall { api.getChaptersPage(enrollment.id, offset = targetOffset, limit = targetLimit) }) {
                 is ApiResult.Success -> {
                     val page = res.data
@@ -670,7 +681,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
 
         val nextOffset = (currentPage.chapters.lastOrNull()?.chapterNumber ?: currentPage.offset + currentPage.limit)
         viewModelScope.launch(globalCoroutineExceptionHandler) {
-            _uiState.update { it.copy(isLoadingMoreChapters = true) }
+            _uiState.update { it.copy(isLoadingMoreChapters = true, loadMoreError = null) }
             when (val res = safeApiCall { api.getChaptersPage(enrollment.id, offset = nextOffset, limit = 10) }) {
                 is ApiResult.Success -> {
                     val incoming = res.data
@@ -687,7 +698,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 is ApiResult.Error -> {
-                    _uiState.update { it.copy(isLoadingMoreChapters = false) }
+                    _uiState.update { it.copy(isLoadingMoreChapters = false, loadMoreError = res.message) }
                 }
                 ApiResult.Loading -> Unit
             }
@@ -720,16 +731,22 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 is ApiResult.Error -> {
-                    _uiState.update { it.copy(isLoadingMoreChapters = false) }
+                    _uiState.update { it.copy(isLoadingMoreChapters = false, accountError = res.message) }
                 }
                 ApiResult.Loading -> Unit
             }
         }
     }
 
-    fun openChapterDetail(enrollmentId: String, chapterNumber: Int) {
+    /** [reportFailure] is for a chapter the learner asked for, as opposed to one loaded ahead of time. */
+    fun openChapterDetail(enrollmentId: String, chapterNumber: Int, reportFailure: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { it.copy(expandedChapterNumber = chapterNumber) }
+            _uiState.update {
+                it.copy(
+                    expandedChapterNumber = chapterNumber,
+                    accountError = if (reportFailure) null else it.accountError,
+                )
+            }
             runCatching {
                 api.getChapterDetail(enrollmentId, chapterNumber)
             }.onSuccess { detail ->
@@ -739,20 +756,27 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                         expandedChapterDetail = detail,
                     )
                 }
+            }.onFailure { ex ->
+                if (reportFailure) _uiState.update { it.copy(accountError = ApiClient.extractErrorMessage(ex)) }
             }
         }
     }
 
-    fun toggleChapterExpanded(enrollmentId: String, chapterNumber: Int) {
-        if (_uiState.value.expandedChapterNumber == chapterNumber) {
-            _uiState.update { it.copy(expandedChapterNumber = null) }
-        } else {
-            openChapterDetail(enrollmentId, chapterNumber)
-        }
+    /** Counts a saved lesson towards today's quests and fetches the new totals. */
+    fun onLessonSaved(result: CompleteLessonResponseDto) {
+        val user = _uiState.value.user ?: return
+        val progress = _uiState.value.dailyProgress.withLesson(
+            date = learnerToday(user.timezone),
+            xp = result.xpEarned,
+            isPerfect = result.isPerfectLesson,
+            answerStreak = result.maxAnswerStreakInLesson,
+        )
+        sessionStore.saveDailyProgress(user.id, progress)
+        _uiState.update { it.copy(dailyProgress = progress) }
+        refreshUserSnapshot()
     }
 
-    fun onLessonCompletedMilestoneCheck(reachedMilestone: Int?) {
-        refreshUserSnapshot()
+    fun celebrateMilestone(reachedMilestone: Int?) {
         if (reachedMilestone != null) {
             _uiState.update { it.copy(milestoneReachedChapter = reachedMilestone) }
         }
@@ -863,6 +887,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
 
     fun switchActiveEnrollment(enrollment: EnrollmentDto) {
         viewModelScope.launch {
+            _uiState.update { it.copy(accountError = null) }
             runCatching {
                 api.activateEnrollment(enrollment.id)
             }.onSuccess { auth ->
@@ -877,6 +902,8 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 auth.activeEnrollment?.let { loadRoadmapForEnrollment(it, focusCurrentChapter = true) }
+            }.onFailure { ex ->
+                _uiState.update { it.copy(accountError = ApiClient.extractErrorMessage(ex)) }
             }
         }
     }
@@ -912,7 +939,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                             user = res.data.user,
                             enrollments = res.data.enrollments,
                             activeEnrollment = res.data.activeEnrollment,
-                            accountMessage = "Profile picture saved to Neon Object Storage.",
+                            accountMessage = "Your profile picture is saved.",
                         )
                     }
                     onUploaded()
@@ -1108,6 +1135,25 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Looks for a new version when the app opens. A version put off for a day isn't offered again until then. */
+    private fun offerNewVersion() {
+        viewModelScope.launch {
+            val info = runCatching { api.getLatestAppRelease() }.getOrNull() ?: return@launch
+            val isNewer = info.hasRelease && VersionComparator.isRemoteNewer(info.latestVersion, AppConfig.versionName)
+            val (snoozedVersion, snoozedAt) = sessionStore.getSnoozedUpdate()
+            val isSnoozed = snoozedVersion == info.latestVersion &&
+                System.currentTimeMillis() - snoozedAt < UPDATE_SNOOZE_MS
+            if (isNewer && !isSnoozed && !info.apkDownloadUrl.isNullOrBlank()) {
+                _uiState.update { it.copy(appUpdateInfo = info, isUpdatePromptVisible = true) }
+            }
+        }
+    }
+
+    fun snoozeUpdatePrompt() {
+        _uiState.value.appUpdateInfo?.let { sessionStore.snoozeUpdate(it.latestVersion, System.currentTimeMillis()) }
+        _uiState.update { it.copy(isUpdatePromptVisible = false, updateStatusMessage = null) }
+    }
+
     fun checkForAppUpdates() {
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingUpdate = true, updateStatusMessage = null) }
@@ -1195,13 +1241,30 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         }.getOrNull()
     }
 
+    private fun copyWithProgress(input: InputStream, output: OutputStream, total: Long) {
+        val buffer = ByteArray(64 * 1024)
+        var copied = 0L
+        var shownPercent = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return
+            output.write(buffer, 0, read)
+            copied += read
+            val percent = if (total > 0) (copied * 100 / total).toInt() else 0
+            if (percent != shownPercent) {
+                shownPercent = percent
+                _uiState.update { it.copy(updateDownloadProgress = percent / 100f) }
+            }
+        }
+    }
+
     fun downloadAndInstallApk(downloadUrl: String, fileName: String?) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             if (!app.packageManager.canRequestPackageInstalls()) {
                 _uiState.update {
                     it.copy(
-                        updateStatusMessage = "Please enable 'Install unknown apps' for OpenWord, then return and tap Download & Install again.",
+                        updateStatusMessage = "Allow OpenWord to install apps in the screen that opened, then come back and tap the update button again.",
                     )
                 }
                 runCatching {
@@ -1219,7 +1282,8 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     isDownloadingUpdate = true,
-                    updateStatusMessage = "Downloading update APK...",
+                    updateDownloadProgress = 0f,
+                    updateStatusMessage = null,
                     updateSignatureConflictMessage = null,
                 )
             }
@@ -1233,9 +1297,12 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     if (outFile.exists()) outFile.delete()
                     client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) error("Download failed (HTTP ${resp.code})")
-                        resp.body?.byteStream()?.use { input ->
-                            outFile.outputStream().use { output -> input.copyTo(output) }
-                        } ?: error("Empty APK response")
+                        val body = resp.body ?: error("The download was empty.")
+                        body.byteStream().use { input ->
+                            outFile.outputStream().use { output ->
+                                copyWithProgress(input, output, body.contentLength())
+                            }
+                        }
                     }
                     if (!outFile.exists() || outFile.length() < 1_000_000L) {
                         outFile.delete()
@@ -1273,6 +1340,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     _uiState.update {
                         it.copy(
                             isDownloadingUpdate = false,
+                            isUpdatePromptVisible = false,
                             updateStatusMessage = "Signing key changed (USB debug -> official release). Saved APK to $locationHint.",
                             updateSignatureConflictMessage = "Your installed build was signed with a local USB debug key, while this update uses OpenWord's official release certificate.\n\nTo avoid 'package conflicts with an existing package', uninstall this debug build once and open $finalFileName from $locationHint (your account, streak, and photo are safely stored in the cloud). Future updates will install in-place automatically.",
                         )
@@ -1283,7 +1351,8 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         isDownloadingUpdate = false,
-                        updateStatusMessage = "APK verified. Opening Android installer...",
+                        isUpdatePromptVisible = false,
+                        updateStatusMessage = "Update downloaded. Follow the installer to finish.",
                     )
                 }
                 runCatching {
@@ -1295,14 +1364,14 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                     app.startActivity(intent)
                 }.onFailure { ex ->
                     _uiState.update {
-                        it.copy(updateStatusMessage = "Saved APK, tap to install failed: ${ex.message}")
+                        it.copy(updateStatusMessage = "The installer did not open: ${ex.message}")
                     }
                 }
             }.onFailure { ex ->
                 _uiState.update {
                     it.copy(
                         isDownloadingUpdate = false,
-                        updateStatusMessage = ex.message ?: "Failed to download update",
+                        updateStatusMessage = if (ex is IOException) ApiClient.extractErrorMessage(ex) else ex.message ?: "The update could not be downloaded.",
                     )
                 }
             }

@@ -57,8 +57,8 @@ android {
         applicationId = "com.openword.ap"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.2.0"
+        versionCode = 9
+        versionName = "2.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
@@ -77,6 +77,7 @@ android {
 
     buildTypes {
         release {
+            manifestPlaceholders["usesCleartextTraffic"] = "false"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -88,6 +89,8 @@ android {
             }
         }
         debug {
+            // Lets a debug build talk to a backend on this computer.
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
             isMinifyEnabled = false
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")

@@ -16,6 +16,7 @@ android/local.properties
 .gradle/
 **/build/
 **/.gradle/
+.kotlin/
 backend/out/
 android/.cxx/
 android/app/release/

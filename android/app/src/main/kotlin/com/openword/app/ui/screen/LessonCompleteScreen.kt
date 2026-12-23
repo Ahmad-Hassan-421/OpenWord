@@ -37,8 +37,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -48,23 +46,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openword.app.core.model.CompleteLessonResponseDto
+import com.openword.app.core.progress.DailyQuest
 import com.openword.app.ui.components.CelebrationConfettiOverlay
+import com.openword.app.ui.components.DailyQuestsCard
+import com.openword.app.ui.components.TactileButton
 import com.openword.app.ui.theme.LocalOpenWordColors
 import kotlinx.coroutines.delay
 
@@ -74,6 +72,7 @@ fun LessonCompleteScreen(
     chapterNumber: Int,
     lessonNumber: Int,
     languageName: String,
+    quests: List<DailyQuest>,
     onContinue: () -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
@@ -84,7 +83,7 @@ fun LessonCompleteScreen(
 
     LaunchedEffect(result) {
         xpAnimTarget = result.xpEarned
-        for (stage in 1..4) {
+        for (stage in 1..5) {
             delay(130L)
             revealStage = stage
         }
@@ -92,6 +91,11 @@ fun LessonCompleteScreen(
             targetValue = (result.chapterEfficiencyPercent.coerceIn(0, 100) / 100f),
             animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
         )
+    }
+
+    val crestScale = remember { Animatable(0.3f) }
+    LaunchedEffect(Unit) {
+        crestScale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
     }
 
     val animatedXp by animateIntAsState(
@@ -103,7 +107,7 @@ fun LessonCompleteScreen(
     val heroAccent = when {
         result.isPerfectLesson -> colors.emerald
         result.performanceTier == "SHARP" -> colors.cyan
-        result.performanceTier == "SOLID" -> colors.indigo
+        result.performanceTier == "SOLID" -> colors.indigoBright
         result.performanceTier == "SIDEWAYS" -> colors.amber
         else -> colors.coral
     }
@@ -114,9 +118,11 @@ fun LessonCompleteScreen(
             .background(colors.bgPrimary)
             .systemBarsPadding(),
     ) {
+        Column(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -128,6 +134,10 @@ fun LessonCompleteScreen(
             Box(
                 modifier = Modifier
                     .size(96.dp)
+                    .graphicsLayer {
+                        scaleX = crestScale.value
+                        scaleY = crestScale.value
+                    }
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
@@ -155,7 +165,7 @@ fun LessonCompleteScreen(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = "★ PERFECT LESSON ★",
+                        text = "PERFECT LESSON",
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.bgPrimary,
                         fontWeight = FontWeight.ExtraBold,
@@ -166,8 +176,8 @@ fun LessonCompleteScreen(
             }
 
             Text(
-                text = "Lesson $lessonNumber Complete!",
-                style = MaterialTheme.typography.displayMedium,
+                text = "Lesson $lessonNumber complete!",
+                style = MaterialTheme.typography.headlineLarge,
                 color = colors.textPrimary,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
@@ -248,8 +258,12 @@ fun LessonCompleteScreen(
                 }
             }
 
-            // Card 2: Answer Streak & Perfect Lesson Streak
             StaggeredStatReveal(visible = revealStage >= 2) {
+                DailyQuestsCard(quests)
+            }
+
+            // Card 2: Answer Streak & Perfect Lesson Streak
+            StaggeredStatReveal(visible = revealStage >= 3) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
                     border = BorderStroke(1.dp, (if (result.isPerfectLesson) colors.emerald else colors.amber).copy(alpha = 0.5f)),
@@ -315,7 +329,7 @@ fun LessonCompleteScreen(
             }
 
             // Card 3: Cumulative Chapter Efficiency Circular Ring
-            StaggeredStatReveal(visible = revealStage >= 3) {
+            StaggeredStatReveal(visible = revealStage >= 4) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
                     border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.45f)),
@@ -374,7 +388,7 @@ fun LessonCompleteScreen(
             }
 
             // Card 4: Daily Streak Status
-            StaggeredStatReveal(visible = revealStage >= 4) {
+            StaggeredStatReveal(visible = revealStage >= 5) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
                     border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.55f)),
@@ -424,29 +438,13 @@ fun LessonCompleteScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Button(
+        }
+            TactileButton(
+                text = "Continue",
+                color = colors.emerald,
                 onClick = onContinue,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.emerald,
-                    contentColor = colors.bgPrimary,
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-            ) {
-                Text(
-                    text = if (result.chapterCompleted) "Celebrate Level $chapterNumber Mastery!" else "Continue Roadmap",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    softWrap = false,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
         }
 
         CelebrationConfettiOverlay(

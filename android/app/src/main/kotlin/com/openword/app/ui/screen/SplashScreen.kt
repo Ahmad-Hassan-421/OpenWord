@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -54,11 +55,12 @@ import androidx.compose.ui.unit.sp
 import com.openword.app.R
 import com.openword.app.ui.theme.LocalOpenWordColors
 import com.openword.app.ui.theme.OpenWordPalette
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private data class FloatingParticle(
     val xFraction: Float,
@@ -180,14 +182,10 @@ fun SplashScreen(
             sheenOffset.animateTo(1.6f, animationSpec = tween(950, easing = FastOutSlowInEasing))
         }
         launch {
-            progressValue.animateTo(1f, animationSpec = tween(1900, easing = FastOutSlowInEasing))
+            progressValue.animateTo(1f, animationSpec = tween(1000, easing = FastOutSlowInEasing))
         }
-        delay(2200)
-        var waitedMs = 0
-        while (!latestIsAppReady && waitedMs < 6000) {
-            delay(100)
-            waitedMs += 100
-        }
+        delay(1100)
+        snapshotFlow { latestIsAppReady }.first { it }
         launch {
             exitScale.animateTo(1.12f, animationSpec = tween(320, easing = FastOutSlowInEasing))
         }
