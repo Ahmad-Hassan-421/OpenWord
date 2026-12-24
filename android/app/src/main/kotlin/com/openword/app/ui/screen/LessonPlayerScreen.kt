@@ -16,15 +16,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,29 +54,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FindReplace
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -97,13 +93,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -114,16 +111,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.openword.app.core.audio.SoundEffectsManager
+import com.openword.app.core.audio.LocalSounds
+import com.openword.app.core.audio.Sound
 import com.openword.app.core.model.CompleteLessonRequestDto
 import com.openword.app.core.model.CompleteLessonResponseDto
 import com.openword.app.core.model.ExerciseDto
-import com.openword.app.core.model.ExplainMistakeRequestDto
 import com.openword.app.core.model.LessonDetailDto
-import com.openword.app.core.network.ApiClient
 import com.openword.app.core.network.ApiErrorType
 import com.openword.app.core.network.ApiResult
 import com.openword.app.core.network.OpenWordApi
@@ -134,11 +131,14 @@ import com.openword.app.core.progress.DailyQuest
 import com.openword.app.core.util.AnswerGrader
 import com.openword.app.core.util.ClipboardHelper
 import com.openword.app.core.util.MarkdownFormatter
+import com.openword.app.ui.art.AtlasMascot
+import com.openword.app.ui.art.AtlasMood
+import com.openword.app.ui.components.isRightToLeft
 import com.openword.app.ui.components.AnimatedLessonProgressBar
 import com.openword.app.ui.components.AnswerMark
-import com.openword.app.ui.components.ComboStreakBurstOverlay
+import com.openword.app.ui.components.AtlasAsks
+import com.openword.app.ui.components.AtlasSays
 import com.openword.app.ui.components.InteractiveGlossSentence
-import com.openword.app.ui.components.LessonQuestionSkeleton
 import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.MatchTile
 import com.openword.app.ui.components.OpenWordAlertDialog
@@ -147,7 +147,12 @@ import com.openword.app.ui.components.OptionTile
 import com.openword.app.ui.components.PlainTextInput
 import com.openword.app.ui.components.SnailAudioControlsRow
 import com.openword.app.ui.components.TactileButton
+import com.openword.app.ui.components.TactileSurface
 import com.openword.app.ui.components.WordChip
+import com.openword.app.ui.components.appear
+import com.openword.app.ui.components.bouncyClick
+import com.openword.app.ui.components.edge
+import com.openword.app.ui.components.pulsing
 import com.openword.app.ui.theme.LocalOpenWordColors
 import java.text.Normalizer
 import java.util.Locale
@@ -190,6 +195,7 @@ private fun canonicalExerciseType(rawType: String): String {
 @Composable
 fun LessonPlayerScreen(
     api: OpenWordApi,
+    loadLesson: suspend () -> LessonDetailDto,
     enrollmentId: String,
     chapterNumber: Int,
     lessonNumber: Int,
@@ -209,22 +215,12 @@ fun LessonPlayerScreen(
         onDispose { view.keepScreenOn = false }
     }
     val toast = LocalToastController.current
-    val scope = rememberCoroutineScope()
-
-    val sfx = remember { SoundEffectsManager(context) }
-    LaunchedEffect(soundEnabled) {
-        sfx.enabled = soundEnabled
-    }
-    DisposableEffect(Unit) {
-        onDispose { sfx.release() }
-    }
+    val sounds = LocalSounds.current
 
     var lesson by remember { mutableStateOf<LessonDetailDto?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var loadErrorType by remember { mutableStateOf<ApiErrorType?>(null) }
-    var cooldownRetryAfterSeconds by remember { mutableStateOf(60L) }
-    var cooldownNextRefillAt by remember { mutableStateOf<String?>(null) }
     var reloadTrigger by remember { mutableIntStateOf(0) }
     var showMicDeniedDialog by remember { mutableStateOf(false) }
 
@@ -262,10 +258,8 @@ fun LessonPlayerScreen(
     var selectedMistakeTokenIdx by remember { mutableStateOf<Int?>(null) }
     var revealedDialogueCount by remember { mutableIntStateOf(1) }
 
-    // Feedback & AI Explain state
+    // Feedback state
     var feedback by remember { mutableStateOf<FeedbackState?>(null) }
-    var aiExplanation by remember { mutableStateOf<String?>(null) }
-    var isLoadingAiExplain by remember { mutableStateOf(false) }
 
     // Completion state
     var saveAttempt by remember { mutableIntStateOf(0) }
@@ -362,6 +356,7 @@ fun LessonPlayerScreen(
             override fun onReadyForSpeech(params: Bundle?) {
                 isListeningMic = true
                 speechProblem = null
+                sounds?.play(Sound.LISTEN)
             }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -431,15 +426,13 @@ fun LessonPlayerScreen(
         selectedMistakeTokenIdx = null
         revealedDialogueCount = 1
         feedback = null
-        aiExplanation = null
-        isLoadingAiExplain = false
     }
 
     LaunchedEffect(enrollmentId, chapterNumber, lessonNumber, reloadTrigger) {
         isLoading = true
         loadError = null
         loadErrorType = null
-        when (val res = safeApiCall { api.getLessonDetail(enrollmentId, chapterNumber, lessonNumber) }) {
+        when (val res = safeApiCall { loadLesson() }) {
             is ApiResult.Success -> {
                 val detail = res.data
                 lesson = detail
@@ -462,8 +455,6 @@ fun LessonPlayerScreen(
             is ApiResult.Error -> {
                 loadError = res.message
                 loadErrorType = res.type
-                cooldownRetryAfterSeconds = res.retryAfterSeconds ?: 60L
-                cooldownNextRefillAt = res.nextRefillAt
                 isLoading = false
             }
             ApiResult.Loading -> Unit
@@ -471,24 +462,7 @@ fun LessonPlayerScreen(
     }
 
     if (isLoading) {
-        AnimatedLessonIntroLoading(
-            chapterNumber = chapterNumber,
-            lessonNumber = lessonNumber,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.bgPrimary)
-                .systemBarsPadding(),
-        )
-        return
-    }
-
-    if (loadErrorType == ApiErrorType.GEMINI_QUOTA) {
-        AiCooldownScreen(
-            retryAfterSeconds = cooldownRetryAfterSeconds,
-            nextRefillAt = cooldownNextRefillAt,
-            onResume = { reloadTrigger++ },
-            onBack = onExit,
-        )
+        LessonLoading(chapterNumber, lessonNumber)
         return
     }
 
@@ -511,7 +485,7 @@ fun LessonPlayerScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             ) {
-                Text("Back to Roadmap", color = colors.textSecondary)
+                Text("Back to the lessons", color = colors.textSecondary)
             }
         }
         return
@@ -551,7 +525,6 @@ fun LessonPlayerScreen(
             )
             when (val res = safeApiCall { api.completeLesson(request) }) {
                 is ApiResult.Success -> {
-                    sfx.playLessonComplete(res.data.isPerfectLesson)
                     onSaved(res.data)
                     completionResult = res.data
                 }
@@ -582,7 +555,6 @@ fun LessonPlayerScreen(
 
     val currentType = canonicalExerciseType(currentExercise.type)
     val expectedAnswer = currentExercise.resolvedExpectedAnswer()
-    val promptText = currentExercise.resolvedPrompt()
     val instructionText = currentExercise.resolvedInstruction()
         .replace("the target language", activeLesson.languageName)
 
@@ -595,6 +567,9 @@ fun LessonPlayerScreen(
         isListening -> expectedAnswer
         else -> null
     }
+    // Once a listening question is answered, the bubble shows what was said.
+    val promptText = spokenPrompt?.takeIf { isListening && feedback != null && "_" !in currentExercise.resolvedPrompt() }
+        ?: currentExercise.resolvedPrompt()
 
     LaunchedEffect(currentIndex, currentExercise.id, ttsReady) {
         if (ttsReady && spokenPrompt != null && (isListening || currentType == "NEW_WORD_INTRO")) {
@@ -606,6 +581,7 @@ fun LessonPlayerScreen(
     fun nextExercise() {
         if (isTeachingCard) solvedCount++
         currentIndex++
+        sounds?.play(Sound.WHOOSH)
         resetExerciseInputs()
     }
 
@@ -705,7 +681,7 @@ fun LessonPlayerScreen(
         if (isCorrect && pairMistakes > 0) {
             // Every pair was found in the end, but not at the first try.
             solvedCount++
-            sfx.playCorrect(0)
+            sounds?.playCorrect(0)
         } else if (isCorrect) {
             solvedCount++
             view.performHapticFeedback(
@@ -716,13 +692,11 @@ fun LessonPlayerScreen(
             if (comboCount > maxAnswerStreakInLesson) {
                 maxAnswerStreakInLesson = comboCount
             }
-            sfx.playCorrect(comboCount)
-            if (comboCount in setOf(3, 5, 8, 10) || (comboCount > 10 && comboCount % 5 == 0)) {
-                sfx.playCombo()
-            }
+            sounds?.playCorrect(comboCount)
+            if (isPraised(comboCount)) sounds?.play(if (comboCount >= 5) Sound.STREAK else Sound.COMBO)
         } else {
             comboCount = 0
-            sfx.playWrong()
+            sounds?.play(Sound.WRONG)
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             mistakeCountInSession++
             // Mistake Loop: requeue at end of lesson
@@ -746,7 +720,6 @@ fun LessonPlayerScreen(
         val left = leftId ?: selectedLeftId
         val right = rightId ?: selectedRightId
         if (left == null || right == null) {
-            sfx.playTap()
             selectedLeftId = left
             selectedRightId = right
             return
@@ -754,14 +727,14 @@ fun LessonPlayerScreen(
         selectedLeftId = null
         selectedRightId = null
         if (left == right) {
-            sfx.playTap()
+            sounds?.play(Sound.POP, 1f + 0.06f * matchedPairIds.size)
             matchedPairIds.add(left)
         } else {
             mismatchedPair = left to right
             pairMistakes++
             mistakeCountInSession++
             comboCount = 0
-            sfx.playWrong()
+            sounds?.play(Sound.WRONG)
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
     }
@@ -790,9 +763,9 @@ fun LessonPlayerScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IconButton(onClick = ::requestExit) {
                 Icon(
@@ -807,103 +780,38 @@ fun LessonPlayerScreen(
                 modifier = Modifier.weight(1f),
             )
 
-            if (comboCount >= 2) {
+            AnimatedVisibility(comboCount >= 2, enter = scaleIn(spring(0.45f, 400f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.amber.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .pulsing(0.08f)
+                        .background(colors.amber.copy(alpha = 0.18f), CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.LocalFireDepartment,
-                        contentDescription = "Combo",
+                        contentDescription = "Right answers in a row",
                         tint = colors.amber,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "${comboCount}x",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "$comboCount",
+                        style = MaterialTheme.typography.titleMedium,
                         color = colors.amber,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                 }
             }
-        }
-
-        // Utility Row: Guidebook + Transliteration Toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (currentIndex >= initialQueueSize) "Fixing a mistake" else "Level $chapterNumber • Lesson $lessonNumber",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (currentIndex >= initialQueueSize) colors.coral else colors.cyan,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp),
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (activeLesson.languageCode in setOf("ja", "zh", "ko", "ur")) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.bgInteractive)
-                            .border(1.dp, colors.glassStroke, RoundedCornerShape(999.dp))
-                            .clickable { showTransliteration = !showTransliteration }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Translate,
-                            contentDescription = "Toggle Romanization",
-                            tint = colors.cyan,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = if (showTransliteration) "Script+Hint" else "Script Only",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textSecondary,
-                            softWrap = false,
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.bgInteractive)
-                        .border(1.dp, colors.amber.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
-                        .clickable { showGuidebookSheet = true }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = "Guidebook",
-                        tint = colors.amber,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = "Guide",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.amber,
-                        softWrap = false,
-                        maxLines = 1,
-                    )
-                }
+            if (activeLesson.languageCode in setOf("ja", "zh", "ko", "ur")) {
+                RoundTool(
+                    icon = Icons.Rounded.Translate,
+                    label = if (showTransliteration) "Hide the Latin letters" else "Show the Latin letters",
+                    color = if (showTransliteration) colors.cyan else colors.textMuted,
+                    onClick = { showTransliteration = !showTransliteration },
+                )
             }
+            RoundTool(Icons.AutoMirrored.Rounded.MenuBook, "Guidebook", colors.amber) { showGuidebookSheet = true }
         }
 
         // Scrollable Exercise Stage with 3D Spring Entrance + Live Combo Overlay
@@ -935,36 +843,39 @@ fun LessonPlayerScreen(
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (currentIndex >= initialQueueSize) {
+                Text(
+                    text = "LET'S FIX THIS ONE",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.coral,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .background(colors.coral.copy(alpha = 0.15f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val dirBadgeText = when {
-                    isListening || currentType == "SPEAKING_PRACTICE" -> activeLesson.languageCode.uppercase()
-                    currentExercise.direction == "ENGLISH_TO_TARGET" -> "EN → ${activeLesson.languageCode.uppercase()}"
-                    currentExercise.direction == "TARGET_TO_ENGLISH" -> "${activeLesson.languageCode.uppercase()} → EN"
-                    else -> activeLesson.languageCode.uppercase()
-                }
-                if (!isTeachingCard) {
-                    Text(
-                        text = dirBadgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.cyan,
-                        fontWeight = FontWeight.Bold,
-                        softWrap = false,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.cyan.copy(alpha = 0.14f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
                 Text(
                     text = instructionText,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary,
+                    fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.weight(1f),
                 )
+                if (currentExercise.questionGuide != null) {
+                    RoundTool(Icons.Rounded.Lightbulb, "Hint", colors.amber) { showQuestionGuideSheet = true }
+                }
+            }
+            val mood = when {
+                feedback?.isCorrect == true -> AtlasMood.CHEER
+                feedback != null -> AtlasMood.SAD
+                isTeachingCard -> AtlasMood.TALK
+                isListening || currentType == "SPEAKING_PRACTICE" -> AtlasMood.LISTEN
+                canCheck -> AtlasMood.IDLE
+                else -> AtlasMood.THINK
             }
 
             // DIALOGUE_STORY Animated Bubble-by-Bubble Conversation Cards
@@ -973,8 +884,11 @@ fun LessonPlayerScreen(
                 LaunchedEffect(currentExercise.id, currentExercise.dialogue.size) {
                     revealedDialogueCount = 1
                     for (step in 2..currentExercise.dialogue.size) {
-                        delay(380)
-                        revealedDialogueCount = step
+                        delay(900)
+                        if (revealedDialogueCount < step) {
+                            revealedDialogueCount = step
+                            sounds?.play(Sound.POP)
+                        }
                     }
                 }
                 Card(
@@ -1003,7 +917,7 @@ fun LessonPlayerScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = "DIALOGUE STORY",
+                                    text = "STORY",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.coral,
                                     fontWeight = FontWeight.ExtraBold,
@@ -1026,13 +940,17 @@ fun LessonPlayerScreen(
                             val isSecondSpeaker = turnIdx % 2 == 1
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isSecondSpeaker) colors.bgInteractive.copy(alpha = 0.85f) else colors.bgInteractive)
-                                    .border(
-                                        1.dp,
-                                        if (isSecondSpeaker) colors.cyan.copy(alpha = 0.28f) else colors.glassStroke,
-                                        RoundedCornerShape(14.dp),
+                                    .fillMaxWidth(0.9f)
+                                    .align(if (isSecondSpeaker) Alignment.End else Alignment.Start)
+                                    .appear()
+                                    .background(
+                                        if (isSecondSpeaker) colors.cyan.copy(alpha = 0.16f) else colors.bgInteractive,
+                                        RoundedCornerShape(
+                                            topStart = 18.dp,
+                                            topEnd = 18.dp,
+                                            bottomStart = if (isSecondSpeaker) 18.dp else 4.dp,
+                                            bottomEnd = if (isSecondSpeaker) 4.dp else 18.dp,
+                                        ),
                                     )
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1050,7 +968,7 @@ fun LessonPlayerScreen(
                                     )
                                     IconButton(
                                         onClick = { speakText(turn.targetLine, slow = false) },
-                                        modifier = Modifier.size(26.dp),
+                                        modifier = Modifier.size(40.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
@@ -1182,6 +1100,7 @@ fun LessonPlayerScreen(
 
             // Prompt Card + Audio Controls + Per-Question Non-Spoiler Guide Button
             if (currentType == "NEW_WORD_INTRO") {
+                AtlasSays(mood, "Here is a new word. Say it out loud with me!", height = 104.dp)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
                     border = BorderStroke(1.5.dp, colors.cyan.copy(alpha = 0.65f)),
@@ -1218,7 +1137,7 @@ fun LessonPlayerScreen(
                         CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                             Text(
                                 text = currentExercise.newWordTarget ?: currentExercise.prompt,
-                                style = MaterialTheme.typography.displayMedium,
+                                style = MaterialTheme.typography.displaySmall,
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.fillMaxWidth(),
@@ -1234,7 +1153,7 @@ fun LessonPlayerScreen(
                         }
                         if (!currentExercise.newWordMeaning.isNullOrBlank()) {
                             Text(
-                                text = "Meaning: ${currentExercise.newWordMeaning}",
+                                text = currentExercise.newWordMeaning,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = colors.emerald,
                                 fontWeight = FontWeight.Bold,
@@ -1249,7 +1168,7 @@ fun LessonPlayerScreen(
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text("Example:", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                                Text("In a sentence", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                                 CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                                     Text(
                                         text = currentExercise.newWordUsageExample,
@@ -1267,16 +1186,16 @@ fun LessonPlayerScreen(
                                 }
                             }
                         }
-                        val wordSpeak = spokenPrompt.orEmpty()
                         SnailAudioControlsRow(
                             isSpeakingNormal = isSpeakingNormal,
                             isSpeakingSnail = isSpeakingSnail,
-                            onPlayNormal = { speakText(wordSpeak, slow = false) },
-                            onPlaySnail = { speakText(wordSpeak, slow = true) },
+                            onPlayNormal = { speakText(spokenPrompt.orEmpty()) },
+                            onPlaySnail = { speakText(spokenPrompt.orEmpty(), slow = true) },
                         )
                     }
                 }
             } else if (currentType == "MICRO_GRAMMAR_TIP") {
+                AtlasSays(mood, "This is how the words work together.", height = 104.dp)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
                     border = BorderStroke(1.5.dp, colors.violet.copy(alpha = 0.7f)),
@@ -1293,14 +1212,17 @@ fun LessonPlayerScreen(
                         ) {
                             Icon(Icons.Rounded.School, contentDescription = null, tint = colors.amber)
                             Text(
-                                text = currentExercise.microGrammarTitle ?: "Micro-Grammar Insight",
+                                text = currentExercise.microGrammarTitle ?: "How it works",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = colors.amber,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
                         Text(
-                            text = currentExercise.microGrammarBody ?: currentExercise.grammarNote ?: currentExercise.prompt,
+                            text = MarkdownFormatter.toAnnotatedString(
+                                currentExercise.microGrammarBody ?: currentExercise.grammarNote ?: currentExercise.prompt,
+                                codeColor = colors.cyan,
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                             color = colors.textPrimary,
                         )
@@ -1333,56 +1255,33 @@ fun LessonPlayerScreen(
                     }
                 }
             } else {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-                    border = BorderStroke(1.dp, colors.glassStroke),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                                                if (isListening && feedback == null) {
+                AtlasAsks(mood) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (isListening && feedback == null) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Headphones,
-                                    contentDescription = null,
-                                    tint = colors.cyan,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                Text(
-                                    text = if (currentType == "LISTENING_COMPREHENSION") {
-                                        "Listen to the audio clip and answer below"
-                                    } else {
-                                        "Listen, then answer below. The snail plays it slowly."
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                PlayButton(Icons.AutoMirrored.Rounded.VolumeUp, "Play", 72.dp, isSpeakingNormal) {
+                                    speakText(spokenPrompt.orEmpty())
+                                }
+                                PlayButton(Icons.Rounded.SlowMotionVideo, "Play slowly", 52.dp, isSpeakingSnail) {
+                                    speakText(spokenPrompt.orEmpty(), slow = true)
+                                }
                             }
                         } else if (currentType == "SPOT_THE_MISTAKE" && currentExercise.mistakeSentenceTokens.isNotEmpty()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FindReplace,
-                                    contentDescription = null,
-                                    tint = colors.coral,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "Step 1: Tap the wrong word • Step 2: Pick the fix",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.coral,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                            // What the sentence should say: without it, nobody could know which word is wrong.
+                            Text(
+                                text = promptText,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Tap the wrong word, then the right one below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                            )
                             CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1400,8 +1299,7 @@ fun LessonPlayerScreen(
                                                     color = if (isChosen) colors.coral else colors.glassStroke,
                                                     shape = RoundedCornerShape(10.dp),
                                                 )
-                                                .clickable(enabled = feedback == null) {
-                                                    sfx.playTap()
+                                                .bouncyClick(enabled = feedback == null) {
                                                     selectedMistakeTokenIdx = mTok.tokenIndex
                                                 }
                                                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1426,7 +1324,7 @@ fun LessonPlayerScreen(
                                 onSpeakWord = { w -> speakText(w, slow = false) },
                             )
                         } else {
-                            CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+                            CompositionLocalProvider(LocalLayoutDirection provides if (isRightToLeft(promptText)) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                                 Text(
                                     text = promptText,
                                     style = MaterialTheme.typography.headlineMedium,
@@ -1444,47 +1342,13 @@ fun LessonPlayerScreen(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (spokenPrompt != null) {
-                                SnailAudioControlsRow(
-                                    isSpeakingNormal = isSpeakingNormal,
-                                    isSpeakingSnail = isSpeakingSnail,
-                                    onPlayNormal = { speakText(spokenPrompt) },
-                                    onPlaySnail = { speakText(spokenPrompt, slow = true) },
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.width(1.dp))
-                            }
-
-                            if (currentExercise.questionGuide != null) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(colors.amber.copy(alpha = 0.14f))
-                                        .border(1.dp, colors.amber.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                                        .clickable { showQuestionGuideSheet = true }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lightbulb,
-                                        contentDescription = "Question Guide",
-                                        tint = colors.amber,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Text(
-                                        text = "Guide",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.amber,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
+                        if (spokenPrompt != null && !(isListening && feedback == null) && currentType != "READING_PASSAGE") {
+                            SnailAudioControlsRow(
+                                isSpeakingNormal = isSpeakingNormal,
+                                isSpeakingSnail = isSpeakingSnail,
+                                onPlayNormal = { speakText(spokenPrompt) },
+                                onPlaySnail = { speakText(spokenPrompt, slow = true) },
+                            )
                         }
                     }
                 }
@@ -1534,62 +1398,66 @@ fun LessonPlayerScreen(
                 }
 
                 isWordBankMode -> {
-                    // Answer Tray
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.bgElevated)
-                            .border(1.dp, colors.glassStroke, RoundedCornerShape(16.dp))
-                            .heightIn(min = 76.dp)
-                            .padding(14.dp),
-                        contentAlignment = Alignment.CenterStart,
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (answersInTarget) layoutDir else LayoutDirection.Ltr,
                     ) {
-                        if (selectedWordBank.isEmpty()) {
-                            Text(
-                                text = "Tap the words in order",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textMuted,
-                            )
-                        } else {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                selectedWordBank.forEach { wordIdx ->
-                                    key(wordIdx) {
-                                        WordChip(
-                                            text = currentExercise.wordBank[wordIdx],
-                                            enabled = feedback == null,
-                                            popIn = true,
-                                            onClick = {
-                                                sfx.playTap()
-                                                selectedWordBank.remove(wordIdx)
-                                            },
-                                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        // Answer Tray
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.bgElevated)
+                                .border(1.dp, colors.glassStroke, RoundedCornerShape(16.dp))
+                                .heightIn(min = 76.dp)
+                                .padding(14.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (selectedWordBank.isEmpty()) {
+                                Text(
+                                    text = "Tap the words in order",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textMuted,
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    selectedWordBank.forEach { wordIdx ->
+                                        key(wordIdx) {
+                                            WordChip(
+                                                text = currentExercise.wordBank[wordIdx],
+                                                enabled = feedback == null,
+                                                popIn = true,
+                                                onClick = {
+                                                    selectedWordBank.remove(wordIdx)
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    // Available Bank
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        currentExercise.wordBank.forEachIndexed { idx, word ->
-                            WordChip(
-                                text = word,
-                                isUsed = idx in selectedWordBank,
-                                enabled = feedback == null,
-                                onClick = {
-                                    sfx.playTap()
-                                    selectedWordBank.add(idx)
-                                    if (answersInTarget && !isListening) speakText(word, automatic = true)
-                                },
-                            )
+                        // Available Bank
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            currentExercise.wordBank.forEachIndexed { idx, word ->
+                                WordChip(
+                                    text = word,
+                                    isUsed = idx in selectedWordBank,
+                                    enabled = feedback == null,
+                                    onClick = {
+                                        selectedWordBank.add(idx)
+                                        if (answersInTarget && !isListening) speakText(word, automatic = true)
+                                    },
+                                )
+                            }
                         }
+                    }
                     }
                 }
 
@@ -1627,25 +1495,24 @@ fun LessonPlayerScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(86.dp)
-                                .clip(CircleShape)
-                                .background(if (isListeningMic) colors.coral else colors.indigo)
-                                .border(2.dp, colors.cyan, CircleShape)
-                                .clickable(enabled = feedback == null) {
+                                .pulsing(0.12f, 480, enabled = isListeningMic)
+                                .size(96.dp)
+                                .bouncyClick(enabled = feedback == null, sound = null) {
                                     val granted = ContextCompat.checkSelfPermission(
                                         context,
                                         Manifest.permission.RECORD_AUDIO,
                                     ) == PackageManager.PERMISSION_GRANTED
                                     if (granted) startSpeechRecognition()
                                     else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                },
+                                }
+                                .background(if (isListeningMic) colors.coral else colors.cyan, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = if (isListeningMic) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
                                 contentDescription = "Speak Now",
-                                tint = Color.White,
-                                modifier = Modifier.size(36.dp),
+                                tint = colors.bgPrimary,
+                                modifier = Modifier.size(44.dp),
                             )
                         }
 
@@ -1691,7 +1558,6 @@ fun LessonPlayerScreen(
                                 },
                                 enabled = given == null,
                                 onClick = {
-                                    sfx.playTap()
                                     selectedOption = option
                                 },
                             )
@@ -1706,12 +1572,7 @@ fun LessonPlayerScreen(
                 }
             }
         }
-        ComboStreakBurstOverlay(
-            comboCount = comboCount,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 8.dp),
-        )
+        StreakPraise(comboCount, Modifier.align(Alignment.BottomCenter))
         }
 
         // Slide-Up Feedback Sheet + Bottom Action Bar
@@ -1723,9 +1584,8 @@ fun LessonPlayerScreen(
             if (activeFeedback != null) {
                 val bannerColor = if (activeFeedback.isCorrect) colors.emerald else colors.coral
                 Surface(
-                    color = colors.bgElevated,
-                    border = BorderStroke(1.5.dp, bannerColor),
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    color = bannerColor.copy(alpha = 0.16f).compositeOver(colors.bgElevated),
+                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -1765,13 +1625,14 @@ fun LessonPlayerScreen(
                         }
 
                         if (!activeFeedback.isCorrect) {
+                            Text("Correct answer", style = MaterialTheme.typography.labelLarge, color = bannerColor)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Correct answer: ${activeFeedback.correctAnswer}",
+                                    text = activeFeedback.correctAnswer,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = colors.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
@@ -1787,7 +1648,7 @@ fun LessonPlayerScreen(
                                             feedbackMessage = "Correct answer copied",
                                         )
                                     },
-                                    modifier = Modifier.size(32.dp),
+                                    modifier = Modifier.size(40.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.ContentCopy,
@@ -1799,7 +1660,15 @@ fun LessonPlayerScreen(
                             }
                         }
 
-                        if (!activeFeedback.grammarNote.isNullOrBlank()) {
+                        currentExercise.englishHint?.let {
+                            Text(
+                                text = "It means: $it",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.textPrimary,
+                            )
+                        }
+
+                        if (!activeFeedback.grammarNote.isNullOrBlank() && activeFeedback.grammarNote != currentExercise.englishHint) {
                             Text(
                                 text = MarkdownFormatter.toAnnotatedString(activeFeedback.grammarNote, codeColor = colors.cyan),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1807,80 +1676,6 @@ fun LessonPlayerScreen(
                             )
                         }
 
-                        if (!activeFeedback.isCorrect) {
-                            if (aiExplanation != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(colors.bgInteractive)
-                                        .border(1.dp, colors.cyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                                        .padding(12.dp),
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AutoAwesome,
-                                            contentDescription = "AI Tutor",
-                                            tint = colors.cyan,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(
-                                            text = MarkdownFormatter.toAnnotatedString(aiExplanation!!, codeColor = colors.cyan),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.textPrimary,
-                                        )
-                                    }
-                                }
-                            } else {
-                                OutlinedButton(
-                                    onClick = {
-                                        if (isLoadingAiExplain) return@OutlinedButton
-                                        isLoadingAiExplain = true
-                                        val askedAt = currentIndex
-                                        scope.launch {
-                                            runCatching {
-                                                api.explainMistake(
-                                                    ExplainMistakeRequestDto(
-                                                        languageName = activeLesson.languageName,
-                                                        promptText = promptText,
-                                                        userAnswer = activeFeedback.userAnswer,
-                                                        correctAnswer = activeFeedback.correctAnswer,
-                                                        grammarNote = activeFeedback.grammarNote,
-                                                    ),
-                                                )
-                                            }.fold({ it.explanation }, ApiClient::extractErrorMessage).let { answer ->
-                                                // The learner may have moved on to another question by now.
-                                                if (currentIndex == askedAt) {
-                                                    aiExplanation = answer
-                                                    isLoadingAiExplain = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                    border = BorderStroke(1.dp, colors.cyan),
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    if (isLoadingAiExplain) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            color = colors.cyan,
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Thinking…", color = colors.cyan, softWrap = false, maxLines = 1)
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Psychology,
-                                            contentDescription = "Explain with AI",
-                                            tint = colors.cyan,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Explain with AI", color = colors.cyan, softWrap = false, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
                     }
                     TactileButton(
                         text = if (activeFeedback.isCorrect) "Continue" else "Got it",
@@ -2084,9 +1879,10 @@ private fun SavingLessonView(errorMessage: String?, onRetry: () -> Unit, onLeave
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         if (errorMessage == null) {
-            CircularProgressIndicator(color = colors.emerald)
+            AtlasMascot(AtlasMood.CHEER, 190.dp)
             Text("Saving your lesson…", style = MaterialTheme.typography.titleMedium, color = colors.textSecondary)
         } else {
+            AtlasMascot(AtlasMood.SAD, 170.dp)
             Text(
                 text = "Your lesson isn't saved yet",
                 style = MaterialTheme.typography.headlineMedium,
@@ -2131,63 +1927,107 @@ private fun computeSimilarity(a: String, b: String): Double {
     return 1.0 - (dp[s1.length][s2.length].toDouble() / maxLen)
 }
 
-@Composable
-private fun AnimatedLessonIntroLoading(
-    chapterNumber: Int,
-    lessonNumber: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalOpenWordColors.current
-    val infiniteTransition = rememberInfiniteTransition(label = "lesson_intro_pulse")
-    val haloScale by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "halo_scale",
-    )
+/** Atlas jumps up after 3 and 5 right answers in a row, and after every 5 more. */
+private fun isPraised(combo: Int) = combo == 3 || (combo > 0 && combo % 5 == 0)
 
-    Column(
-        modifier = modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+private fun praiseFor(combo: Int) = when {
+    combo >= 20 -> "$combo in a row! Are you a native speaker?"
+    combo >= 15 -> "$combo in a row! Nothing can stop you!"
+    combo >= 10 -> "$combo in a row! Incredible!"
+    combo >= 5 -> "$combo in a row! You're on fire!"
+    else -> "$combo in a row! Keep it up!"
+}
+
+@Composable
+private fun StreakPraise(combo: Int, modifier: Modifier = Modifier) {
+    val colors = LocalOpenWordColors.current
+    var isShown by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    LaunchedEffect(combo) {
+        if (isPraised(combo)) {
+            text = praiseFor(combo)
+            isShown = true
+            delay(2000)
+        }
+        isShown = false
+    }
+    AnimatedVisibility(
+        visible = isShown,
+        enter = slideInVertically(spring(0.5f, 300f)) { it } + scaleIn(spring(0.5f, 300f), initialScale = 0.6f) + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+        modifier = modifier,
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Box(
-            modifier = Modifier
-                .size(88.dp)
-                .graphicsLayer { scaleX = haloScale; scaleY = haloScale }
-                .clip(CircleShape)
-                .background(colors.indigo.copy(alpha = 0.25f))
-                .border(2.dp, colors.cyan.copy(alpha = 0.7f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = colors.cyan,
-                modifier = Modifier.size(38.dp),
-            )
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "Level $chapterNumber • Lesson $lessonNumber",
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.textPrimary,
+                text = text,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.bgPrimary,
                 fontWeight = FontWeight.ExtraBold,
-            )
-            Text(
-                text = "Getting your lesson ready…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.cyan,
                 textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .pulsing(0.05f, 350)
+                    .background(colors.amber, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
             )
+            AtlasMascot(AtlasMood.CELEBRATE, 190.dp)
         }
-        LessonQuestionSkeleton(modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun RoundTool(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .bouncyClick(label = label, onClick = onClick)
+            .padding(3.dp)
+            .background(color.copy(alpha = 0.16f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(21.dp)) }
+}
+
+/** The big speaker of a listening question. It beats while the voice speaks. */
+@Composable
+private fun PlayButton(icon: ImageVector, label: String, size: Dp, isPlaying: Boolean, onClick: () -> Unit) {
+    val colors = LocalOpenWordColors.current
+    TactileSurface(
+        onClick = onClick,
+        color = colors.cyan,
+        edgeColor = colors.cyan.edge(),
+        shape = RoundedCornerShape(size * 0.3f),
+        sound = null,
+        modifier = Modifier
+            .pulsing(0.08f, 320, enabled = isPlaying)
+            .size(size),
+    ) { Icon(icon, contentDescription = label, tint = colors.bgPrimary, modifier = Modifier.size(size * 0.52f)) }
+}
+
+@Composable
+private fun LessonLoading(chapterNumber: Int, lessonNumber: Int) {
+    val colors = LocalOpenWordColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgPrimary)
+            .systemBarsPadding()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        AtlasMascot(AtlasMood.HELLO, 220.dp)
+        Text(
+            text = "Level $chapterNumber • Lesson $lessonNumber",
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.textPrimary,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Text("Atlas is packing your lesson…", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+        LinearProgressIndicator(
+            color = colors.cyan,
+            trackColor = colors.bgInteractive,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .width(180.dp),
+        )
     }
 }

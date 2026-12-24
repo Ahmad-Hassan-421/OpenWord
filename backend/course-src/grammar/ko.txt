@@ -1,0 +1,34 @@
+A1 || A is B: 이에요, 예요 || 이에요 follows a consonant and 예요 a vowel: 학생이에요, 친구예요. The verb always ends the sentence, and "I" is usually left out. || 저는 학생이에요. || I am a student. || t:(이에요|예요|입니다)
+A1 || Topic: 은, 는 || 은 (after a consonant) and 는 (after a vowel) mark what you talk about: 저는… (as for me…). || 저는 한국 사람이에요. || I am Korean. || k:jxt
+A1 || Subject: 이, 가 || 이 and 가 mark who or what does something, often as new information. Use them with 있다, 없다 and 좋다. || 비가 와요. || It is raining. || k:jcs
+A1 || Object: 을, 를 || 을 and 를 follow the thing that receives the action: 밥을 먹어요. The object comes before the verb. || 저는 물을 마셔요. || I drink water. || k:jco
+A1 || Everyday polite ending: 아요, 어요 || Add 아요 after a stem with ㅏ or ㅗ, otherwise 어요; 하다 becomes 해요. It fits most situations. || 저는 매일 일해요. || I work every day. || t:([가-힣]+요)[.?!]
+A1 || There is, to have: 있어요, 없어요 || 있어요 means both "there is" and "I have"; 없어요 is its opposite. The thing takes 이 or 가. || 시간이 있어요. || I have time. || t:(있어요|없어요|있습니다|없습니다|있다|없다)
+A1 || Where: 에, 에서 || 에 marks a goal or where something is; 에서 marks where an action happens or where you come from. || 학교에 가요. || I am going to school. || k:jca:에|에서
+A1 || Not: 안, 못 || 안 before the verb means not; 못 means cannot. The longer form is 지 않다: 가지 않아요. || 저는 고기를 안 먹어요. || I do not eat meat. || t:(안|못) 
+A1 || Question words || 뭐 or 무엇 (what), 누구 (who), 어디 (where), 언제 (when), 왜 (why), 어떻게 (how). A question often differs only in the voice. || 어디에 가요? || Where are you going? || t:(뭐|무엇|누구|누가|어디|언제|왜|어떻게|얼마)
+A1 || My, your: 제, 내 || 제 is the humble "my", 내 the casual one. For others add 의, which is often dropped: 친구 집. || 제 이름은 민수예요. || My name is Minsu. || t:(제|내|우리|의) 
+A1 || Also and only: 도, 만 || 도 (also) and 만 (only) replace 은/는, 이/가 and 을/를. || 저도 가요. || I am going too. || k:jxc:도|만
+A2 || Past: 았어요, 었어요 || Change the ending 아요 to 았어요 and 어요 to 었어요; 해요 becomes 했어요. || 어제 영화를 봤어요. || I watched a film yesterday. || t:([가-힣]*[았었했갔왔봤샀됐졌났])(?:어요|습니다|다|어)
+A2 || Future and plans: (으)ㄹ 거예요 || Verb stem plus (으)ㄹ 거예요 is "will" or "going to". 겠어요 is for a decision or a polite guess. || 내일 갈 거예요. || I will go tomorrow. || t:(거예요|거야|것이다|겠)
+A2 || Want to: 고 싶다 || Add 고 싶어요 to the verb stem: 먹고 싶어요. For someone else, say 고 싶어 해요. || 한국에 가고 싶어요. || I want to go to Korea. || t:([가-힣]+고 싶)
+A2 || Can and cannot: (으)ㄹ 수 있다 || 할 수 있어요 is can, 할 수 없어요 is cannot. || 저는 수영할 수 있어요. || I can swim. || t:(수 있|수 없)
+A2 || Must: 아야/어야 하다 || Stem plus 아야 or 어야 하다: 가야 해요 (must go). || 지금 가야 해요. || I have to go now. || t:([가-힣]+야) (?:해|돼|하|한|합|됩)
+A2 || Please do: (으)세요 || Stem plus (으)세요 is a polite request. 아/어 주세요 asks for a favour. 지 마세요 is "please do not". || 여기 앉으세요. || Please sit here. || t:(세요|주세요|마세요|십시오)
+A2 || Doing now: 고 있다 || Stem plus 고 있어요 shows an action in progress. || 저는 책을 읽고 있어요. || I am reading a book. || t:([가-힣]+고 있)
+A2 || And then, and: 고, 그리고 || 고 joins verbs in order or side by side; 하고 or 와/과 joins nouns; 그리고 starts a new sentence. || 밥을 먹고 잤어요. || I ate and slept. || t:([가-힣]+고|그리고|하고) 
+A2 || Because: 아서, 니까, 때문에 || 아서/어서 gives a natural reason, (으)니까 a reason for a request, 때문에 follows a noun. || 바빠서 못 가요. || I cannot go because I am busy. || t:([가-힣]*(?:[아어해워빠파라]서)|(?<![{P}])니까|때문에) 
+A2 || But: 지만 || Stem plus 지만 is but; 그런데 and 하지만 start a new sentence. || 비싸지만 좋아요. || It is expensive but good. || t:(지만|하지만|그런데|그러나)
+A2 || Comparing: 보다, 제일 || 보다 means than and follows the other thing; 더 is more; 제일 or 가장 is the most. || 저보다 커요. || He is taller than me. || t:(보다|제일|가장|더) 
+B1 || If: (으)면 || Stem plus (으)면 is if or when: 비가 오면 (if it rains). || 시간이 있으면 오세요. || Come if you have time. || t:([가-힣]*면) 
+B1 || Describing words: 는, (으)ㄴ, (으)ㄹ || A verb can describe a noun: 먹는 사람 (who eats), 먹은 사람 (who ate), 먹을 사람 (who will eat). It stands before the noun. || 저기 있는 사람이 누구예요? || Who is the person over there? || t:([가-힣]+[는은인한된온간본]) (?:사람|것|곳|책|일|남자|여자|집|말)
+B1 || Have ever: (으)ㄴ 적이 있다 || 본 적이 있어요 means have seen before; 없어요 means never. || 한국에 간 적이 있어요. || I have been to Korea. || t:(적이|적) 
+B1 || I think that: 것 같다 || 것 같아요 makes a statement softer: I think, it seems. || 비가 올 것 같아요. || I think it will rain. || t:(것 같|거 같)
+B1 || When: (으)ㄹ 때 || Stem plus (으)ㄹ 때 is when: 갈 때, 어렸을 때. || 어렸을 때 여기 살았어요. || I lived here when I was little. || t:(때)
+B1 || In order to: (으)려고, 위해서 || (으)러 with movement verbs, (으)려고 for an intention, 위해서 for a purpose or for someone. || 공부하러 도서관에 가요. || I go to the library to study. || t:([가-힣]*(?:려고|러)|위해서?|위하여) 
+B1 || He said that: 다고, 라고 || Reported words use the plain form plus 고: 간다고 했어요. For nouns: 이라고. || 그는 바쁘다고 했어요. || He said he was busy. || t:([가-힣]*(?:다고|라고|자고|냐고)) 
+B1 || Do for someone: 아/어 주다 || 주다 after a verb shows a favour: 도와주세요, 가르쳐 줬어요. || 저를 도와주세요. || Please help me. || t:([가-힣]*(?:아|어|와|려|쳐|해) ?주)
+B2 || Although: 는데도, 아도 || 아도/어도 is even if; 는데도 is although it really is so. || 비가 와도 갈 거예요. || I will go even if it rains. || t:([가-힣]*(?:도|는데도|더라도)) [가-힣]
+B2 || Being done: 이, 히, 리, 기 and 되다 || Many verbs have a passive form: 열다 (open), 열리다 (be opened). 하다 verbs change to 되다. || 문이 열렸어요. || The door opened. || t:([가-힣]*(?:열리|닫히|보이|들리|잡히|팔리|되었|됐|된다|돼)[가-힣]*)
+B2 || Make someone do: 게 하다 || Stem plus 게 하다 is make or let: 가게 했어요. || 어머니가 저를 웃게 했어요. || My mother made me laugh. || t:([가-힣]+게) (?:했|하|만들|한)
+B2 || Respectful words || Add (으)시 to honour the person you speak about: 가세요, 오셨어요. Special words: 계시다, 드시다, 주무시다, 말씀. || 할머니는 집에 계세요. || Grandmother is at home. || t:([가-힣]*(?:계|드|셨|시는|십니|께서|말씀)[가-힣]*)

@@ -1,14 +1,17 @@
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import Fastify from 'fastify';
-import { LessonGenerator } from './curriculum/generator.js';
+import { openCourseLibrary } from './course/library.js';
+import { createCourseStore } from './course/store.js';
 import { Database, isDatabaseError } from './db.js';
 import { OpenWordError, errorBody, forbidden, unauthorized } from './errors.js';
 import { log } from './log.js';
 import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
+import { communityRoutes } from './routes/community.js';
 import { curriculumRoutes } from './routes/curriculum.js';
 import { enrollmentRoutes } from './routes/enrollments.js';
+import { gameRoutes } from './routes/game.js';
 import { healthRoutes } from './routes/health.js';
 import { lessonRoutes } from './routes/lessons.js';
 import { profileRoutes } from './routes/profile.js';
@@ -16,7 +19,6 @@ import { serviceRoutes } from './routes/service.js';
 import { SlidingWindowRateLimiter, createJwtService } from './security.js';
 import { AvatarStorage } from './services/avatarStorage.js';
 import { EmailService } from './services/email.js';
-import { GeminiClient } from './services/gemini.js';
 import { PushService } from './services/push.js';
 import { sendStreakReminders } from './services/streakReminders.js';
 import { inBackground } from './util.js';
@@ -31,12 +33,15 @@ const RATE_LIMITS = {
   '/api/auth/forgot-password/request-otp': { bucket: 'otp_req', max: 6, windowMs: 15 * MINUTE },
   '/api/auth/forgot-password/verify-otp': { bucket: 'otp_ver', max: 12, windowMs: 15 * MINUTE },
 };
-const AI_LIMIT = { bucket: 'ai', max: 60, windowMs: MINUTE };
+const LESSON_LIMIT = { bucket: 'lesson', max: 60, windowMs: MINUTE };
+const PACK_LIMIT = { bucket: 'pack', max: 20, windowMs: MINUTE };
+const POST_LIMIT = { bucket: 'post', max: 60, windowMs: MINUTE };
 
-function rateLimitFor(path) {
-  const usesAi =
-    path.startsWith('/api/lessons/') || path === '/api/ai/explain' || path === '/api/curriculum/extend';
-  return usesAi ? AI_LIMIT : RATE_LIMITS[path];
+function rateLimitFor(method, path) {
+  if (path.startsWith('/api/lessons/')) return LESSON_LIMIT;
+  if (path.startsWith('/api/course/')) return PACK_LIMIT;
+  if (path.startsWith('/api/community/') && method !== 'GET') return POST_LIMIT;
+  return RATE_LIMITS[path];
 }
 
 function toClientError(error) {
@@ -53,7 +58,7 @@ function toClientError(error) {
 function addRateLimits(app) {
   const limiter = new SlidingWindowRateLimiter();
   app.addHook('onRequest', async (request) => {
-    const limit = rateLimitFor(request.url.split('?')[0]);
+    const limit = rateLimitFor(request.method, request.url.split('?')[0]);
     if (!limit) return;
     // The web server adds the real address at the end. Anything before it was sent by the client.
     const client = request.headers['x-forwarded-for']?.split(',').at(-1).trim() || request.ip;
@@ -75,7 +80,9 @@ function acceptEmptyJson(app) {
 
 /** Builds the API without starting to listen. Closing it also closes the database connections. */
 export async function buildApp(config) {
-  const db = new Database(config);
+  const library = await openCourseLibrary();
+  const course = createCourseStore(library);
+  const db = new Database(config, course);
   const jwt = createJwtService(config);
   const email = new EmailService(config, db);
   const push = new PushService(config, db);
@@ -108,7 +115,7 @@ export async function buildApp(config) {
     background,
     findSessionUser,
     avatars: new AvatarStorage(config),
-    lessons: new LessonGenerator(new GeminiClient(config), db),
+    course,
     runStreakReminders: () => sendStreakReminders({ db, email, push }),
     session: { onRequest: requireSession },
     admin: { onRequest: [requireSession, requireAdmin] },
@@ -143,6 +150,8 @@ export async function buildApp(config) {
     profileRoutes,
     adminRoutes,
     serviceRoutes,
+    gameRoutes,
+    communityRoutes,
   ]) {
     register(app, context);
   }
@@ -152,7 +161,7 @@ export async function buildApp(config) {
     : null;
   app.addHook('onClose', async () => {
     clearInterval(reminders);
-    await db.close();
+    await Promise.all([db.close(), library.close()]);
   });
 
   background(() => db.init());

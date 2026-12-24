@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,96 +45,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.LanguageDto
+import com.openword.app.ui.art.AtlasMood
 import com.openword.app.ui.theme.LocalOpenWordColors
 
+/** Shown once the last level of a course is done. */
 @Composable
-fun MilestoneCompletionDialog(
-    reachedLevel: Int,
-    languageName: String,
-    isExtending: Boolean,
-    onExtend100: () -> Unit,
-    onDecline: () -> Unit,
-) {
-    val colors = LocalOpenWordColors.current
-    AlertDialog(
-        onDismissRequest = { if (!isExtending) onDecline() },
-        containerColor = colors.bgElevated,
-        icon = {
-            Icon(
-                imageVector = Icons.Rounded.EmojiEvents,
-                contentDescription = "Milestone",
-                tint = colors.amber,
-                modifier = Modifier.size(44.dp),
-            )
-        },
-        title = {
-            Text(
-                text = "Level $reachedLevel Mastered!",
-                color = colors.textPrimary,
-                fontWeight = FontWeight.ExtraBold,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Congratulations! You completed all $reachedLevel Levels of $languageName. Do you want to continue learning more?",
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = "Gemini AI can generate 100 brand-new escalating Levels (${reachedLevel + 1}–${reachedLevel + 100}) while preserving the 5+1 Grammar Mastery loop.",
-                    color = colors.cyan,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onExtend100,
-                enabled = !isExtending,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.emerald,
-                    contentColor = colors.bgPrimary,
-                ),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                if (isExtending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = colors.bgPrimary,
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Generating 100 Levels...", softWrap = false, maxLines = 1)
-                } else {
-                    Text(
-                        text = "Yes, Generate 100 More Levels",
-                        fontWeight = FontWeight.Bold,
-                        softWrap = false,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDecline,
-                enabled = !isExtending,
-                border = BorderStroke(1.dp, colors.glassStroke),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = "No, I'm Done for Now",
-                    color = colors.textSecondary,
-                    softWrap = false,
-                    maxLines = 1,
-                )
-            }
-        },
-    )
+fun CourseFinishedDialog(languageName: String, onNewLanguage: () -> Unit, onDismiss: () -> Unit) {
+    MomentScreen(LocalOpenWordColors.current.amber, onDismiss) {
+        AtlasMessage(
+            mood = AtlasMood.CELEBRATE,
+            title = "You finished the whole $languageName course!",
+            text = "Every level is done. What an adventure! You can repeat any lesson, or explore another language.",
+            actionLabel = "Learn another language",
+            onAction = onNewLanguage,
+        )
+        TactileButton(
+            text = "Stay here",
+            color = LocalOpenWordColors.current.bgInteractive,
+            contentColor = LocalOpenWordColors.current.textPrimary,
+            onClick = onDismiss,
+        )
+    }
 }
 
 @Composable
@@ -164,7 +94,7 @@ fun LearnNewLanguagePromptDialog(
         },
         text = {
             Text(
-                text = "You can start another language from our Top 10 catalog with its own independent 500-level roadmap while keeping all your current progress intact.",
+                text = "Pick any other language. It gets its own path, and your progress here stays as it is.",
                 color = colors.textSecondary,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -373,7 +303,7 @@ fun AddLanguageDialog(
                                     strokeWidth = 2.dp,
                                 )
                             } else {
-                                Text("Start 500 Levels", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
+                                Text("Start", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                             }
                         }
                     }

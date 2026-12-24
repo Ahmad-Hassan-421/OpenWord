@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+
 private data class FloatingParticle(
     val xFraction: Float,
     val yFraction: Float,
@@ -384,7 +385,7 @@ fun SplashScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "10 Languages • 500+ Levels • AI Fluency",
+                    text = "Explore 10 languages with Atlas",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.cyan,
                     fontWeight = FontWeight.Medium,

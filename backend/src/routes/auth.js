@@ -1,11 +1,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { activateLanguage } from '../curriculum/store.js';
 import { OpenWordError, badRequest, conflict, forbidden, unauthorized } from '../errors.js';
 import { accountSnapshot } from '../learners.js';
 import { bodyParser, requireDifficulty } from '../requests.js';
 import { flag, text } from '../schemaTypes.js';
 import { isValidEmail, validatePassword, validateUsername } from '../security.js';
+import { requireUnlockedAvatar } from '../services/avatars.js';
 import { resolveZone } from '../services/streak.js';
 import { capitalize, isBlank } from '../util.js';
 
@@ -52,7 +52,7 @@ export function requireStrongPassword(password) {
 
 export const hashPassword = (password) => bcrypt.hash(password, PASSWORD_COST);
 
-export function authRoutes(app, { config, db, jwt, email: mailer, background, session }) {
+export function authRoutes(app, { config, db, jwt, course, email: mailer, background, session }) {
   const roleFor = (email, currentRole) =>
     config.adminEmail && email === config.adminEmail.toLowerCase() ? 'admin' : currentRole;
   const findByEmail = (email) => db.one('SELECT * FROM users WHERE LOWER(email) = $1', [email]);
@@ -120,12 +120,15 @@ export function authRoutes(app, { config, db, jwt, email: mailer, background, se
   app.post('/api/auth/login', async (request) => {
     const body = parseLogin(request);
     const email = cleanEmail(body.email);
-    if (!email || isBlank(body.password)) {
-      throw badRequest('invalid_credentials', 'Email and password are required.');
-    }
+    if (!email) throw badRequest('missing_email', 'Please enter your email address.');
+    requireEmail(email);
+    if (isBlank(body.password)) throw badRequest('missing_password', 'Please enter your password.');
     const user = await findByEmail(email);
-    if (!user || !(await bcrypt.compare(body.password, user.password_hash))) {
-      throw unauthorized('invalid_credentials', 'Invalid email or password.');
+    if (!user) {
+      throw unauthorized('email_not_found', 'There is no OpenWord account with this email address.');
+    }
+    if (!(await bcrypt.compare(body.password, user.password_hash))) {
+      throw unauthorized('wrong_password', 'This password is not correct. Try again or reset it.');
     }
     if (user.deleted_at) {
       throw forbidden(
@@ -250,10 +253,11 @@ export function authRoutes(app, { config, db, jwt, email: mailer, background, se
     if (avatarUrl?.length > MAX_AVATAR_URL_LENGTH) {
       throw badRequest('avatar_too_large', 'Profile photo is too large. Please pick a smaller image.');
     }
+    await requireUnlockedAvatar(db, userId, avatarUrl);
     if (await isUsernameTaken(username, userId)) {
       throw conflict('username_taken', `Username @${username} is already taken.`);
     }
-    const language = await db.one('SELECT id, name FROM languages WHERE code = $1', [
+    const language = await db.one('SELECT id, code FROM languages WHERE code = $1', [
       body.languageCode.trim().toLowerCase(),
     ]);
     if (!language) throw badRequest('invalid_language', `Unsupported language code: ${body.languageCode}`);
@@ -265,7 +269,7 @@ export function authRoutes(app, { config, db, jwt, email: mailer, background, se
          WHERE id = $1`,
         [userId, displayName, username, avatarUrl, zoneOrNull(body.timezone)],
       );
-      await activateLanguage(q, userId, language, difficulty);
+      await course.activateLanguage(q, userId, language, difficulty);
     });
     return accountSnapshot(db, userId);
   });

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openword.app.ui.theme.LocalOpenWordColors
 
+
 private data class PolicySection(
     val title: String,
     val body: String,
@@ -45,8 +46,8 @@ private val privacySections = listOf(
         body = "If you upload a custom profile picture, the cropped image is stored in OpenWord's S3-compatible Neon Object Storage bucket. When you replace or remove your photo, or permanently delete your account, the previous image object is deleted from storage.",
     ),
     PolicySection(
-        title = "3. AI Curriculum & Explanations (Google Gemini API)",
-        body = "To generate personalized lessons and mistake explanations, OpenWord sends only the active language, difficulty tier, chapter topic, and specific exercise prompt context to Google Gemini. We never send your password, email address, or personal identity to Gemini.",
+        title = "3. Leagues & Community",
+        body = "Other learners can see your username, display name, profile picture, XP, streak, league, achievements, avatars, and the languages and levels you learn. Posts and likes in the Community tab are public to everyone who uses the app. You can delete your posts at any time. Your email address is never shown. Lessons come from our own server and are not sent to any AI service.",
     ),
     PolicySection(
         title = "4. Transactional Emails & Notifications (Brevo & FCM)",
@@ -54,7 +55,7 @@ private val privacySections = listOf(
     ),
     PolicySection(
         title = "5. Your Rights: Privacy Support, Deactivation & Permanent Deletion",
-        body = "You may contact us via Settings -> Help & Legal -> Contact Us for data inquiries, temporarily deactivate your account (Soft Delete — hides your profile and pauses login until restored by an admin), or permanently wipe your account (Hard Delete — removes all database rows and deletes your stored avatar).",
+        body = "You may contact us via Settings, Contact us for data inquiries, temporarily deactivate your account (Soft Delete — hides your profile and pauses login until restored by an admin), or permanently wipe your account (Hard Delete — removes all database rows and deletes your stored avatar).",
     ),
 )
 
@@ -94,7 +95,7 @@ fun PrivacyPolicyScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "Version 1.0 • Effective December 2026",
+                    text = "Version 1.1 • December 2026",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.amber,
                 )

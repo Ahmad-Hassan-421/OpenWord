@@ -3,51 +3,46 @@ package com.openword.app.ui.screen
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,29 +54,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.openword.app.R
 import com.openword.app.core.config.AppConfig
 import com.openword.app.core.model.AppUpdateInfoDto
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.util.MarkdownFormatter
 import com.openword.app.core.util.VersionComparator
-import com.openword.app.ui.components.ErrorBanner
+import com.openword.app.ui.art.AtlasMood
+import com.openword.app.ui.components.AtlasSays
+import com.openword.app.ui.components.FillBar
+import com.openword.app.ui.components.MenuRow
 import com.openword.app.ui.components.OpenWordAlertDialog
 import com.openword.app.ui.components.OpenWordTextField
 import com.openword.app.ui.components.PasswordStrengthMeter
+import com.openword.app.ui.components.SectionHeading
+import com.openword.app.ui.components.SoftCard
+import com.openword.app.ui.components.TactileButton
+import com.openword.app.ui.components.appear
+import com.openword.app.ui.components.bouncyClick
 import com.openword.app.ui.components.evaluatePasswordStrength
 import com.openword.app.ui.theme.LocalOpenWordColors
 
@@ -100,6 +101,7 @@ fun SettingsScreen(
     updateStatusMessage: String?,
     updateSignatureConflictMessage: String? = null,
     onDismissUpdateSignatureConflict: () -> Unit = {},
+    onClearMessages: () -> Unit,
     onAddLanguageClick: () -> Unit,
     onSwitchLanguage: (EnrollmentDto) -> Unit,
     onOpenDifficultyRequest: () -> Unit,
@@ -112,6 +114,7 @@ fun SettingsScreen(
     onOpenFaq: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenContact: () -> Unit,
+    onOpenAdmin: () -> Unit,
     onSoftDeleteAccount: () -> Unit,
     onHardDeleteAccount: (password: String, confirmationText: String) -> Unit,
     onReplaySplash: () -> Unit,
@@ -124,448 +127,136 @@ fun SettingsScreen(
     var showTimezoneDialog by remember { mutableStateOf(false) }
     var showSoftDeleteDialog by remember { mutableStateOf(false) }
     var showHardDeleteDialog by remember { mutableStateOf(false) }
+    var areLanguagesOpen by rememberSaveable { mutableStateOf(false) }
+    var isLeavingOpen by rememberSaveable { mutableStateOf(false) }
+    AccountToasts(accountMessage, accountError, onClearMessages)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bgPrimary)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ErrorBanner(accountError)
-
-        if (!accountMessage.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.emerald.copy(alpha = 0.14f))
-                    .padding(12.dp),
-            ) {
-                Text(text = accountMessage, color = colors.emerald, style = MaterialTheme.typography.bodyMedium)
+        val newer = appUpdateInfo?.takeIf {
+            it.hasRelease && VersionComparator.isRemoteNewer(it.latestVersion, AppConfig.versionName)
+        }
+        if (newer != null) {
+            UpdateCard(newer, isDownloadingUpdate, downloadProgress, updateStatusMessage, onDownloadInstallUpdate) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(newer.releasePageUrl)))
             }
         }
 
-        // My Languages Section
-        Card(
-            colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-            border = BorderStroke(1.dp, colors.glassStroke),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Rounded.Language, contentDescription = null, tint = colors.cyan)
-                        Text(
-                            text = "My Languages (${enrollments.size}/10)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    OutlinedButton(
+        SettingsGroup("Learning", 0) {
+            val active = enrollments.find { it.isActive }
+            MenuRow(
+                icon = Icons.Rounded.Language,
+                color = colors.cyan,
+                title = "My languages",
+                subtitle = active?.let { "Learning ${it.languageName}, ${enrollments.size} in total" },
+                onClick = { areLanguagesOpen = !areLanguagesOpen },
+                trailing = { OpenArrow(areLanguagesOpen) },
+            )
+            AnimatedVisibility(areLanguagesOpen) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    enrollments.forEach { LanguageChoice(it) { onSwitchLanguage(it) } }
+                    TactileButton(
+                        text = "Add a language",
+                        icon = Icons.Rounded.Add,
+                        color = colors.bgInteractive,
+                        contentColor = colors.cyan,
                         onClick = onAddLanguageClick,
-                        border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
-                        modifier = Modifier
-                            .wrapContentWidth(unbounded = false)
-                            .widthIn(min = 76.dp),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add", tint = colors.cyan, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Add",
-                            color = colors.cyan,
-                            softWrap = false,
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                enrollments.forEach { enrollment ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (enrollment.isActive) colors.bgInteractive else colors.bgPrimary)
-                            .clickable { onSwitchLanguage(enrollment) }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${enrollment.languageName} (${enrollment.nativeName})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (enrollment.isActive) colors.cyan else colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "Difficulty: ${enrollment.difficulty.replaceFirstChar { it.uppercase() }} • Level ${enrollment.currentChapterNumber}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (enrollment.isActive) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Active", tint = colors.emerald)
-                        }
-                    }
-                }
-
-                // Dedicated Difficulty Change Request Button
-                Button(
-                    onClick = onOpenDifficultyRequest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.amber,
-                        contentColor = colors.bgPrimary,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Request Difficulty Change", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-
-        // In-App Updates Section (GitHub Actions Releases)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-            border = BorderStroke(1.dp, colors.cyan.copy(alpha = 0.4f)),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.openword_logo),
-                        contentDescription = "OpenWord App Icon",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                    )
-                    Column {
-                        Text(
-                            text = "App updates",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                        )
-                        Text(
-                            text = "Installed: v${AppConfig.versionName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.cyan,
-                        )
-                    }
-                }
-
-                if (!updateStatusMessage.isNullOrBlank()) {
-                    Text(
-                        text = updateStatusMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
                     )
                 }
-
-                val hasNewerUpdate = appUpdateInfo != null &&
-                    appUpdateInfo.hasRelease &&
-                    VersionComparator.isRemoteNewer(appUpdateInfo.latestVersion, AppConfig.versionName)
-
-                if (appUpdateInfo != null && appUpdateInfo.hasRelease && !hasNewerUpdate) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.emerald.copy(alpha = 0.14f))
-                            .border(1.dp, colors.emerald.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "Up to date",
-                            tint = colors.emerald,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "You're on the latest version (v${VersionComparator.normalize(AppConfig.versionName)})",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.emerald,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-
-                if (hasNewerUpdate && appUpdateInfo != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.bgInteractive)
-                            .padding(12.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = VersionComparator.formatReleaseHeading(
-                                    appUpdateInfo.releaseTitle,
-                                    appUpdateInfo.latestVersion,
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.amber,
-                            )
-                            Text(
-                                text = MarkdownFormatter.toAnnotatedString(appUpdateInfo.releaseNotes, codeColor = colors.cyan),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary,
-                            )
-                        }
-                    }
-
-                    val apkUrl = appUpdateInfo.apkDownloadUrl
-                    if (!apkUrl.isNullOrBlank()) {
-                        Button(
-                            onClick = { onDownloadInstallUpdate(apkUrl, appUpdateInfo.apkFileName) },
-                            enabled = !isDownloadingUpdate,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.emerald,
-                                contentColor = colors.bgPrimary,
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            if (isDownloadingUpdate) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.bgPrimary, strokeWidth = 2.dp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Downloading ${((downloadProgress ?: 0f) * 100).toInt()}%", softWrap = false, maxLines = 1)
-                            } else {
-                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Download & Install Update", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    } else if (appUpdateInfo.releasePageUrl.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(appUpdateInfo.releasePageUrl)))
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.dp, colors.cyan),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text("Open the download page", color = colors.cyan, softWrap = false, maxLines = 1)
-                        }
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = onCheckUpdates,
-                    enabled = !isCheckingUpdate,
-                    modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, colors.glassStroke),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    if (isCheckingUpdate) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = colors.cyan, strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Checking for updates…", color = colors.cyan, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    } else {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = colors.cyan, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Check for App Updates", color = colors.cyan, softWrap = false, maxLines = 1)
-                    }
-                }
             }
-        }
-
-        // Preferences & Account Controls
-        Card(
-            colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-            border = BorderStroke(1.dp, colors.glassStroke),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "Preferences & Account",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text("Lesson Audio & TTS", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                        Text("Enable spoken prompts & SFX during exercises", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                    }
+            MenuRow(
+                Icons.Rounded.Tune,
+                colors.amber,
+                "Change difficulty",
+                "Too easy or too hard? Ask for another one.",
+                onOpenDifficultyRequest,
+            )
+            MenuRow(
+                icon = if (soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                color = colors.emerald,
+                title = "Sounds and voice",
+                subtitle = if (soundEnabled) "On" else "Off",
+                onClick = { onToggleSound(!soundEnabled) },
+                trailing = {
                     Switch(
                         checked = soundEnabled,
                         onCheckedChange = onToggleSound,
-                        colors = SwitchDefaults.colors(checkedThumbColor = colors.bgPrimary, checkedTrackColor = colors.cyan),
+                        colors = SwitchDefaults.colors(checkedThumbColor = colors.bgPrimary, checkedTrackColor = colors.emerald),
                     )
-                }
-
-                SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.Public, contentDescription = null, tint = colors.cyan) },
-                    title = "Timezone (Streak Clock)",
-                    subtitle = user.timezone,
-                    onClick = { showTimezoneDialog = true },
-                )
-
-                SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.LockReset, contentDescription = null, tint = colors.amber) },
-                    title = "Change Password",
-                    subtitle = "Update your OpenWord password",
-                    onClick = { showChangePasswordDialog = true },
-                )
-
-                SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.violet) },
-                    title = "Replay 3D Splash Screen",
-                    subtitle = "Watch the OpenWord 3D emblem intro again",
-                    onClick = onReplaySplash,
-                )
-
-                Button(
-                    onClick = onLogout,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.coral.copy(alpha = 0.18f),
-                        contentColor = colors.coral,
-                    ),
-                    border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.6f)),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Log Out", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
-                }
-            }
+                },
+            )
+            MenuRow(Icons.Rounded.Public, colors.violet, "Time zone", "${user.timezone}. Your streak's day ends at midnight there.", {
+                showTimezoneDialog = true
+            })
         }
 
-        // Help & Legal Section
-        Card(
-            colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-            border = BorderStroke(1.dp, colors.glassStroke),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "Help & Legal",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                )
-                SettingsActionRow(
-                    icon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, tint = colors.amber) },
-                    title = "FAQs",
-                    subtitle = "Streaks, 5+1 grammar, unlimited tries & AI cooldowns",
-                    onClick = onOpenFaq,
-                )
-                SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = colors.cyan) },
-                    title = "Contact Us",
-                    subtitle = "Send a support message or copy support email",
-                    onClick = onOpenContact,
-                )
-                SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null, tint = colors.emerald) },
-                    title = "Privacy Policy",
-                    subtitle = "How OpenWord stores and protects your data",
-                    onClick = onOpenPrivacyPolicy,
-                )
-                SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.violet) },
-                    title = "About OpenWord",
-                    subtitle = "Version ${AppConfig.versionName} • 10 Languages",
-                    onClick = onOpenAbout,
-                )
+        SettingsGroup("Account", 1) {
+            if (user.isAdmin) {
+                MenuRow(Icons.Rounded.AdminPanelSettings, colors.coral, "Admin", "Requests and archived accounts", onOpenAdmin)
             }
+            MenuRow(Icons.Rounded.LockReset, colors.amber, "Change password", null, { showChangePasswordDialog = true })
+            MenuRow(
+                icon = Icons.Rounded.SystemUpdate,
+                color = colors.cyan,
+                title = "App updates",
+                subtitle = when {
+                    isCheckingUpdate -> "Checking…"
+                    newer != null -> "Version ${VersionComparator.normalize(newer.latestVersion)} is ready"
+                    !updateStatusMessage.isNullOrBlank() -> updateStatusMessage
+                    appUpdateInfo?.hasRelease == true -> "Version ${AppConfig.versionName} is the newest"
+                    else -> "Version ${AppConfig.versionName}. Tap to check."
+                },
+                onClick = { if (!isCheckingUpdate) onCheckUpdates() },
+                trailing = {
+                    if (isCheckingUpdate) CircularProgressIndicator(Modifier.size(20.dp), color = colors.cyan, strokeWidth = 2.dp)
+                },
+            )
+            MenuRow(Icons.AutoMirrored.Rounded.Logout, colors.coral, "Log out", "@${user.username}", onLogout)
         }
 
-        // Account Danger Zone (Soft Delete & Hard Delete)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = colors.bgElevated),
-            border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.45f)),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "Account Danger Zone",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.coral,
-                )
-                Text(
-                    text = "Deactivate hides your account until restored by an admin. Permanent deletion erases all progress and stored avatar immediately.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-                OutlinedButton(
-                    onClick = { showSoftDeleteDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.7f)),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(Icons.Rounded.PauseCircleOutline, contentDescription = null, tint = colors.amber, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Deactivate Account (Soft Delete)", color = colors.amber, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = { showHardDeleteDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.coral,
+        SettingsGroup("Help", 2) {
+            MenuRow(Icons.AutoMirrored.Rounded.HelpOutline, colors.amber, "Questions and answers", null, onOpenFaq)
+            MenuRow(Icons.Rounded.SupportAgent, colors.cyan, "Contact us", null, onOpenContact)
+            MenuRow(Icons.Rounded.PrivacyTip, colors.emerald, "Privacy policy", null, onOpenPrivacyPolicy)
+            MenuRow(Icons.Rounded.Info, colors.violet, "About OpenWord", null, onOpenAbout)
+            MenuRow(Icons.Rounded.AutoAwesome, colors.indigoBright, "Watch the intro again", null, onReplaySplash)
+        }
+
+        SettingsGroup("Leaving", 3) {
+            MenuRow(
+                icon = Icons.Rounded.PauseCircleOutline,
+                color = colors.textMuted,
+                title = "Pause or delete my account",
+                subtitle = null,
+                onClick = { isLeavingOpen = !isLeavingOpen },
+                trailing = { OpenArrow(isLeavingOpen) },
+            )
+            AnimatedVisibility(isLeavingOpen) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "A paused account is hidden until an admin brings it back. A deleted one is gone for good, with all progress.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                    TactileButton(
+                        text = "Pause account",
+                        color = colors.bgInteractive,
+                        contentColor = colors.amber,
+                        onClick = { showSoftDeleteDialog = true },
+                    )
+                    TactileButton(
+                        text = "Delete account",
+                        icon = Icons.Rounded.DeleteForever,
+                        color = colors.coral,
                         contentColor = Color.White,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Delete Account Permanently", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        onClick = { showHardDeleteDialog = true },
+                    )
                 }
             }
         }
@@ -715,6 +406,8 @@ fun SettingsScreen(
 
     if (showTimezoneDialog) {
         val commonTimezones = listOf(
+            user.timezone,
+            java.util.TimeZone.getDefault().id,
             "UTC",
             "Asia/Karachi",
             "America/New_York",
@@ -725,9 +418,9 @@ fun SettingsScreen(
             "Asia/Seoul",
             "Asia/Shanghai",
             "America/Sao_Paulo",
-        )
+        ).distinct()
         OpenWordAlertDialog(
-            title = "Select Timezone",
+            title = "Your time zone",
             confirmText = "Close",
             dismissText = null,
             icon = Icons.Rounded.Public,
@@ -762,28 +455,98 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsActionRow(
-    icon: @Composable () -> Unit,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
+private fun SettingsGroup(title: String, index: Int, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.appear(index), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeading(title, Modifier.padding(top = 4.dp))
+        SoftCard(content = content)
+    }
+}
+
+@Composable
+private fun OpenArrow(isOpen: Boolean) {
+    val turn by animateFloatAsState(if (isOpen) 180f else 0f, spring(0.5f, 400f), label = "arrow")
+    Icon(
+        Icons.Rounded.ExpandMore,
+        contentDescription = if (isOpen) "Close" else "Open",
+        tint = LocalOpenWordColors.current.textMuted,
+        modifier = Modifier.graphicsLayer { rotationZ = turn },
+    )
+}
+
+@Composable
+private fun LanguageChoice(enrollment: EnrollmentDto, onClick: () -> Unit) {
     val colors = LocalOpenWordColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.bgInteractive)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
+            .bouncyClick(onClick = onClick)
+            .background(if (enrollment.isActive) colors.cyan.copy(alpha = 0.14f) else colors.bgInteractive, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        icon()
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-            Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = enrollment.languageName,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (enrollment.isActive) colors.cyan else colors.textPrimary,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "${enrollment.difficulty.replaceFirstChar { it.uppercase() }}, level ${enrollment.currentChapterNumber}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
+        if (enrollment.isActive) Icon(Icons.Rounded.CheckCircle, contentDescription = "Learning now", tint = colors.cyan)
+    }
+}
+
+/** Offers the newer version at the very top, with what is new in it. */
+@Composable
+private fun UpdateCard(
+    update: AppUpdateInfoDto,
+    isDownloading: Boolean,
+    progress: Float?,
+    statusMessage: String?,
+    onInstall: (url: String, fileName: String?) -> Unit,
+    onOpenPage: () -> Unit,
+) {
+    val colors = LocalOpenWordColors.current
+    var areNotesOpen by rememberSaveable { mutableStateOf(false) }
+    SoftCard(Modifier.appear(), borderColor = colors.emerald) {
+        AtlasSays(AtlasMood.CHEER, "Version ${VersionComparator.normalize(update.latestVersion)} is ready for you!", height = 96.dp)
+        if (!statusMessage.isNullOrBlank()) {
+            Text(statusMessage, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        }
+        AnimatedVisibility(areNotesOpen) {
+            Text(
+                text = MarkdownFormatter.toAnnotatedString(update.releaseNotes, codeColor = colors.cyan),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
+        val apkUrl = update.apkDownloadUrl
+        when {
+            isDownloading -> {
+                FillBar(progress ?: 0f, colors.emerald, Modifier.fillMaxWidth(), height = 14.dp)
+                Text("Downloading ${((progress ?: 0f) * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = colors.emerald)
+            }
+            !apkUrl.isNullOrBlank() -> TactileButton(
+                text = "Update now",
+                icon = Icons.Rounded.Download,
+                color = colors.emerald,
+                onClick = { onInstall(apkUrl, update.apkFileName) },
+            )
+            update.releasePageUrl.isNotBlank() -> TactileButton("Open the download page", onOpenPage, color = colors.emerald)
+        }
+        Text(
+            text = if (areNotesOpen) "Hide what's new" else "See what's new",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.cyan,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .bouncyClick { areNotesOpen = !areNotesOpen }
+                .padding(vertical = 8.dp),
+        )
     }
 }

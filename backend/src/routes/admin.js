@@ -1,4 +1,3 @@
-import { regenerateForwardChapters } from '../curriculum/store.js';
 import { notFound } from '../errors.js';
 import { bodyParser, requireUuid, toInt } from '../requests.js';
 import { text } from '../schemaTypes.js';
@@ -7,7 +6,7 @@ import { DIFFICULTY_REQUEST_SELECT } from './profile.js';
 
 const parseDecision = bodyParser({ adminNote: text(null) });
 
-export function adminRoutes(app, { db, email, push, avatars, background, admin }) {
+export function adminRoutes(app, { db, course, email, push, avatars, background, admin }) {
   const requestId = (request) => requireUuid(request.params.id, 'Invalid request ID');
   const targetUserId = (request) => requireUuid(request.params.id, 'Invalid user ID');
   const success = (message) => ({ success: true, message });
@@ -52,12 +51,13 @@ export function adminRoutes(app, { db, email, push, avatars, background, admin }
         `UPDATE user_language_enrollments e SET difficulty = $2 FROM users u, languages l
          WHERE e.id = $1 AND u.id = e.user_id AND l.id = e.language_id
          RETURNING e.id AS "enrollmentId", e.language_id AS "languageId", l.name AS "languageName",
-           e.current_chapter_number AS "fromChapter", e.total_chapters_unlocked AS "toChapter",
+           l.code AS "languageCode",
+           e.current_chapter_number AS "fromChapter",
            u.id AS "userId", u.email, u.display_name AS "displayName"`,
         [decision.enrollment_id, difficulty],
       );
-      await regenerateForwardChapters(q, target, difficulty, target.fromChapter, target.toChapter);
-      return { ...target, newDifficulty: difficulty };
+      const toChapter = await course.changeDifficulty(q, target, difficulty, target.fromChapter);
+      return { ...target, toChapter, newDifficulty: difficulty };
     });
 
     const { languageName, newDifficulty, fromChapter } = plan;

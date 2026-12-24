@@ -11,14 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,16 +28,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.openword.app.ui.art.AtlasMood
 import com.openword.app.ui.components.AuthBrandHeader
 import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.GlassAuthCard
 import com.openword.app.ui.components.OpenWordTextField
+import com.openword.app.ui.components.TactileButton
+import com.openword.app.ui.components.emailProblem
 import com.openword.app.ui.theme.LocalOpenWordColors
 
 @Composable
 fun LoginScreen(
     isLoading: Boolean,
     errorMessage: String?,
+    errorCode: String?,
     onLogin: (email: String, password: String) -> Unit,
     onNavigateToSignUp: () -> Unit,
     onNavigateToForgotPassword: () -> Unit,
@@ -52,6 +51,12 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var wasSent by remember { mutableStateOf(false) }
+    // Problems found here come first, then what the server said about each field.
+    val emailError = emailProblem(email).takeIf { wasSent }
+        ?: errorMessage.takeIf { errorCode in setOf("missing_email", "invalid_email", "email_not_found") }
+    val passwordError = "Enter your password.".takeIf { wasSent && password.isEmpty() }
+        ?: errorMessage.takeIf { errorCode in setOf("missing_password", "wrong_password") }
 
     Column(
         modifier = Modifier
@@ -69,14 +74,15 @@ fun LoginScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         AuthBrandHeader(
-            title = "Welcome Back to OpenWord",
-            subtitle = "Sign in to continue your 500-level language streak",
+            title = "Welcome back!",
+            subtitle = "Atlas kept your place. Sign in to go on.",
+            mood = if (emailError != null || passwordError != null) AtlasMood.THINK else AtlasMood.HELLO,
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
         GlassAuthCard {
-            ErrorBanner(errorMessage)
+            if (emailError == null && passwordError == null) ErrorBanner(errorMessage)
 
             OpenWordTextField(
                 value = email,
@@ -87,6 +93,8 @@ fun LoginScreen(
                 label = "Email",
                 placeholder = "you@gmail.com",
                 keyboardType = KeyboardType.Email,
+                isError = emailError != null,
+                supportingText = emailError,
             )
 
             OpenWordTextField(
@@ -100,6 +108,8 @@ fun LoginScreen(
                 passwordVisible = passwordVisible,
                 onTogglePassword = { passwordVisible = !passwordVisible },
                 keyboardType = KeyboardType.Password,
+                isError = passwordError != null,
+                supportingText = passwordError,
             )
 
             Row(
@@ -114,34 +124,14 @@ fun LoginScreen(
                 )
             }
 
-            Button(
-                onClick = { onLogin(email, password) },
-                enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.indigo,
-                    contentColor = Color.White,
-                    disabledContainerColor = colors.bgInteractive,
-                    disabledContentColor = colors.textMuted,
-                ),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = colors.cyan,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Text(
-                        text = "Sign In",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            TactileButton(
+                text = "Sign in",
+                isLoading = isLoading,
+                onClick = {
+                    wasSent = true
+                    if (emailProblem(email) == null && password.isNotEmpty()) onLogin(email, password)
+                },
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))

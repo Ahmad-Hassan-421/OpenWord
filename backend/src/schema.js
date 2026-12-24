@@ -1,4 +1,5 @@
 import { SUPPORTED_LANGUAGES } from './languages.js';
+import { V3_STATEMENTS, resetCourseOnce } from './schemaV3.js';
 
 const id = 'id uuid PRIMARY KEY DEFAULT gen_random_uuid()';
 const createdAt = 'created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP';
@@ -116,33 +117,6 @@ const STATEMENTS = [
     completed_at timestamptz
   )`,
   'CREATE UNIQUE INDEX IF NOT EXISTS uq_lesson_chapter_num ON lessons (chapter_id, lesson_number)',
-  `CREATE TABLE IF NOT EXISTS lesson_cache (
-    ${id},
-    cache_schema_version integer NOT NULL DEFAULT 1,
-    language_code varchar(10) NOT NULL,
-    difficulty_tier varchar(20) NOT NULL,
-    cefr_band varchar(20) NOT NULL DEFAULT 'Pre-A1',
-    chapter_number integer NOT NULL,
-    chapter_type varchar(20) NOT NULL,
-    lesson_number integer NOT NULL,
-    lesson_archetype varchar(40) NOT NULL DEFAULT 'MIXED_PRACTICE',
-    exercises_json jsonb NOT NULL,
-    ${createdAt}
-  )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS uq_lesson_cache_v4_key ON lesson_cache
-    (cache_schema_version, language_code, difficulty_tier, cefr_band, chapter_number, chapter_type, lesson_number, lesson_archetype)`,
-  `CREATE TABLE IF NOT EXISTS unit_blueprints (
-    ${id},
-    cache_schema_version integer NOT NULL DEFAULT 4,
-    language_code varchar(10) NOT NULL,
-    difficulty_tier varchar(20) NOT NULL,
-    block_start_chapter integer NOT NULL,
-    block_end_chapter integer NOT NULL,
-    blueprint_json jsonb NOT NULL,
-    ${createdAt}
-  )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS uq_unit_blueprint_block ON unit_blueprints
-    (cache_schema_version, language_code, difficulty_tier, block_start_chapter)`,
   `CREATE TABLE IF NOT EXISTS difficulty_change_requests (
     ${id},
     user_id ${ref('users')},
@@ -188,9 +162,9 @@ const MIGRATIONS = [
   'v5_remove_mistakes_and_export_005',
 ];
 
-export async function ensureSchema(q) {
+export async function ensureSchema(q, course) {
   await q('SELECT pg_advisory_xact_lock(727001)');
-  for (const statement of STATEMENTS) await q(statement);
+  for (const statement of [...STATEMENTS, ...V3_STATEMENTS]) await q(statement);
   await q('INSERT INTO schema_migrations (id) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING', [
     MIGRATIONS,
   ]);
@@ -204,4 +178,5 @@ export async function ensureSchema(q) {
       [lang.code, lang.name, lang.nativeName, lang.isRtl, lang.ttsLocale, lang.description],
     );
   }
+  await resetCourseOnce(q, course);
 }

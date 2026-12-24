@@ -54,16 +54,16 @@ data class LessonItemDto(
 
 @Serializable
 data class GuidebookRuleDto(
-    val title: String,
-    val explanation: String,
-    val exampleTarget: String,
+    val title: String = "",
+    val explanation: String = "",
+    val exampleTarget: String = "",
     val exampleTransliteration: String? = null,
-    val exampleEnglish: String,
+    val exampleEnglish: String = "",
 )
 
 @Serializable
 data class ChapterGuidebookDto(
-    val summary: String,
+    val summary: String = "",
     val rules: List<GuidebookRuleDto> = emptyList(),
 )
 
@@ -105,9 +105,9 @@ data class SentenceGlossDto(
 @Serializable
 data class DialogueTurnDto(
     val speaker: String,
-    val targetLine: String,
+    val targetLine: String = "",
     val transliteration: String? = null,
-    val englishLine: String,
+    val englishLine: String = "",
     val promptGloss: SentenceGlossDto? = null,
 )
 
@@ -120,8 +120,8 @@ data class MatchPairDto(
 
 @Serializable
 data class MistakeCandidateDto(
-    val tokenIndex: Int,
-    val text: String,
+    val tokenIndex: Int = 0,
+    val text: String = "",
     val isWrong: Boolean = false,
 )
 
@@ -137,8 +137,8 @@ data class QuestionGuideDto(
 data class ExerciseDto(
     val id: String,
     val type: String,
-    val instruction: String,
-    val prompt: String,
+    val instruction: String = "",
+    val prompt: String = "",
     val promptLanguage: String = "",
     val answerLanguage: String = "",
     val direction: String = "TARGET_TO_ENGLISH",
@@ -152,7 +152,7 @@ data class ExerciseDto(
     val wordBank: List<String> = emptyList(),
     val pairs: List<MatchPairDto> = emptyList(),
     val dialogue: List<DialogueTurnDto> = emptyList(),
-    val correctAnswer: String,
+    val correctAnswer: String = "",
     val acceptedAnswers: List<String> = emptyList(),
     val grammarNote: String? = null,
     val newWordTarget: String? = null,
@@ -175,6 +175,8 @@ data class ExerciseDto(
     val mistakeSentenceTokens: List<MistakeCandidateDto> = emptyList(),
     val questionGuide: QuestionGuideDto? = null,
     val taughtWords: List<String> = emptyList(),
+    /** What a listening or reading line means. Shown after answering, never before. */
+    val englishHint: String? = null,
 ) {
     fun resolvedPrompt(): String = promptText.ifBlank { prompt }
     fun resolvedInstruction(): String = promptInstruction.ifBlank { instruction }
@@ -188,8 +190,8 @@ data class LessonDetailDto(
     val enrollmentId: String,
     val languageCode: String,
     val languageName: String,
-    val nativeName: String,
-    val isRtl: Boolean,
+    val nativeName: String = "",
+    val isRtl: Boolean = false,
     val ttsLocale: String,
     val difficulty: String,
     val chapterNumber: Int,
@@ -198,12 +200,12 @@ data class LessonDetailDto(
     val cefrLevel: String,
     val lessonNumber: Int,
     val sectionNumber: Int,
-    val lessonTitle: String,
-    val focusArea: String,
+    val lessonTitle: String = "",
+    val focusArea: String = "",
     val lessonArchetype: String = "MIXED_PRACTICE",
     val microTopic: String = "",
-    val guidebook: ChapterGuidebookDto,
-    val exercises: List<ExerciseDto>,
+    val guidebook: ChapterGuidebookDto = ChapterGuidebookDto(),
+    val exercises: List<ExerciseDto> = emptyList(),
 )
 
 @Serializable
@@ -241,33 +243,7 @@ data class CompleteLessonResponseDto(
     val accuracyPercent: Int = 100,
     val performanceTier: String = "SOLID",
     val commentaryMessage: String = "Keep rolling!",
-)
-
-@Serializable
-data class ExplainMistakeRequestDto(
-    val languageName: String,
-    val promptText: String,
-    val userAnswer: String,
-    val correctAnswer: String,
-    val grammarNote: String? = null,
-)
-
-@Serializable
-data class ExplainMistakeResponseDto(
-    val explanation: String,
-)
-
-@Serializable
-data class ExtendCurriculumRequestDto(
-    val enrollmentId: String,
-)
-
-@Serializable
-data class ExtendCurriculumResponseDto(
-    val newTotalChaptersUnlocked: Int,
-    val addedFrom: Int,
-    val addedTo: Int,
-    val activeEnrollment: EnrollmentDto? = null,
+    val rewards: LessonRewardsDto = LessonRewardsDto(),
 )
 
 @Serializable

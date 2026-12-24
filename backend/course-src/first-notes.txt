@@ -1,0 +1,12 @@
+# When and why to use the first words that carry no grammar: English core word = note for its card.
+hello = Say it when you meet someone. It fits almost any time and any person.
+yes = Use it to agree or to accept something. Alone it is a full answer; before a sentence a short pause follows it.
+no = Use it to disagree or to refuse. Add your word for “thank you” and it sounds friendly.
+thank you = Say it when someone gives you something or helps you. You can add the person’s name after it.
+please = Add it to every request. Without it, a request can sound like an order.
+goodbye = Say it when you leave or when someone else leaves. Add the person’s name or when you will meet again.
+sorry = Say it when you made a mistake, or to get someone’s attention politely.
+I = Use it when you speak about yourself.
+you = Use it for the person you are talking to.
+he = Use it for a man or a boy when you do not want to repeat his name.
+she = Use it for a woman or a girl when you do not want to repeat her name.

@@ -1,5 +1,9 @@
 package com.openword.app.ui.components
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.openword.app.core.audio.LocalSounds
+import com.openword.app.core.audio.Sound
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -62,8 +66,11 @@ fun TactileSurface(
     depth: Dp = 4.dp,
     role: Role = Role.Button,
     contentAlignment: Alignment = Alignment.Center,
+    sound: Sound? = Sound.TAP,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val sounds = LocalSounds.current
+    val haptics = LocalHapticFeedback.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val sink by animateDpAsState(
@@ -78,7 +85,11 @@ fun TactileSurface(
                 indication = null,
                 enabled = enabled,
                 role = role,
-                onClick = onClick,
+                onClick = {
+                    sound?.let { sounds?.play(it) }
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
             )
             .drawBehind {
                 val drop = depth.toPx()
@@ -113,6 +124,7 @@ fun TactileButton(
     color: Color = LocalOpenWordColors.current.cyan,
     contentColor: Color = LocalOpenWordColors.current.bgPrimary,
     icon: ImageVector? = null,
+    sound: Sound? = Sound.TAP,
 ) {
     val colors = LocalOpenWordColors.current
     val isActive = enabled || isLoading
@@ -123,6 +135,7 @@ fun TactileButton(
         enabled = enabled && !isLoading,
         color = face,
         edgeColor = face.edge(),
+        sound = sound,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp),

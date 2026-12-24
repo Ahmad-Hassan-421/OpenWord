@@ -1,9 +1,8 @@
 import { flag, integer, list, object, text } from './schemaTypes.js';
 
 /** Bump when the lesson format changes: stored lessons with an older version are generated again. */
-export const CACHE_SCHEMA_VERSION = 4;
-export const LESSONS_PER_CHAPTER = 15;
-export const INITIAL_CHAPTERS = 500;
+export const CACHE_SCHEMA_VERSION = 5;
+export const LESSONS_PER_CHAPTER = 10;
 export const DIFFICULTIES = ['beginner', 'intermediate', 'advanced', 'fluent'];
 
 const guidebook = object({
@@ -76,6 +75,8 @@ const exercise = object({
   correctAnswer: text(''),
   acceptedAnswers: list(text()),
   grammarNote: text(null),
+  /** What a sentence in the target language means, for exercises that show no translation themselves. */
+  englishHint: text(null),
   newWordTarget: text(null),
   newWordTransliteration: text(null),
   newWordMeaning: text(null),
@@ -107,30 +108,7 @@ const lessonPayload = object({
   exercises: list(exercise),
 });
 
-const chapterPlan = object({
-  chapterNumber: integer(),
-  themeTitle: text(),
-  description: text(),
-  vocabCluster: list(text()),
-  lessons: list(
-    object({
-      lessonNumber: integer(),
-      title: text(),
-      microTopic: text(),
-      archetype: text(),
-      targetWords: list(text()),
-    }),
-  ),
-});
-
-/** Ten consecutive chapters that were planned together. */
-const unitBlueprint = object({
-  blockStartChapter: integer(),
-  blockEndChapter: integer(),
-  chapters: list(chapterPlan),
-});
-
-export { chapterPlan, exercise, guidebook, lessonPayload, unitBlueprint };
+export { exercise, guidebook, lessonPayload };
 
 /** AI output fills either the old or the new name of these fields. */
 export const promptOf = (ex) => ex.promptText.trim() || ex.prompt.trim();

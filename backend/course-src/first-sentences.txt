@@ -1,0 +1,123 @@
+# Hand-written sentences for the first three chapters, so that a course starts with short sentences
+# that use words from the same lessons. "-" means that the sentence does not work in that language.
+# en | de | es | fr | it | pt | ja | zh   (ja and zh: a space between the words)
+## hello
+Hello, Anna! | Hallo, Anna! | ¡Hola, Anna! | Bonjour, Anna ! | Ciao, Anna! | Olá, Anna! | こんにちは 、 アンナ さん 。 | 你好 ， 安娜 ！
+Hello, I am Tom. | Hallo, ich bin Tom. | Hola, soy Tom. | Bonjour, je suis Tom. | Ciao, sono Tom. | Olá, eu sou Tom. | こんにちは 、 トム です 。 | 你好 ， 我 是 汤姆 。
+Hello, how are you? | Hallo, wie geht es dir? | Hola, ¿cómo estás? | Bonjour, comment vas-tu ? | Ciao, come stai? | Olá, como você está? | こんにちは 、 お元気 です か 。 | 你好 ， 你 好 吗 ？
+## yes
+Yes, I am Anna. | Ja, ich bin Anna. | Sí, soy Anna. | Oui, je suis Anna. | Sì, sono Anna. | Sim, eu sou Anna. | はい 、 アンナ です 。 | 是 ， 我 是 安娜 。
+Yes, thank you. | Ja, danke. | Sí, gracias. | Oui, merci. | Sì, grazie. | Sim, obrigado. | はい 、 ありがとう 。 | 是 ， 谢谢 。
+Yes, it is good. | Ja, es ist gut. | Sí, es bueno. | Oui, c'est bon. | Sì, è buono. | Sim, é bom. | はい 、 それ は いい です 。 | 是 ， 它 很 好 。
+## no
+No, thank you. | Nein, danke. | No, gracias. | Non, merci. | No, grazie. | Não, obrigado. | いいえ 、 結構 です 。 | 不 ， 谢谢 。
+No, I am not Tom. | Nein, ich bin nicht Tom. | No, no soy Tom. | Non, je ne suis pas Tom. | No, non sono Tom. | Não, eu não sou Tom. | いいえ 、 トム では ありません 。 | 不 ， 我 不 是 汤姆 。
+No, it is not good. | Nein, es ist nicht gut. | No, no es bueno. | Non, ce n'est pas bon. | No, non è buono. | Não, não é bom. | いいえ 、 よくない です 。 | 不 ， 它 不 好 。
+## thank you
+Thank you, Anna. | Danke, Anna. | Gracias, Anna. | Merci, Anna. | Grazie, Anna. | Obrigado, Anna. | ありがとう 、 アンナ さん 。 | 谢谢 ， 安娜 。
+Thank you, goodbye! | Danke, auf Wiedersehen! | ¡Gracias, adiós! | Merci, au revoir ! | Grazie, arrivederci! | Obrigado, tchau! | ありがとう 、 さようなら 。 | 谢谢 ， 再见 ！
+I am fine, thank you. | Mir geht es gut, danke. | Estoy bien, gracias. | Je vais bien, merci. | Sto bene, grazie. | Estou bem, obrigado. | 元気 です 、 ありがとう 。 | 我 很 好 ， 谢谢 。
+## please
+Yes, please. | Ja, bitte. | Sí, por favor. | Oui, s'il vous plaît. | Sì, per favore. | Sim, por favor. | はい 、 お願いします 。 | -
+Water, please. | Wasser, bitte. | Agua, por favor. | De l'eau, s'il vous plaît. | Acqua, per favore. | Água, por favor. | 水 を お願いします 。 | -
+Please wait. | Bitte warten Sie. | Espere, por favor. | Attendez, s'il vous plaît. | Aspetti, per favore. | Espere, por favor. | - | 请 等 一下 。
+Once more, please. | - | - | - | - | - | もう一度 お願いします 。 | -
+Please come in. | - | - | - | - | - | - | 请 进 。
+Please sit down. | - | - | - | - | - | - | 请 坐 。
+## goodbye
+Goodbye, Tom. | Auf Wiedersehen, Tom. | Adiós, Tom. | Au revoir, Tom. | Arrivederci, Tom. | Tchau, Tom. | さようなら 、 トム さん 。 | 再见 ， 汤姆 。
+Goodbye, see you tomorrow! | Auf Wiedersehen, bis morgen! | ¡Adiós, hasta mañana! | Au revoir, à demain ! | Arrivederci, a domani! | Tchau, até amanhã! | さようなら 、 また 明日 。 | 再见 ， 明天 见 ！
+Goodbye and thank you. | Auf Wiedersehen und danke. | Adiós y gracias. | Au revoir et merci. | Arrivederci e grazie. | Tchau e obrigado. | - | -
+Goodbye, take care. | - | - | - | - | - | さようなら 、 お元気 で 。 | -
+Goodbye, my friend. | - | - | - | - | - | - | 再见 ， 我 的 朋友 。
+## sorry
+Sorry, Anna. | Entschuldigung, Anna. | Perdón, Anna. | Pardon, Anna. | Scusa, Anna. | Desculpe, Anna. | ごめんなさい 、 アンナ さん 。 | 对不起 ， 安娜 。
+Sorry, I am late. | Entschuldigung, ich bin spät dran. | Perdón, llego tarde. | Pardon, je suis en retard. | Scusa, sono in ritardo. | Desculpe, estou atrasado. | 遅れて 、 ごめんなさい 。 | 对不起 ， 我 迟到 了 。
+No, sorry. | Nein, Entschuldigung. | No, perdón. | Non, pardon. | No, scusa. | Não, desculpe. | いいえ 、 ごめんなさい 。 | 不 ， 对不起 。
+## good
+That is good. | Das ist gut. | Eso es bueno. | C'est bon. | Questo è buono. | Isso é bom. | それ は いい です 。 | 这 很 好 。
+The water is good. | Das Wasser ist gut. | El agua es buena. | L'eau est bonne. | L'acqua è buona. | A água é boa. | - | 水 很 好 。
+Anna is a good friend. | Anna ist eine gute Freundin. | Anna es una buena amiga. | Anna est une bonne amie. | Anna è una buona amica. | Anna é uma boa amiga. | アンナ さん は いい 友達 です 。 | 安娜 是 一 个 好 朋友 。
+The weather is good today. | - | - | - | - | - | 今日 は いい 天気 です 。 | -
+## I
+I am Anna. | Ich bin Anna. | Yo soy Anna. | Je suis Anna. | Io sono Anna. | Eu sou Anna. | 私 は アンナ です 。 | 我 是 安娜 。
+I drink water. | Ich trinke Wasser. | Yo bebo agua. | Je bois de l'eau. | Io bevo acqua. | Eu bebo água. | 私 は 水 を 飲みます 。 | 我 喝 水 。
+I am a student. | Ich bin Student. | Yo soy estudiante. | Je suis étudiant. | Io sono studente. | Eu sou estudante. | 私 は 学生 です 。 | 我 是 学生 。
+## you
+You are my friend. | Du bist mein Freund. | Tú eres mi amigo. | Tu es mon ami. | Tu sei mio amico. | Você é meu amigo. | あなた は 私 の 友達 です 。 | 你 是 我 的 朋友 。
+Are you Tom? | Bist du Tom? | ¿Tú eres Tom? | Tu es Tom ? | Tu sei Tom? | Você é Tom? | あなた は トム さん です か 。 | 你 是 汤姆 吗 ？
+You speak English. | Du sprichst Englisch. | Tú hablas inglés. | Tu parles anglais. | Tu parli inglese. | Você fala inglês. | あなた は 英語 を 話します 。 | 你 说 英语 。
+## he
+He is tall. | Er ist groß. | Él es alto. | Il est grand. | Lui è alto. | Ele é alto. | 彼 は 背 が 高い です 。 | 他 很 高 。
+He is at home. | Er ist zu Hause. | Él está en casa. | Il est à la maison. | Lui è a casa. | Ele está em casa. | 彼 は 家 に います 。 | 他 在 家 。
+He is not here. | Er ist nicht hier. | Él no está aquí. | Il n'est pas ici. | Lui non è qui. | Ele não está aqui. | 彼 は ここ に いません 。 | 他 不 在 这里 。
+## she
+She is tired. | Sie ist müde. | Ella está cansada. | Elle est fatiguée. | Lei è stanca. | Ela está cansada. | 彼女 は 疲れて います 。 | 她 很 累 。
+She is a teacher. | Sie ist Lehrerin. | Ella es profesora. | Elle est professeure. | Lei è insegnante. | Ela é professora. | 彼女 は 先生 です 。 | 她 是 老师 。
+She lives here. | Sie wohnt hier. | Ella vive aquí. | Elle habite ici. | Lei abita qui. | Ela mora aqui. | 彼女 は ここ に 住んで います 。 | 她 住 在 这里 。
+## name
+My name is Anna. | Mein Name ist Anna. | Mi nombre es Anna. | Mon nom est Anna. | Il mio nome è Anna. | Meu nome é Anna. | 私 の 名前 は アンナ です 。 | 我 的 名字 是 安娜 。
+What is your name? | Wie ist dein Name? | ¿Cuál es tu nombre? | Quel est ton nom ? | Qual è il tuo nome? | Qual é o seu nome? | あなた の 名前 は 何 です か 。 | 你 的 名字 是 什么 ？
+His name is Tom. | Sein Name ist Tom. | Su nombre es Tom. | Son nom est Tom. | Il suo nome è Tom. | O nome dele é Tom. | 彼 の 名前 は トム です 。 | 他 的 名字 是 汤姆 。
+## man
+The man is tall. | Der Mann ist groß. | El hombre es alto. | L'homme est grand. | L'uomo è alto. | O homem é alto. | その 男 は 背 が 高い です 。 | 那 个 男人 很 高 。
+The man drinks coffee. | Der Mann trinkt Kaffee. | El hombre bebe café. | L'homme boit du café. | L'uomo beve caffè. | O homem bebe café. | その 男 は コーヒー を 飲みます 。 | 那 个 男人 喝 咖啡 。
+Who is this man? | Wer ist dieser Mann? | ¿Quién es este hombre? | Qui est cet homme ? | Chi è quest'uomo? | Quem é este homem? | この 男 は 誰 です か 。 | 这 个 男人 是 谁 ？
+## woman
+The woman is young. | Die Frau ist jung. | La mujer es joven. | La femme est jeune. | La donna è giovane. | A mulher é jovem. | その 女 は 若い です 。 | 那 个 女人 很 年轻 。
+The woman reads a book. | Die Frau liest ein Buch. | La mujer lee un libro. | La femme lit un livre. | La donna legge un libro. | A mulher lê um livro. | その 女 は 本 を 読みます 。 | 那 个 女人 看 书 。
+I know the woman. | Ich kenne die Frau. | Conozco a la mujer. | Je connais la femme. | Conosco la donna. | Eu conheço a mulher. | 私 は その 女 を 知って います 。 | 我 认识 那 个 女人 。
+## child
+The child is small. | Das Kind ist klein. | El niño es pequeño. | L'enfant est petit. | Il bambino è piccolo. | A criança é pequena. | 子供 は 小さい です 。 | 孩子 很 小 。
+The child is sleeping. | Das Kind schläft. | El niño duerme. | L'enfant dort. | Il bambino dorme. | A criança dorme. | 子供 は 寝て います 。 | 孩子 在 睡觉 。
+The child drinks milk. | Das Kind trinkt Milch. | El niño bebe leche. | L'enfant boit du lait. | Il bambino beve latte. | A criança bebe leite. | 子供 は 牛乳 を 飲みます 。 | 孩子 喝 牛奶 。
+## mother
+My mother is at home. | Meine Mutter ist zu Hause. | Mi madre está en casa. | Ma mère est à la maison. | Mia madre è a casa. | Minha mãe está em casa. | 母 は 家 に います 。 | 我 的 妈妈 在 家 。
+My mother is a teacher. | Meine Mutter ist Lehrerin. | Mi madre es profesora. | Ma mère est professeure. | Mia madre è insegnante. | Minha mãe é professora. | 母 は 先生 です 。 | 我 的 妈妈 是 老师 。
+This is my mother. | Das ist meine Mutter. | Esta es mi madre. | C'est ma mère. | Questa è mia madre. | Esta é minha mãe. | これ は 私 の 母 です 。 | 这 是 我 的 妈妈 。
+## father
+My father is working. | Mein Vater arbeitet. | Mi padre está trabajando. | Mon père travaille. | Mio padre lavora. | Meu pai está trabalhando. | 父 は 働いて います 。 | 我 的 爸爸 在 工作 。
+My father drinks tea. | Mein Vater trinkt Tee. | Mi padre bebe té. | Mon père boit du thé. | Mio padre beve tè. | Meu pai bebe chá. | 父 は お茶 を 飲みます 。 | 我 的 爸爸 喝 茶 。
+Where is your father? | Wo ist dein Vater? | ¿Dónde está tu padre? | Où est ton père ? | Dov'è tuo padre? | Onde está seu pai? | - | 你 的 爸爸 在 哪里 ？
+My father is tall. | - | - | - | - | - | 父 は 背 が 高い です 。 | -
+## brother
+I have a brother. | Ich habe einen Bruder. | Tengo un hermano. | J'ai un frère. | Ho un fratello. | Eu tenho um irmão. | 私 は 兄 が います 。 | 我 有 一 个 哥哥 。
+My brother is tall. | Mein Bruder ist groß. | Mi hermano es alto. | Mon frère est grand. | Mio fratello è alto. | Meu irmão é alto. | 兄 は 背 が 高い です 。 | 我 的 哥哥 很 高 。
+My brother is a student. | Mein Bruder ist Student. | Mi hermano es estudiante. | Mon frère est étudiant. | Mio fratello è studente. | Meu irmão é estudante. | 兄 は 学生 です 。 | 我 的 哥哥 是 学生 。
+## sister
+I have a sister. | Ich habe eine Schwester. | Tengo una hermana. | J'ai une sœur. | Ho una sorella. | Eu tenho uma irmã. | 私 は 姉 が います 。 | 我 有 一 个 姐姐 。
+My sister is at school. | Meine Schwester ist in der Schule. | Mi hermana está en la escuela. | Ma sœur est à l'école. | Mia sorella è a scuola. | Minha irmã está na escola. | 姉 は 学校 に います 。 | 我 的 姐姐 在 学校 。
+My sister reads a book. | Meine Schwester liest ein Buch. | Mi hermana lee un libro. | Ma sœur lit un livre. | Mia sorella legge un libro. | Minha irmã lê um livro. | 姉 は 本 を 読みます 。 | 我 的 姐姐 看 书 。
+## family
+This is my family. | Das ist meine Familie. | Esta es mi familia. | C'est ma famille. | Questa è la mia famiglia. | Esta é minha família. | これ は 私 の 家族 です 。 | 这 是 我 的 家 。
+My family is big. | Meine Familie ist groß. | Mi familia es grande. | Ma famille est grande. | La mia famiglia è grande. | Minha família é grande. | - | 我 的 家 很 大 。
+I love my family. | Ich liebe meine Familie. | Amo a mi familia. | J'aime ma famille. | Amo la mia famiglia. | Eu amo minha família. | 私 は 家族 を 愛して います 。 | 我 爱 我 的 家 。
+My family is well. | - | - | - | - | - | 家族 は 元気 です 。 | -
+## friend
+Tom is my friend. | Tom ist mein Freund. | Tom es mi amigo. | Tom est mon ami. | Tom è mio amico. | Tom é meu amigo. | トム さん は 私 の 友達 です 。 | 汤姆 是 我 的 朋友 。
+I have a friend. | Ich habe einen Freund. | Tengo un amigo. | J'ai un ami. | Ho un amico. | Eu tenho um amigo. | 私 は 友達 が います 。 | 我 有 一 个 朋友 。
+Where is your friend? | Wo ist dein Freund? | ¿Dónde está tu amigo? | Où est ton ami ? | Dov'è il tuo amico? | Onde está seu amigo? | あなた の 友達 は どこ です か 。 | 你 的 朋友 在 哪里 ？
+## son
+My son is small. | Mein Sohn ist klein. | Mi hijo es pequeño. | Mon fils est petit. | Mio figlio è piccolo. | Meu filho é pequeno. | 息子 は 小さい です 。 | 我 的 儿子 很 小 。
+He has a son. | Er hat einen Sohn. | Él tiene un hijo. | Il a un fils. | Lui ha un figlio. | Ele tem um filho. | 彼 は 息子 が います 。 | 他 有 一 个 儿子 。
+My son drinks milk. | Mein Sohn trinkt Milch. | Mi hijo bebe leche. | Mon fils boit du lait. | Mio figlio beve latte. | Meu filho bebe leite. | 息子 は 牛乳 を 飲みます 。 | 我 的 儿子 喝 牛奶 。
+## daughter
+I have a daughter. | Ich habe eine Tochter. | Tengo una hija. | J'ai une fille. | Ho una figlia. | Eu tenho uma filha. | 私 は 娘 が います 。 | 我 有 一 个 女儿 。
+My daughter is sleeping. | Meine Tochter schläft. | Mi hija duerme. | Ma fille dort. | Mia figlia dorme. | Minha filha dorme. | 娘 は 寝て います 。 | 我 的 女儿 在 睡觉 。
+My daughter is at school. | Meine Tochter ist in der Schule. | Mi hija está en la escuela. | Ma fille est à l'école. | Mia figlia è a scuola. | Minha filha está na escola. | 娘 は 学校 に います 。 | 我 的 女儿 在 学校 。
+## words ja
+アンナ=Anna=anna; トム=Tom=tomu; さん=(polite after a name)=san; お元気=well, healthy=o-genki; 元気=well, healthy=genki; か=(question marker)=ka; それ=that=sore; 結構=fine, no need=kekkō; では=(with ありません: is not)=de wa; ありません=is not=arimasen; よくない=not good=yokunai; を=(object marker)=o; もう一度=once more=mō ichido; また=again=mata; 明日=tomorrow=ashita; で=with, in=de; 遅れて=being late=okurete; 友達=friend=tomodachi; 今日=today=kyō; 天気=weather=tenki; 学生=student=gakusei; 飲みます=drink=nomimasu; 水=water=mizu; の=(belongs to)='s=no; 英語=English=eigo; 話します=speak=hanashimasu; 背=height=se; が=(subject marker)=ga; 高い=tall, high=takai; 家=house, home=ie; に=in, at=ni; います=to be (living things)=imasu; いません=is not there=imasen; ここ=here=koko; 疲れて=tired=tsukarete; 先生=teacher=sensei; 住んで=living=sunde; 何=what=nan; その=that=sono; この=this=kono; コーヒー=coffee=kōhī; 誰=who=dare; 若い=young=wakai; 本=book=hon; 読みます=read=yomimasu; 知って=knowing=shitte; 小さい=small=chiisai; 寝て=sleeping=nete; 牛乳=milk=gyūnyū; これ=this=kore; 働いて=working=hataraite; お茶=tea=ocha; 学校=school=gakkō; 愛して=loving=aishite; どこ=where=doko; は=(topic marker)=wa; です=am, is, are=desu; 私=I=watashi
+## words zh
+安娜=Anna=Ānnà; 汤姆=Tom=Tāngmǔ; 吗=(question marker)=ma; 是=to be, yes=shì; 它=it=tā; 很=very=hěn; 等=to wait=děng; 一下=a moment=yíxià; 进=to enter=jìn; 坐=to sit=zuò; 明天=tomorrow=míngtiān; 见=to see, to meet=jiàn; 的=(belongs to)=de; 朋友=friend=péngyou; 迟到=to be late=chídào; 了=(it is done)=le; 这=this=zhè; 水=water=shuǐ; 一=one=yí; 个=(counting word)=gè; 喝=to drink=hē; 学生=student=xuésheng; 说=to speak=shuō; 英语=English=Yīngyǔ; 高=tall=gāo; 在=to be at, doing=zài; 家=home, family=jiā; 这里=here=zhèlǐ; 累=tired=lèi; 老师=teacher=lǎoshī; 住=to live=zhù; 什么=what=shénme; 那=that=nà; 咖啡=coffee=kāfēi; 谁=who=shuí; 年轻=young=niánqīng; 看=to look, to read=kàn; 书=book=shū; 认识=to know=rènshi; 小=small=xiǎo; 睡觉=to sleep=shuìjiào; 牛奶=milk=niúnǎi; 工作=to work=gōngzuò; 茶=tea=chá; 哪里=where=nǎlǐ; 有=to have=yǒu; 学校=school=xuéxiào; 大=big=dà; 爱=to love=ài; 儿子=son=érzi; 女儿=daughter=nǚ'ér; 我=I=wǒ; 你=you=nǐ; 他=he=tā; 她=she=tā; 不=not=bù; 妈妈=mother=māma; 爸爸=father=bàba; 哥哥=older brother=gēge; 姐姐=older sister=jiějie; 名字=name=míngzi; 男人=man=nánrén; 女人=woman=nǚrén; 孩子=child=háizi
+## words en
+anna=a name; tom=a name; thank=to say that you are happy about help; fine=well, not sick; late=after the right time; student=a person who learns at a school; speak=to talk; english=the language of England; tall=high, not short; home=the place where you live; here=in this place; tired=you need sleep; teacher=a person who helps others learn; lives=has a home; his=of that man; young=not old; reads=looks at words and understands them; book=many pages with words; small=not big; sleeping=resting with closed eyes; working=doing a job
+## words de
+anna=Anna; tom=Tom; wiedersehen=seeing again; warten=wait; bis=until; spät=late; dran=(ich bin spät dran: I am late); freundin=friend (woman); student=student; sprichst=speak; englisch=English; lehrerin=teacher (woman); wohnt=lives; jung=young; liest=reads; buch=book; kenne=know; schläft=sleeps; arbeitet=works
+## words es
+anna=Anna; tom=Tom; bien=well; favor=favour; espere=wait; llego=arrive; tarde=late; buena=good; amiga=friend (woman); bebo=drink; estudiante=student; hablas=speak; alto=tall; aquí=here; profesora=teacher (woman); vive=lives; joven=young; lee=reads; libro=book; conozco=know; duerme=sleeps; trabajando=working; escuela=school
+## words fr
+anna=Anna; tom=Tom; comment=how; vas-tu=are you (doing); c'est=it is; n'est=is not; bien=well; s'il=if it; l'eau=the water; retard=delay (en retard: late); amie=friend (woman); attendez=wait; étudiant=student; parles=speak; anglais=English; ici=here; fatiguée=tired; professeure=teacher (woman); habite=lives; l'homme=the man; boit=drinks; jeune=young; livre=book; connais=know; l'enfant=the child; dort=sleeps; travaille=works; où=where; j'ai=I have; l'école=the school; j'aime=I love
+## words it
+anna=Anna; tom=Tom; arrivederci=goodbye; bene=well; favore=favour; aspetti=wait; ritardo=delay (in ritardo: late); l'acqua=the water; amica=friend (woman); studente=student; parli=speak; inglese=English; alto=tall; qui=here; stanca=tired; insegnante=teacher; abita=lives; qual=which, what; l'uomo=the man; beve=drinks; quest'uomo=this man; giovane=young; legge=reads; libro=book; conosco=know; piccolo=small; dorme=sleeps; lavora=works; dov'è=where is; scuola=school; amo=love
+## words pt
+anna=Anna; tom=Tom; bem=well; espere=wait; atrasado=late; amiga=friend (woman); bebo=drink; estudante=student; fala=speak; inglês=English; alto=tall; professora=teacher (woman); mora=lives; jovem=young; lê=reads; livro=book; conheço=know; dorme=sleeps; trabalhando=working; onde=where; escola=school

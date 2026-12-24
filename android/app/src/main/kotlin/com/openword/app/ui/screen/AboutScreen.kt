@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -31,12 +33,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openword.app.R
 import com.openword.app.core.config.AppConfig
+import com.openword.app.ui.components.MenuRow
+import com.openword.app.ui.components.SoftCard
 import com.openword.app.ui.theme.LocalOpenWordColors
+
+
 
 private val supportedLanguageNames = listOf(
     "English",
@@ -57,6 +64,7 @@ fun AboutScreen(
     onBack: () -> Unit,
 ) {
     val colors = LocalOpenWordColors.current
+    val uriHandler = LocalUriHandler.current
 
     Column(
         modifier = Modifier
@@ -108,7 +116,7 @@ fun AboutScreen(
                     color = colors.cyan,
                 )
                 Text(
-                    text = "OpenWord combines Duolingo-grade habit loops and structured 5+1 grammar mastery with Google Gemini AI personalization—without paywalls or health bars.",
+                    text = "Learn a few words, then use them in real sentences. Listen, read and speak as often as you like, free and without limits.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -126,7 +134,7 @@ fun AboutScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "All 10 Supported Languages",
+                    text = "Our 10 languages",
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.amber,
                 )
@@ -148,6 +156,29 @@ fun AboutScreen(
                     }
                 }
             }
+        }
+
+        SoftCard {
+            Text("Thank you", style = MaterialTheme.typography.titleLarge, color = colors.amber)
+            Text(
+                text = "The lessons stand on the work of volunteers. We shortened, selected and arranged it for this course.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+            MenuRow(
+                icon = Icons.Rounded.ChatBubbleOutline,
+                color = colors.cyan,
+                title = "Tatoeba",
+                subtitle = "Example sentences and translations from tatoeba.org, licence CC BY 2.0 FR",
+                onClick = { uriHandler.openUri("https://creativecommons.org/licenses/by/2.0/fr/") },
+            )
+            MenuRow(
+                icon = Icons.Rounded.AutoStories,
+                color = colors.emerald,
+                title = "Wiktionary",
+                subtitle = "Word meanings and forms from wiktionary.org by way of kaikki.org, licence CC BY-SA 4.0",
+                onClick = { uriHandler.openUri("https://creativecommons.org/licenses/by-sa/4.0/") },
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))

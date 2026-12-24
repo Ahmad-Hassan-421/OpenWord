@@ -123,13 +123,16 @@ jobs:
           name: OpenWord ${{ steps.meta.outputs.tag }}
           body: |
             OpenWord Android release (${{ steps.meta.outputs.tag }}).
-            New in v2.3.0:
-            - Daily quests with an XP goal
-            - New learning trail, buttons and animations
-            - Words and listening questions play by themselves, and you can skip listening when you can't listen
-            - A finished lesson is never lost: if saving fails, save it again
-            - The keyboard no longer changes the words you type
-            - OpenWord opens faster and no longer signs you out while the server wakes up
-            - New versions are offered when you open the app
+            New in v3.0.0:
+            - A completely new course: learn a few words, then use them in full sentences with the grammar explained. Everyone starts again at lesson 1
+            - Listening, reading, stories, speaking and review in every level
+            - Meet Atlas the Night Explorer, who joins you on every screen
+            - Earn a puzzle piece with every new lesson. 9 pieces make an avatar, and you can build your own in the editor
+            - Weekly leagues from Bronze to Diamond
+            - Community: share your achievements, avatars and league, and like what others post
+            - 32 achievements, some of them very hard to get, and gift boxes
+            - New lesson screen, animations everywhere, louder and new sounds
+            - Tidier profile and settings
+            - Sign-in and sign-up tell you exactly what is wrong
           files: ${{ steps.meta.outputs.apk_path }}
           make_latest: true

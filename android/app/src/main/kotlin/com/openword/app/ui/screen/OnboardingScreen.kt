@@ -38,7 +38,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,10 +60,14 @@ import androidx.compose.ui.unit.dp
 import com.openword.app.R
 import com.openword.app.core.model.LanguageDto
 import com.openword.app.core.permissions.rememberGalleryPermissionHandler
+import com.openword.app.ui.art.AtlasMood
+import com.openword.app.ui.components.AtlasSays
 import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.OpenWordTextField
 import com.openword.app.ui.theme.LocalOpenWordColors
 import com.openword.app.ui.viewmodel.UsernameCheckState
+
+
 
 private data class DifficultyOption(
     val id: String,
@@ -77,26 +80,26 @@ private val difficultyOptions = listOf(
     DifficultyOption(
         id = "beginner",
         title = "Beginner",
-        cefrRange = "A1 → C1",
-        description = "Start from scripts, pronunciation, and survival phrases across 500 progressive levels.",
+        cefrRange = "From zero",
+        description = "Start with the most useful words and your first short sentences.",
     ),
     DifficultyOption(
         id = "intermediate",
         title = "Intermediate",
-        cefrRange = "B1 → C2",
-        description = "Skip basics. Jump into real conversations, idioms, and workplace fluency.",
+        cefrRange = "I know the basics",
+        description = "Skip the first steps and go on with everyday conversations.",
     ),
     DifficultyOption(
         id = "advanced",
         title = "Advanced",
-        cefrRange = "C1 → C2+",
-        description = "Master formal vs. casual registers, native-speed listening, and nuanced expression.",
+        cefrRange = "I can hold a conversation",
+        description = "Longer sentences, rarer words and finer grammar.",
     ),
     DifficultyOption(
         id = "fluent",
-        title = "Fluent Speaker",
-        cefrRange = "C2+ Mastery",
-        description = "Refine executive eloquence, regional dialects, literature, and cultural subtext.",
+        title = "Fluent",
+        cefrRange = "I speak it well",
+        description = "The hardest part of the course, to polish what you know.",
     ),
 )
 
@@ -215,17 +218,26 @@ fun OnboardingScreen(
             }
         }
 
+        AtlasSays(
+            mood = if (step == 1) AtlasMood.WELCOME else AtlasMood.CHEER,
+            text = when (step) {
+                1 -> "Welcome aboard! What should I call you?"
+                2 -> "Where shall we travel first?"
+                else -> "Great choice! Where do we begin?"
+            },
+        )
+
         ErrorBanner(errorMessage)
 
         when (step) {
             1 -> {
                 Text(
-                    text = "Set Up Your Learner Identity",
+                    text = "Who are you?",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "Choose your Display Name for inside the app and a unique @username for friends.",
+                    text = "Pick a name and a username of your own. You can earn avatars later.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -345,18 +357,18 @@ fun OnboardingScreen(
                     ),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Text("Continue to Languages", fontWeight = FontWeight.Bold)
+                    Text("Continue", fontWeight = FontWeight.Bold)
                 }
             }
 
             2 -> {
                 Text(
-                    text = "Pick Your First Language",
+                    text = "What do you want to speak?",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "You can add and learn all 10 languages simultaneously anytime from Settings.",
+                    text = "You can add more languages whenever you like.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -442,18 +454,18 @@ fun OnboardingScreen(
                     ),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Text("Choose Proficiency Tier", fontWeight = FontWeight.Bold)
+                    Text("Continue", fontWeight = FontWeight.Bold)
                 }
             }
 
             else -> {
                 Text(
-                    text = "Select Starting Difficulty",
+                    text = "How well do you know it?",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "This shapes your 500-level roadmap (every 6th level is a dedicated Grammar Mastery chapter).",
+                    text = "This decides where your path starts. New to the language? Take Beginner.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -533,7 +545,7 @@ fun OnboardingScreen(
                         )
                     } else {
                         Text(
-                            text = "Generate My 500-Level Roadmap",
+                            text = "Start learning",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )

@@ -1,15 +1,14 @@
-import { COMMENTARY } from '../curriculum/commentary.js';
-import { ensureLessons } from '../curriculum/store.js';
-import { jsonb } from '../db.js';
-import { badRequest, notFound } from '../errors.js';
+import { COMMENTARY } from '../course/commentary.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
+import { settleLeagues } from '../game/leagues.js';
+import { rewardLesson } from '../game/rewards.js';
 import { findChapter, findEnrollment } from '../learners.js';
-import { LESSONS_PER_CHAPTER, lessonPayload } from '../models.js';
+import { LESSONS_PER_CHAPTER } from '../models.js';
 import { bodyParser, requireUuid } from '../requests.js';
-import { flag, integer, text, tryParse } from '../schemaTypes.js';
+import { flag, integer, text } from '../schemaTypes.js';
 import { recordLessonCompletion } from '../services/streak.js';
 import { clamp, isBlank } from '../util.js';
-
-const MAX_REMEMBERED_WORDS = 600;
+import { isLessonUnlocked } from './curriculum.js';
 
 const parseCompletion = bodyParser({
   enrollmentId: text(),
@@ -75,24 +74,14 @@ function nextPosition(enrollment, chapterNumber, lessonNumber) {
     : { chapter: chapterNumber, lesson: LESSONS_PER_CHAPTER };
 }
 
-function rememberWords(knownWords, exercisesJson) {
-  const exercises = tryParse(lessonPayload, exercisesJson)?.exercises ?? [];
-  const words = exercises.flatMap((ex) => [
-    ex.newWordTarget,
-    ...ex.taughtWords,
-    ...ex.wordBreakdown.map((it) => it.word),
-  ]);
-  return [...new Set([...knownWords, ...words.filter((it) => !isBlank(it))])].slice(-MAX_REMEMBERED_WORDS);
-}
-
-export function lessonRoutes(app, { db, lessons, session }) {
+export function lessonRoutes(app, { db, course, session }) {
   app.post('/api/lessons/complete', session, async (request) => {
     const { userId } = request;
     const body = parseCompletion(request);
     const { chapterNumber, lessonNumber } = body;
     const enrollmentId = requireUuid(body.enrollmentId, 'Invalid enrollmentId');
     if (lessonNumber < 1 || lessonNumber > LESSONS_PER_CHAPTER) {
-      throw badRequest('invalid_lesson', 'Lesson number must be 1..15');
+      throw badRequest('invalid_lesson', `Lesson number must be 1..${LESSONS_PER_CHAPTER}`);
     }
     const [owned, found] = await Promise.all([
       findEnrollment(db, enrollmentId, userId),
@@ -100,18 +89,28 @@ export function lessonRoutes(app, { db, lessons, session }) {
     ]);
     if (!owned || !found) throw notFound('Enrollment or chapter not found');
 
-    await ensureLessons(db, found.id);
+    await Promise.all([course.ensureLessons(db, owned.language_code, found), settleLeagues(db)]);
     const score = scoreLesson(body, found.chapter_type);
 
-    const { chapter, position, user, isMilestone } = await db.tx(async (q) => {
+    const { chapter, position, user, isMilestone, rewards } = await db.tx(async (q) => {
       const [enrollment] = await q('SELECT * FROM user_language_enrollments WHERE id = $1 FOR UPDATE', [
         enrollmentId,
       ]);
       const [lesson] = await q(
+        'SELECT lesson_number, is_completed FROM lessons WHERE chapter_id = $1 AND lesson_number = $2',
+        [found.id, lessonNumber],
+      );
+      if (!lesson || !isLessonUnlocked(lesson, chapterNumber, enrollment)) {
+        throw forbidden('lesson_locked', 'Finish the lessons before this one first.');
+      }
+      const isFirstTime = !lesson.is_completed;
+      await q(
         `UPDATE lessons SET is_completed = true, best_accuracy = GREATEST(best_accuracy, $3), completed_at = now()
-         WHERE chapter_id = $1 AND lesson_number = $2 RETURNING exercises_json`,
+         WHERE chapter_id = $1 AND lesson_number = $2`,
         [found.id, lessonNumber, score.accuracy],
       );
+      if (isFirstTime)
+        await q('UPDATE users SET lessons_completed = lessons_completed + 1 WHERE id = $1', [userId]);
       const [updatedChapter] = await q(
         `UPDATE chapters SET lessons_completed_count = done.count, is_completed = done.count >= $2,
            total_questions_answered = total_questions_answered + $3,
@@ -123,20 +122,23 @@ export function lessonRoutes(app, { db, lessons, session }) {
       const next = nextPosition(enrollment, chapterNumber, lessonNumber);
       await q(
         `UPDATE user_language_enrollments SET current_chapter_number = $2, current_lesson_number = $3,
-           language_xp = language_xp + $4, introduced_vocab_json = $5
+           language_xp = language_xp + $4
          WHERE id = $1`,
-        [
-          enrollmentId,
-          next.chapter,
-          next.lesson,
-          score.xpEarned,
-          jsonb(rememberWords(enrollment.introduced_vocab_json, lesson.exercises_json)),
-        ],
+        [enrollmentId, next.chapter, next.lesson, score.xpEarned],
       );
+      const learner = await recordLessonCompletion(q, userId, score);
       return {
         chapter: updatedChapter,
         position: next,
-        user: await recordLessonCompletion(q, userId, score),
+        user: learner,
+        rewards: await rewardLesson(q, {
+          userId,
+          isFirstTime,
+          xpEarned: score.xpEarned,
+          user: learner,
+          completedChapter: updatedChapter.is_completed ? chapterNumber : null,
+          enrollmentId,
+        }),
         isMilestone: updatedChapter.is_completed && chapterNumber >= enrollment.total_chapters_unlocked,
       };
     });
@@ -165,10 +167,14 @@ export function lessonRoutes(app, { db, lessons, session }) {
       accuracyPercent: score.accuracy,
       performanceTier: tier,
       commentaryMessage: pickRandom(COMMENTARY[tier]),
+      rewards,
     };
   });
 
-  app.post('/api/ai/explain', session, async (request) => ({
-    explanation: await lessons.explainMistake(parseMistake(request)),
-  }));
+  /** Kept under its old address for apps before v3. The lessons bring their own explanations now. */
+  app.post('/api/ai/explain', session, async (request) => {
+    const { correctAnswer, grammarNote } = parseMistake(request);
+    const note = isBlank(grammarNote) ? 'Compare it with your answer word by word.' : grammarNote;
+    return { explanation: `The right answer is “${correctAnswer}”. ${note}` };
+  });
 }

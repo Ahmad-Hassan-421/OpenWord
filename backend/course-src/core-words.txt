@@ -1,0 +1,226 @@
+# en | de | es | fr | it | pt | ja word/reading | zh | ko | ur word/reading
+# Greetings
+hello | hallo | hola | bonjour | ciao | olá | こんにちは | 你好 | 안녕하세요 | سلام/salaam
+yes | ja | sí | oui | sì | sim | はい | 是 | 네 | ہاں/haan
+no | nein | no | non | no | não | いいえ | 不 | 아니요 | نہیں/nahin
+thank you | danke | gracias | merci | grazie | obrigado | ありがとう | 谢谢 | 감사합니다 | شکریہ/shukriya
+please | bitte | por favor | s'il vous plaît | per favore | por favor | お願いします/おねがいします | 请 | 제발 | مہربانی/meherbani
+goodbye | auf Wiedersehen | adiós | au revoir | arrivederci | tchau | さようなら | 再见 | 안녕히 가세요 | خدا حافظ/khuda hafiz
+sorry | Entschuldigung | perdón | pardon | scusa | desculpe | ごめんなさい | 对不起 | 미안해요 | معاف کیجیے/maaf kijiye
+good | gut | bueno | bon | buono | bom | いい | 好 | 좋다 | اچھا/achha
+# People
+I | ich | yo | je | io | eu | 私/わたし | 我 | 저 | میں/main
+you | du | tú | tu | tu | você | あなた | 你 | 당신 | آپ/aap
+he | er | él | il | lui | ele | 彼/かれ | 他 | 그 | وہ/woh
+she | sie | ella | elle | lei | ela | 彼女/かのじょ | 她 | 그녀 | وہ/woh
+name | der Name | el nombre | le nom | il nome | o nome | 名前/なまえ | 名字 | 이름 | نام/naam
+man | der Mann | el hombre | l'homme | l'uomo | o homem | 男/おとこ | 男人 | 남자 | آدمی/aadmi
+woman | die Frau | la mujer | la femme | la donna | a mulher | 女/おんな | 女人 | 여자 | عورت/aurat
+child | das Kind | el niño | l'enfant | il bambino | a criança | 子供/こども | 孩子 | 아이 | بچہ/bachcha
+# Family
+mother | die Mutter | la madre | la mère | la madre | a mãe | 母/はは | 妈妈 | 어머니 | ماں/maan
+father | der Vater | el padre | le père | il padre | o pai | 父/ちち | 爸爸 | 아버지 | باپ/baap
+brother | der Bruder | el hermano | le frère | il fratello | o irmão | 兄/あに | 哥哥 | 형 | بھائی/bhai
+sister | die Schwester | la hermana | la sœur | la sorella | a irmã | 姉/あね | 姐姐 | 누나 | بہن/behen
+family | die Familie | la familia | la famille | la famiglia | a família | 家族/かぞく | 家 | 가족 | خاندان/khandaan
+friend | der Freund | el amigo | l'ami | l'amico | o amigo | 友達/ともだち | 朋友 | 친구 | دوست/dost
+son | der Sohn | el hijo | le fils | il figlio | o filho | 息子/むすこ | 儿子 | 아들 | بیٹا/beta
+daughter | die Tochter | la hija | la fille | la figlia | a filha | 娘/むすめ | 女儿 | 딸 | بیٹی/beti
+# Food and drink
+water | das Wasser | el agua | l'eau | l'acqua | a água | 水/みず | 水 | 물 | پانی/paani
+bread | das Brot | el pan | le pain | il pane | o pão | パン | 面包 | 빵 | روٹی/roti
+coffee | der Kaffee | el café | le café | il caffè | o café | コーヒー | 咖啡 | 커피 | کافی/kaafi
+tea | der Tee | el té | le thé | il tè | o chá | お茶/おちゃ | 茶 | 차 | چائے/chaaye
+milk | die Milch | la leche | le lait | il latte | o leite | 牛乳/ぎゅうにゅう | 牛奶 | 우유 | دودھ/doodh
+apple | der Apfel | la manzana | la pomme | la mela | a maçã | りんご | 苹果 | 사과 | سیب/seb
+to eat | essen | comer | manger | mangiare | comer | 食べる/たべる | 吃 | 먹다 | کھانا/khaana
+to drink | trinken | beber | boire | bere | beber | 飲む/のむ | 喝 | 마시다 | پینا/peena
+# Home
+house | das Haus | la casa | la maison | la casa | a casa | 家/いえ | 房子 | 집 | گھر/ghar
+room | das Zimmer | la habitación | la chambre | la stanza | o quarto | 部屋/へや | 房间 | 방 | کمرہ/kamra
+door | die Tür | la puerta | la porte | la porta | a porta | ドア | 门 | 문 | دروازہ/darwaza
+window | das Fenster | la ventana | la fenêtre | la finestra | a janela | 窓/まど | 窗户 | 창문 | کھڑکی/khirki
+table | der Tisch | la mesa | la table | il tavolo | a mesa | テーブル | 桌子 | 테이블 | میز/mez
+chair | der Stuhl | la silla | la chaise | la sedia | a cadeira | 椅子/いす | 椅子 | 의자 | کرسی/kursi
+bed | das Bett | la cama | le lit | il letto | a cama | ベッド | 床 | 침대 | بستر/bistar
+key | der Schlüssel | la llave | la clé | la chiave | a chave | 鍵/かぎ | 钥匙 | 열쇠 | چابی/chaabi
+# Everyday actions
+to be | sein | ser | être | essere | ser | です | 在 | 이다 | ہونا/hona
+to have | haben | tener | avoir | avere | ter | ある | 有 | 있다 | پاس/paas
+to go | gehen | ir | aller | andare | ir | 行く/いく | 去 | 가다 | جانا/jaana
+to come | kommen | venir | venir | venire | vir | 来る/くる | 来 | 오다 | آنا/aana
+to do | machen | hacer | faire | fare | fazer | する | 做 | 하다 | کرنا/karna
+to see | sehen | ver | voir | vedere | ver | 見る/みる | 看 | 보다 | دیکھنا/dekhna
+to know | wissen | saber | savoir | sapere | saber | 知る/しる | 知道 | 알다 | جاننا/jaanna
+to want | wollen | querer | vouloir | volere | querer | 欲しい/ほしい | 要 | 원하다 | چاہنا/chaahna
+# Numbers
+one | eins | uno | un | uno | um | 一/いち | 一 | 하나 | ایک/aik
+two | zwei | dos | deux | due | dois | 二/に | 二 | 둘 | دو/do
+three | drei | tres | trois | tre | três | 三/さん | 三 | 셋 | تین/teen
+four | vier | cuatro | quatre | quattro | quatro | 四/よん | 四 | 넷 | چار/chaar
+five | fünf | cinco | cinq | cinque | cinco | 五/ご | 五 | 다섯 | پانچ/paanch
+six | sechs | seis | six | sei | seis | 六/ろく | 六 | 여섯 | چھ/chhe
+ten | zehn | diez | dix | dieci | dez | 十/じゅう | 十 | 열 | دس/das
+hundred | hundert | cien | cent | cento | cem | 百/ひゃく | 百 | 백 | سو/sau
+# Time
+today | heute | hoy | aujourd'hui | oggi | hoje | 今日/きょう | 今天 | 오늘 | آج/aaj
+tomorrow | morgen | mañana | demain | domani | amanhã | 明日/あした | 明天 | 내일 | کل/kal
+yesterday | gestern | ayer | hier | ieri | ontem | 昨日/きのう | 昨天 | 어제 | گزشتہ کل/guzashta kal
+now | jetzt | ahora | maintenant | adesso | agora | 今/いま | 现在 | 지금 | ابھی/abhi
+day | der Tag | el día | le jour | il giorno | o dia | 日/ひ | 天 | 날 | دن/din
+night | die Nacht | la noche | la nuit | la notte | a noite | 夜/よる | 晚上 | 밤 | رات/raat
+week | die Woche | la semana | la semaine | la settimana | a semana | 週/しゅう | 星期 | 주 | ہفتہ/hafta
+year | das Jahr | el año | l'année | l'anno | o ano | 年/とし | 年 | 년 | سال/saal
+# Feelings
+happy | glücklich | feliz | heureux | felice | feliz | 嬉しい/うれしい | 高兴 | 행복하다 | خوش/khush
+sad | traurig | triste | triste | triste | triste | 悲しい/かなしい | 难过 | 슬프다 | اداس/udaas
+tired | müde | cansado | fatigué | stanco | cansado | 疲れる/つかれる | 累 | 피곤하다 | تھکا/thaka
+hungry | hungrig | el hambre | la faim | la fame | a fome | 空く/すく | 饿 | 배고프다 | بھوک/bhook
+sick | krank | enfermo | malade | malato | doente | 病気/びょうき | 病 | 아프다 | بیمار/beemar
+to love | lieben | amar | aimer | amare | amar | 愛する/あいする | 爱 | 사랑하다 | محبت/mohabbat
+to like | mögen | gustar | adorer | piacere | gostar | 好き/すき | 喜欢 | 좋아하다 | پسند/pasand
+afraid | die Angst | el miedo | la peur | la paura | o medo | 怖い/こわい | 怕 | 무섭다 | ڈر/dar
+# Describing things
+big | groß | grande | grand | grande | grande | 大きい/おおきい | 大 | 크다 | بڑا/bara
+small | klein | pequeño | petit | piccolo | pequeno | 小さい/ちいさい | 小 | 작다 | چھوٹا/chhota
+new | neu | nuevo | nouveau | nuovo | novo | 新しい/あたらしい | 新 | 새롭다 | نیا/naya
+old | alt | viejo | vieux | vecchio | velho | 古い/ふるい | 老 | 오래되다 | پرانا/puraana
+beautiful | schön | bonito | beau | bello | bonito | きれい | 漂亮 | 아름답다 | خوبصورت/khoobsurat
+hot | heiß | caliente | chaud | caldo | quente | 暑い/あつい | 热 | 덥다 | گرم/garam
+cold | kalt | frío | froid | freddo | frio | 寒い/さむい | 冷 | 춥다 | ٹھنڈا/thanda
+easy | einfach | fácil | facile | facile | fácil | 簡単/かんたん | 容易 | 쉽다 | آسان/aasaan
+# Town
+city | die Stadt | la ciudad | la ville | la città | a cidade | 町/まち | 城市 | 도시 | شہر/shehr
+street | die Straße | la calle | la rue | la strada | a rua | 道/みち | 路 | 길 | سڑک/sarak
+shop | der Laden | la tienda | le magasin | il negozio | a loja | 店/みせ | 商店 | 가게 | دکان/dukaan
+station | der Bahnhof | la estación | la gare | la stazione | a estação | 駅/えき | 车站 | 역 | اسٹیشن/station
+hotel | das Hotel | el hotel | l'hôtel | l'albergo | o hotel | ホテル | 酒店 | 호텔 | ہوٹل/hotel
+hospital | das Krankenhaus | el hospital | l'hôpital | l'ospedale | o hospital | 病院/びょういん | 医院 | 병원 | ہسپتال/hospital
+here | hier | aquí | ici | qui | aqui | ここ | 这里 | 여기 | یہاں/yahaan
+there | dort | allí | là | là | lá | そこ | 那里 | 거기 | وہاں/wahaan
+# Travel
+car | das Auto | el coche | la voiture | la macchina | o carro | 車/くるま | 车 | 차 | گاڑی/gaari
+train | der Zug | el tren | le train | il treno | o trem | 電車/でんしゃ | 火车 | 기차 | ٹرین/train
+bus | der Bus | el autobús | le bus | l'autobus | o ônibus | バス | 公共汽车 | 버스 | بس/bas
+plane | das Flugzeug | el avión | l'avion | l'aereo | o avião | 飛行機/ひこうき | 飞机 | 비행기 | جہاز/jahaaz
+ticket | die Fahrkarte | el billete | le billet | il biglietto | a passagem | 切符/きっぷ | 票 | 표 | ٹکٹ/ticket
+to travel | reisen | viajar | voyager | viaggiare | viajar | 旅行/りょこう | 旅行 | 여행하다 | سفر/safar
+left | links | la izquierda | la gauche | la sinistra | a esquerda | 左/ひだり | 左 | 왼쪽 | بائیں/baayen
+right | rechts | la derecha | la droite | la destra | a direita | 右/みぎ | 右 | 오른쪽 | دائیں/daayen
+# Shopping
+money | das Geld | el dinero | l'argent | i soldi | o dinheiro | お金/おかね | 钱 | 돈 | پیسہ/paisa
+to buy | kaufen | comprar | acheter | comprare | comprar | 買う/かう | 买 | 사다 | خریدنا/khareedna
+to pay | bezahlen | pagar | payer | pagare | pagar | 払う/はらう | 付 | 내다 | ادا/ada
+expensive | teuer | caro | cher | caro | caro | 高い/たかい | 贵 | 비싸다 | مہنگا/mehnga
+cheap | billig | barato | bon marché | economico | barato | 安い/やすい | 便宜 | 싸다 | سستا/sasta
+how much | wie viel | cuánto | combien | quanto | quanto | いくら | 多少 | 얼마 | کتنا/kitna
+bag | die Tasche | la bolsa | le sac | la borsa | a bolsa | 鞄/かばん | 包 | 가방 | بیگ/bag
+to open | öffnen | abrir | ouvrir | aprire | abrir | 開ける/あける | 开 | 열다 | کھولنا/kholna
+# At the table
+food | das Essen | la comida | la nourriture | il cibo | a comida | 食べ物/たべもの | 菜 | 음식 | کھانا/khaana
+meat | das Fleisch | la carne | la viande | la carne | a carne | 肉/にく | 肉 | 고기 | گوشت/gosht
+fish | der Fisch | el pescado | le poisson | il pesce | o peixe | 魚/さかな | 鱼 | 생선 | مچھلی/machhli
+egg | das Ei | el huevo | l'œuf | l'uovo | o ovo | 卵/たまご | 鸡蛋 | 계란 | انڈا/anda
+rice | der Reis | el arroz | le riz | il riso | o arroz | ご飯/ごはん | 米饭 | 밥 | چاول/chaawal
+fruit | das Obst | la fruta | le fruit | la frutta | a fruta | 果物/くだもの | 水果 | 과일 | پھل/phal
+breakfast | das Frühstück | el desayuno | le petit déjeuner | la colazione | o café da manhã | 朝食/ちょうしょく | 早饭 | 아침 | ناشتہ/naashta
+restaurant | das Restaurant | el restaurante | le restaurant | il ristorante | o restaurante | レストラン | 餐厅 | 식당 | ریستوران/restaurant
+# Learning
+school | die Schule | la escuela | l'école | la scuola | a escola | 学校/がっこう | 学校 | 학교 | اسکول/school
+book | das Buch | el libro | le livre | il libro | o livro | 本/ほん | 书 | 책 | کتاب/kitaab
+teacher | der Lehrer | el profesor | le professeur | l'insegnante | o professor | 先生/せんせい | 老师 | 선생님 | استاد/ustaad
+student | der Schüler | el estudiante | l'étudiant | lo studente | o estudante | 学生/がくせい | 学生 | 학생 | طالب علم/taalib-e-ilm
+to read | lesen | leer | lire | leggere | ler | 読む/よむ | 读 | 읽다 | پڑھنا/parhna
+to write | schreiben | escribir | écrire | scrivere | escrever | 書く/かく | 写 | 쓰다 | لکھنا/likhna
+to learn | lernen | aprender | apprendre | imparare | aprender | 学ぶ/まなぶ | 学 | 배우다 | سیکھنا/seekhna
+question | die Frage | la pregunta | la question | la domanda | a pergunta | 質問/しつもん | 问题 | 질문 | سوال/sawaal
+# Talking
+to speak | sprechen | hablar | parler | parlare | falar | 話す/はなす | 说 | 말하다 | بولنا/bolna
+to hear | hören | oír | entendre | sentire | ouvir | 聞く/きく | 听 | 듣다 | سننا/sunna
+to understand | verstehen | entender | comprendre | capire | entender | 分かる/わかる | 懂 | 이해하다 | سمجھنا/samajhna
+to ask | fragen | preguntar | demander | chiedere | perguntar | 尋ねる/たずねる | 问 | 묻다 | پوچھنا/poochhna
+word | das Wort | la palabra | le mot | la parola | a palavra | 言葉/ことば | 词 | 단어 | لفظ/lafz
+language | die Sprache | el idioma | la langue | la lingua | a língua | 言語/げんご | 语言 | 언어 | زبان/zubaan
+telephone | das Telefon | el teléfono | le téléphone | il telefono | o telefone | 電話/でんわ | 电话 | 전화 | فون/phone
+answer | die Antwort | la respuesta | la réponse | la risposta | a resposta | 答え/こたえ | 回答 | 대답 | جواب/jawaab
+# Work
+work | die Arbeit | el trabajo | le travail | il lavoro | o trabalho | 仕事/しごと | 工作 | 일 | کام/kaam
+to work | arbeiten | trabajar | travailler | lavorare | trabalhar | 働く/はたらく | 上班 | 일하다 | نوکری/naukri
+doctor | der Arzt | el médico | le médecin | il medico | o médico | 医者/いしゃ | 医生 | 의사 | ڈاکٹر/doctor
+office | das Büro | la oficina | le bureau | l'ufficio | o escritório | 事務所/じむしょ | 办公室 | 사무실 | دفتر/daftar
+to help | helfen | ayudar | aider | aiutare | ajudar | 手伝う/てつだう | 帮助 | 돕다 | مدد/madad
+to need | brauchen | necesitar | falloir | bisogno | precisar | 必要/ひつよう | 需要 | 필요하다 | ضرورت/zaroorat
+time | die Zeit | el tiempo | le temps | il tempo | o tempo | 時間/じかん | 时间 | 시간 | وقت/waqt
+to begin | anfangen | empezar | commencer | cominciare | começar | 始まる/はじまる | 开始 | 시작하다 | شروع/shuroo
+# Body and health
+head | der Kopf | la cabeza | la tête | la testa | a cabeça | 頭/あたま | 头 | 머리 | سر/sar
+hand | die Hand | la mano | la main | la mano | a mão | 手/て | 手 | 손 | ہاتھ/haath
+eye | das Auge | el ojo | l'œil | l'occhio | o olho | 目/め | 眼睛 | 눈 | آنکھ/aankh
+foot | der Fuß | el pie | le pied | il piede | o pé | 足/あし | 脚 | 발 | پاؤں/paaon
+heart | das Herz | el corazón | le cœur | il cuore | o coração | 心/こころ | 心 | 마음 | دل/dil
+pain | der Schmerz | el dolor | la douleur | il dolore | a dor | 痛い/いたい | 疼 | 아픔 | درد/dard
+medicine | das Medikament | la medicina | le médicament | la medicina | o remédio | 薬/くすり | 药 | 약 | دوا/dawa
+to sleep | schlafen | dormir | dormir | dormire | dormir | 寝る/ねる | 睡觉 | 자다 | سونا/sona
+# Nature and weather
+sun | die Sonne | el sol | le soleil | il sole | o sol | 太陽/たいよう | 太阳 | 해 | سورج/sooraj
+rain | der Regen | la lluvia | la pluie | la pioggia | a chuva | 雨/あめ | 雨 | 비 | بارش/baarish
+snow | der Schnee | la nieve | la neige | la neve | a neve | 雪/ゆき | 雪 | 눈 | برف/barf
+weather | das Wetter | el clima | la météo | il clima | o clima | 天気/てんき | 天气 | 날씨 | موسم/mausam
+tree | der Baum | el árbol | l'arbre | l'albero | a árvore | 木/き | 树 | 나무 | درخت/darakht
+sea | das Meer | el mar | la mer | il mare | o mar | 海/うみ | 海 | 바다 | سمندر/samandar
+dog | der Hund | el perro | le chien | il cane | o cachorro | 犬/いぬ | 狗 | 개 | کتا/kutta
+cat | die Katze | el gato | le chat | il gatto | o gato | 猫/ねこ | 猫 | 고양이 | بلی/billi
+# Colours and clothes
+red | rot | rojo | rouge | rosso | vermelho | 赤い/あかい | 红 | 빨갛다 | لال/laal
+blue | blau | azul | bleu | blu | azul | 青い/あおい | 蓝 | 파랗다 | نیلا/neela
+white | weiß | blanco | blanc | bianco | branco | 白い/しろい | 白 | 하얗다 | سفید/safaid
+black | schwarz | negro | noir | nero | preto | 黒い/くろい | 黑 | 까맣다 | کالا/kaala
+green | grün | verde | vert | verde | verde | 緑/みどり | 绿 | 초록색 | سبز/sabz
+shoe | der Schuh | el zapato | la chaussure | la scarpa | o sapato | 靴/くつ | 鞋 | 신발 | جوتا/joota
+shirt | das Hemd | la camisa | la chemise | la camicia | a camisa | シャツ | 衬衫 | 셔츠 | قمیض/qameez
+hat | der Hut | el sombrero | le chapeau | il cappello | o chapéu | 帽子/ぼうし | 帽子 | 모자 | ٹوپی/topi
+# Questions
+who | wer | quién | qui | chi | quem | 誰/だれ | 谁 | 누구 | کون/kaun
+what | was | qué | quoi | cosa | que | 何/なに | 什么 | 무엇 | کیا/kya
+where | wo | dónde | où | dove | onde | どこ | 哪里 | 어디 | کہاں/kahaan
+when | wann | cuándo | quand | quando | quando | いつ | 什么时候 | 언제 | کب/kab
+why | warum | por qué | pourquoi | perché | por que | なぜ | 为什么 | 왜 | کیوں/kyun
+how | wie | cómo | comment | come | como | どう | 怎么 | 어떻게 | کیسے/kaise
+this | dieser | este | ce | questo | este | これ | 这 | 이것 | یہ/yeh
+which | welcher | cuál | quel | quale | qual | どれ | 哪 | 어느 | کون سا/kaun sa
+# Free time
+music | die Musik | la música | la musique | la musica | a música | 音楽/おんがく | 音乐 | 음악 | موسیقی/mausiqi
+film | der Film | la película | le film | il film | o filme | 映画/えいが | 电影 | 영화 | فلم/film
+to play | spielen | jugar | jouer | giocare | jogar | 遊ぶ/あそぶ | 玩 | 놀다 | کھیلنا/khelna
+to sing | singen | cantar | chanter | cantare | cantar | 歌う/うたう | 唱 | 노래하다 | گانا/gaana
+to dance | tanzen | bailar | danser | ballare | dançar | 踊る/おどる | 跳舞 | 춤추다 | ناچنا/naachna
+to swim | schwimmen | nadar | nager | nuotare | nadar | 泳ぐ/およぐ | 游泳 | 수영하다 | تیرنا/tairna
+picture | das Bild | la foto | la photo | la foto | a foto | 写真/しゃしん | 照片 | 사진 | تصویر/tasveer
+game | das Spiel | el juego | le jeu | il gioco | o jogo | ゲーム | 游戏 | 게임 | کھیل/khel
+# Little words
+and | und | y | et | e | e | と | 和 | 그리고 | اور/aur
+but | aber | pero | mais | ma | mas | でも | 但是 | 하지만 | لیکن/lekin
+with | mit | con | avec | con | com | 一緒/いっしょ | 跟 | 같이 | ساتھ/saath
+very | sehr | muy | très | molto | muito | とても | 很 | 아주 | بہت/bahut
+always | immer | siempre | toujours | sempre | sempre | いつも | 总是 | 항상 | ہمیشہ/hamesha
+never | nie | nunca | jamais | mai | nunca | 決して/けっして | 从来 | 절대 | کبھی/kabhi
+also | auch | también | aussi | anche | também | も | 也 | 도 | بھی/bhi
+because | weil | porque | parce que | perché | porque | から | 因为 | 때문에 | کیونکہ/kyunke
+# Moving around
+to run | laufen | correr | courir | correre | correr | 走る/はしる | 跑 | 달리다 | دوڑنا/daurna
+to walk | spazieren | caminar | marcher | camminare | andar | 歩く/あるく | 走 | 걷다 | چلنا/chalna
+to wait | warten | esperar | attendre | aspettare | esperar | 待つ/まつ | 等 | 기다리다 | انتظار/intezaar
+to sit | sitzen | sentarse | s'asseoir | sedersi | sentar | 座る/すわる | 坐 | 앉다 | بیٹھنا/baithna
+to find | finden | encontrar | trouver | trovare | encontrar | 見つける/みつける | 找到 | 찾다 | ڈھونڈنا/dhoondna
+to give | geben | dar | donner | dare | dar | あげる | 给 | 주다 | دینا/dena
+to take | nehmen | tomar | prendre | prendere | pegar | 取る/とる | 拿 | 가져가다 | لینا/lena
+to stay | bleiben | quedarse | rester | restare | ficar | 泊まる/とまる | 住 | 머무르다 | رہنا/rehna
+# Bigger ideas
+life | das Leben | la vida | la vie | la vita | a vida | 人生/じんせい | 生活 | 인생 | زندگی/zindagi
+world | die Welt | el mundo | le monde | il mondo | o mundo | 世界/せかい | 世界 | 세계 | دنیا/dunya
+problem | das Problem | el problema | le problème | il problema | o problema | 問題/もんだい | 问题 | 문제 | مسئلہ/masla
+idea | die Idee | la idea | l'idée | l'idea | a ideia | 考え/かんがえ | 主意 | 생각 | خیال/khayaal
+to think | denken | pensar | penser | pensare | pensar | 思う/おもう | 想 | 생각하다 | سوچنا/sochna
+to believe | glauben | creer | croire | credere | acreditar | 信じる/しんじる | 相信 | 믿다 | یقین/yaqeen
+true | wahr | verdadero | vrai | vero | verdadeiro | 本当/ほんとう | 真 | 진짜 | سچ/sach
+country | das Land | el país | le pays | il paese | o país | 国/くに | 国家 | 나라 | ملک/mulk

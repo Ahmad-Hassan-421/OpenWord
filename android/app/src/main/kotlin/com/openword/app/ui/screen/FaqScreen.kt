@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.openword.app.ui.components.OpenWordEmptyState
 import com.openword.app.ui.theme.LocalOpenWordColors
 
+
 private data class FaqItem(
     val id: String,
     val category: String,
@@ -57,39 +56,57 @@ private sealed interface FaqRow {
 private val faqItems = listOf(
     FaqItem(
         id = "streak_1",
-        category = "Streaks & Habit",
-        question = "How does the OpenWord daily streak work?",
-        answer = "Complete at least 1 lesson every calendar day (evaluated in your chosen timezone) to grow your streak. Missing a full calendar day strictly resets your daily streak to 0 until you complete a new lesson.",
+        category = "Streaks",
+        question = "How does the daily streak work?",
+        answer = "Finish at least one lesson every day, in your own time zone. If you miss a whole day, the streak starts again from zero.",
     ),
     FaqItem(
         id = "hearts_1",
-        category = "Unlimited Learning",
-        question = "Why is there no health bar or hearts limit?",
-        answer = "OpenWord gives every learner unlimited tries on every lesson! Mistakes are automatically queued at the end of the lesson so you learn through practice instead of being locked out.",
+        category = "Lessons",
+        question = "Is there a limit on lessons or mistakes?",
+        answer = "No. Learn as much as you like. A question you got wrong comes back at the end of the lesson, so you can get it right.",
     ),
     FaqItem(
-        id = "grammar_1",
-        category = "Curriculum & 5+1 Loop",
-        question = "What is the 5+1 Grammar Mastery loop?",
-        answer = "Across all 500+ Levels, every 5 standard communication levels are followed by 1 dedicated Grammar Mastery level (Levels 6, 12, 18, 24, ...) focusing deeply on syntax, verb conjugation, particles, and sentence structure.",
+        id = "plan_1",
+        category = "Lessons",
+        question = "How is a level built?",
+        answer = "Each level has 10 lessons. You meet a few new words, use them in full sentences and see the grammar behind them. Then you listen, read, speak, review older words and finish with a checkpoint.",
     ),
     FaqItem(
-        id = "extend_1",
-        category = "Curriculum & 5+1 Loop",
-        question = "What happens after I complete Level 500?",
-        answer = "OpenWord asks whether you want Gemini AI to generate 100 more escalating levels (501–600, 601–700, infinitely) or start a brand-new language from the Top 10 lineup.",
+        id = "end_1",
+        category = "Lessons",
+        question = "What happens at the end of the course?",
+        answer = "You can repeat any lesson or start another language. The number of levels differs between languages.",
     ),
     FaqItem(
         id = "diff_1",
-        category = "Difficulty Requests",
-        question = "How do I change my difficulty tier?",
-        answer = "Open Settings -> Request Difficulty Change, pick the language and target tier (Beginner, Intermediate, Advanced, or Fluent Speaker), and submit. Once approved by an admin, completed levels remain untouched and upcoming levels regenerate from your current level forward.",
+        category = "Lessons",
+        question = "How do I change the difficulty?",
+        answer = "Open Settings, then Change difficulty, and choose the language and the level you want. After an admin approves it, the levels you finished stay and the ones after them change.",
     ),
     FaqItem(
-        id = "ai_1",
-        category = "AI & Cooldowns",
-        question = "Why might I see an AI recharge cooldown timer?",
-        answer = "Cached lessons load instantaneously with zero quota usage. Only if you rapidly unlock brand-new uncached lessons and Google Gemini's rate limit is reached, OpenWord shows a live countdown until the next quota window opens.",
+        id = "puzzle_1",
+        category = "Rewards",
+        question = "How do I get avatars?",
+        answer = "Every new lesson brings a puzzle piece, and 9 pieces make an avatar you can use as your picture. Some avatars are gifts for long streaks or for reaching a new league. You can also build your own in the avatar editor.",
+    ),
+    FaqItem(
+        id = "gift_1",
+        category = "Rewards",
+        question = "What is in a gift box?",
+        answer = "Extra puzzle pieces or XP. You get one for finishing a level and for some streaks.",
+    ),
+    FaqItem(
+        id = "league_1",
+        category = "Leagues",
+        question = "How do leagues work?",
+        answer = "Every week you compete with up to 14 other learners. The first 4 move up, if they also earned the XP that the league asks for. With too little XP, a top place keeps you in your league. From place 5 on you move down one league, but never below Bronze. A new week starts on Monday.",
+    ),
+    FaqItem(
+        id = "community_1",
+        category = "Community",
+        question = "Who can see my posts?",
+        answer = "Everyone who uses OpenWord. You can report a post that breaks the rules and hide a learner you don't want to see.",
     ),
 )
 
@@ -145,7 +162,7 @@ fun FaqScreen(
             ) {
                 Icon(Icons.Rounded.HelpOutline, contentDescription = null, tint = colors.amber)
                 Text(
-                    text = "Frequently Asked Questions",
+                    text = "Questions and answers",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary,
                 )
@@ -156,7 +173,7 @@ fun FaqScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search streaks, grammar, AI limits...", color = colors.textMuted) },
+                placeholder = { Text("Search", color = colors.textMuted) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.cyan) },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(

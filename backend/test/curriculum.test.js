@@ -1,87 +1,50 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cefrForChapter, planChapters } from '../src/curriculum/chapters.js';
-import { exerciseErrors, lessonErrors } from '../src/curriculum/exerciseValidator.js';
-import { MAX_SIBLING_OVERLAP, comparablePrompts, overlapRatio } from '../src/curriculum/lessonQuality.js';
-import { defaultUnitBlueprint } from '../src/curriculum/store.js';
-import { CACHE_SCHEMA_VERSION, lessonPayload } from '../src/models.js';
+import { exerciseErrors, lessonErrors } from '../src/course/exerciseValidator.js';
+import { buildLesson } from '../src/course/lessonBuilder.js';
+import { openCourseLibrary } from '../src/course/library.js';
+import { SUPPORTED_LANGUAGES } from '../src/languages.js';
+import { CACHE_SCHEMA_VERSION, DIFFICULTIES, LESSONS_PER_CHAPTER, lessonPayload } from '../src/models.js';
 import { tryParse } from '../src/schemaTypes.js';
-import { comparable, trimWordSafe } from '../src/textNormalize.js';
+import { trimWordSafe } from '../src/textNormalize.js';
 import { englishToGerman, germanLesson, germanToEnglish, makeExercise } from './fixtures.js';
 
 const distinct = (items) => new Set(items).size;
 
-test('every sixth level is a grammar level', () => {
-  const levels = [
-    ...planChapters('Spanish', 'beginner', 1, 500),
-    ...planChapters('Spanish', 'beginner', 501, 600),
-  ];
-  assert.equal(levels.length, 600);
-  for (const { chapterNumber, chapterType } of levels) {
-    assert.equal(chapterType, chapterNumber % 6 === 0 ? 'grammar' : 'standard', `level ${chapterNumber}`);
-  }
-});
-
-test('CEFR levels ramp up with the chapter number', () => {
-  const expected = {
-    beginner: [
-      [1, 'Pre-A1'],
-      [30, 'Pre-A1'],
-      [31, 'A1'],
-      [100, 'A1'],
-      [101, 'A2'],
-      [200, 'A2'],
-      [201, 'B1'],
-      [320, 'B1'],
-      [321, 'B2'],
-      [430, 'B2'],
-      [431, 'C1'],
-      [500, 'C1'],
-    ],
-    intermediate: [
-      [1, 'B1'],
-      [500, 'C2'],
-    ],
-    advanced: [
-      [1, 'C1'],
-      [450, 'C2+'],
-    ],
-    fluent: [
-      [1, 'C2'],
-      [351, 'C2+'],
-    ],
-  };
-  for (const [difficulty, steps] of Object.entries(expected)) {
-    for (const [chapter, level] of steps) {
-      assert.equal(cefrForChapter(difficulty, chapter), level, `${difficulty} ${chapter}`);
+test('every language has every level, and no level repeats a chapter', async () => {
+  const library = await openCourseLibrary();
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    for (const difficulty of DIFFICULTIES) {
+      const outline = library.outline(code, difficulty);
+      const label = `${code} ${difficulty}`;
+      assert.equal(outline.length, Math.min(500, library.size(code)), label);
+      assert.equal(distinct(outline.map((it) => it.ladderNumber)), outline.length, label);
+      assert.deepEqual([outline[0].chapterNumber, outline.at(-1).chapterNumber], [1, outline.length], label);
+      assert.ok(
+        outline.every((it) => it.title && it.description),
+        label,
+      );
     }
   }
+  await library.close();
 });
 
-test('the built-in unit plan gives each chapter 15 different lessons', () => {
-  const { chapters } = defaultUnitBlueprint({ languageName: 'German', difficultyTier: 'beginner' }, 1, 10);
-  assert.equal(chapters.length, 10);
-  const [first, second] = chapters.map((it) => it.lessons);
-  for (const lessons of [first, second]) {
-    assert.equal(lessons.length, 15);
-    assert.equal(distinct(lessons.map((it) => it.title)), 15);
+test('stored chapters become valid lessons in every language', async () => {
+  const library = await openCourseLibrary();
+  for (const { code, name } of SUPPORTED_LANGUAGES) {
+    const size = library.size(code);
+    for (const number of [1, Math.ceil(size / 4), Math.ceil(size / 2), size]) {
+      const chapter = await library.chapter(code, number);
+      for (let n = 1; n <= LESSONS_PER_CHAPTER; n += 1) {
+        const lesson = buildLesson(chapter, { languageCode: code, languageName: name }, n);
+        const label = `${code} chapter ${number} lesson ${n}`;
+        assert.deepEqual(lessonErrors(lesson, code), [], label);
+        assert.ok(lesson.exercises.length >= 8, label);
+        assert.equal(distinct(lesson.exercises.map((it) => it.id)), lesson.exercises.length, label);
+      }
+    }
   }
-  assert.equal(distinct([...first, ...second].map((it) => it.title)), 30);
-  assert.equal(distinct(first.map((it) => it.microTopic)), 15);
-  const archetypes = first.map((it) => it.archetype);
-  assert.ok(!archetypes.includes('MIXED_PRACTICE'));
-  for (const archetype of ['LISTENING_LAB', 'READING_CORNER', 'DIALOGUE_STORY']) {
-    assert.ok(archetypes.includes(archetype), archetype);
-  }
-});
-
-test('repeated prompts count as overlap', () => {
-  const siblings = new Set(['Guten Morgen!', 'Ich trinke Wasser.'].map(comparable));
-  const exercises = [
-    makeExercise({ type: 'MULTIPLE_CHOICE_CONTEXT', prompt: 'Guten Morgen!' }),
-    makeExercise({ type: 'WORD_BANK_TRANSLATE', prompt: 'Ich trinke Wasser.' }),
-  ];
-  assert.ok(overlapRatio(comparablePrompts(exercises), siblings) > MAX_SIBLING_OVERLAP);
+  await library.close();
 });
 
 test('titles are shortened at a word boundary', () => {

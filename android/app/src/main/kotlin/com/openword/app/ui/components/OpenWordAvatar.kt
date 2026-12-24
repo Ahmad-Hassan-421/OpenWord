@@ -16,14 +16,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.openword.app.R
+import com.openword.app.ui.art.AvatarPicture
+import com.openword.app.ui.art.BuiltInAvatar
+import com.openword.app.ui.art.avatarImage
 import com.openword.app.ui.theme.LocalOpenWordColors
 
+/** A profile picture: a collected avatar, one the learner put together, or a photo. */
 @Composable
 fun OpenWordAvatar(
     avatarUrl: String?,
@@ -34,51 +39,47 @@ fun OpenWordAvatar(
     borderColor: Color? = null,
 ) {
     val colors = LocalOpenWordColors.current
-    val context = LocalContext.current
-    val cleanUrl = remember(avatarUrl) {
-        avatarUrl?.trim()?.takeIf { it.isNotBlank() }
+    val url = avatarUrl?.trim().orEmpty()
+    val builtIn = remember(url) { BuiltInAvatar.of(url) }
+    val border = if (borderWidth > 0.dp) {
+        Modifier.border(borderWidth, borderColor ?: colors.cyan.copy(alpha = 0.5f), CircleShape)
+    } else {
+        Modifier
     }
-    val strokeColor = borderColor ?: colors.cyan.copy(alpha = 0.5f)
-
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(colors.bgInteractive)
-            .then(
-                if (borderWidth > 0.dp) {
-                    Modifier.border(borderWidth, strokeColor, CircleShape)
-                } else {
-                    Modifier
-                },
-            ),
+            .then(border),
         contentAlignment = Alignment.Center,
     ) {
-        if (cleanUrl != null) {
-            val request = remember(cleanUrl, context) {
-                ImageRequest.Builder(context)
-                    .data(cleanUrl)
-                    .crossfade(true)
-                    .memoryCacheKey(cleanUrl)
-                    .diskCacheKey(cleanUrl)
-                    .build()
-            }
-            AsyncImage(
-                model = request,
+        when {
+            builtIn is BuiltInAvatar.Custom -> AvatarPicture(
+                look = builtIn.look,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { this.contentDescription = contentDescription },
+            )
+            builtIn is BuiltInAvatar.Collected || url.isEmpty() -> Image(
+                painter = painterResource(avatarImage((builtIn as? BuiltInAvatar.Collected)?.id ?: 1)),
                 contentDescription = contentDescription,
-                placeholder = painterResource(id = R.drawable.ic_default_avatar),
-                error = painterResource(id = R.drawable.ic_default_avatar),
-                fallback = painterResource(id = R.drawable.ic_default_avatar),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            Image(
-                painter = painterResource(id = R.drawable.ic_default_avatar),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
+            else -> {
+                val context = LocalContext.current
+                AsyncImage(
+                    model = remember(url, context) {
+                        ImageRequest.Builder(context).data(url).crossfade(true).memoryCacheKey(url).diskCacheKey(url).build()
+                    },
+                    contentDescription = contentDescription,
+                    placeholder = painterResource(avatarImage(1)),
+                    error = painterResource(avatarImage(1)),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

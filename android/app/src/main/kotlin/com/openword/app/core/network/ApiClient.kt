@@ -17,6 +17,7 @@ object ApiClient {
         ignoreUnknownKeys = true
         encodeDefaults = true
         isLenient = true
+        coerceInputValues = true
     }
 
     fun create(sessionStore: SessionStore): OpenWordApi {
@@ -53,8 +54,6 @@ object ApiClient {
             val body = runCatching { throwable.response()?.errorBody()?.string() }.getOrNull()
             if (!body.isNullOrBlank()) {
                 val parsed = runCatching { json.decodeFromString<ApiErrorDto>(body) }.getOrNull()
-                // The server explains why it rejected the lesson, which means nothing to a learner.
-                if (parsed?.error == "LESSON_GENERATION_INVALID") return "This lesson couldn't be made just now. Tap Retry."
                 if (parsed != null && parsed.message.isNotBlank()) return parsed.message
             }
             return "Server error (${throwable.code()})"

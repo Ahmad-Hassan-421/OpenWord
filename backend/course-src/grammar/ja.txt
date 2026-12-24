@@ -1,0 +1,42 @@
+A1 || A is B: は and です || は (written ha, said wa) marks what you talk about; です (desu) closes the sentence politely, like "am, is, are". You can leave out "I" when it is clear. || 私は学生です。 || I am a student. || t:(です)
+A1 || The topic marker は || は puts a topic on the table: "As for me…". What follows is the news about it. Japanese marks roles with small words instead of word order. || 今日は暑いです。 || It is hot today. || m:(?:^| )(は)/は/ADP
+A1 || The object marker を || を (o) follows the thing that receives the action: パンを食べます. The verb always comes last. || 水を飲みます。 || I drink water. || m:(?:^| )(を)/
+A1 || Questions with か || Add か at the end; the order stays the same. In friendly speech か is dropped and the voice rises. || 元気ですか。 || Are you well? || t:(か)[。？]
+A1 || Of, 's: の || の links two nouns, owner first: 私の本 (my book), 日本の車 (a Japanese car). || これは私の本です。 || This is my book. || m:(?:^| )(の)/
+A1 || Polite verbs: ます || The ending ます makes a verb polite, for now and for the future. Negative: ません. Safe with everyone you do not know well. || 毎日働きます。 || I work every day. || t:(ます|ません)
+A1 || There is: あります, います || います (iru) is for living beings, あります (aru) for things and plants. The place takes に: 部屋に猫がいます. || 猫がいます。 || There is a cat. || t:(います|あります|いる|ある)
+A1 || The subject marker が || が points at who or what exactly does or is something. It is used with likes, abilities and existence: 猫が好きです. || 猫が好きです。 || I like cats. || m:(?:^| )(が)/が/ADP
+A1 || Place and time: に, で || に marks a point: a goal, a time, where something is. で marks where an action happens or the means: バスで行きます. || 学校で勉強します。 || I study at school. || m:(?:^| )(に|で)/(?:に|で)/ADP
+A1 || Two kinds of adjectives || い-adjectives stand alone before a noun: 大きい家. な-adjectives need な: 静かな町. || 大きい犬ですね。 || That is a big dog, isn't it? || t:([\u4e00-\u9fff]+(?:い|しい|きい|な))
+A1 || This, that: この, その, あの || この is near me, その near you, あの far from both. Alone they are これ, それ, あれ. || この本は面白いです。 || This book is interesting. || t:(これ|それ|あれ|この|その|あの)
+A1 || Question words || 何 (what), 誰 (who), どこ (where), いつ (when), なぜ or どうして (why), どう (how). They stay where the answer would be. || どこに行きますか。 || Where are you going? || t:(何|誰|どこ|いつ|なぜ|どうして|どう|いくら)
+A1 || Also and only: も, だけ || も replaces は or が and means also: 私も. だけ after a word means only. || 私も行きます。 || I am going too. || m:(?:^| )(も|だけ)/
+A2 || Past: ました, た || Polite past: 食べました; plain past: 食べた. Negative: 食べませんでした, 食べなかった. || 昨日映画を見ました。 || I watched a film yesterday. || m:(?:^| )(た|だ|でし)/た/AUX
+A2 || Plain negative: ない || Friends say 食べない instead of 食べません. い-adjectives change too: 高くない (not expensive). || お金がない。 || I have no money. || m:(?:^| )(ない)/
+A2 || The て form: linking and asking || The て form joins actions in order, and with ください it makes a request: 待ってください. || ちょっと待ってください。 || Please wait a moment. || t:(て|で)ください
+A2 || Doing now: ている || The て form plus いる shows an action in progress or a lasting state: 食べている, 結婚している (is married). || 彼は寝ている。 || He is sleeping. || t:(ている|ています|でいる|でいます)
+A2 || Want to: たい || Replace ます with たい: 行きたい (want to go). It is only for your own wishes or questions to the listener. || 日本に行きたいです。 || I want to go to Japan. || t:(たい)
+A2 || Can: ことができる, 〜られる || The dictionary form plus ことができる means can. Shorter: 読む becomes 読める, 食べる becomes 食べられる. || 私は泳ぐことができます。 || I can swim. || t:(ことができ|られる|られます|える|けます|けない)
+A2 || Must: なければならない || "If not, it will not do" is how Japanese says must: 行かなければならない. In speech: 行かなきゃ. || もう行かなければなりません。 || I have to go now. || t:(なければならない|なければなりません|なくては|なければ)
+A2 || May I? てもいい, てはいけない || て plus もいい asks or gives permission; ては plus いけない forbids. || 入ってもいいですか。 || May I come in? || t:(てもいい|でもいい|てはいけ|ではいけ)
+A2 || Because: から, ので || The reason comes first, then から or the softer ので, then the result. || 忙しいから行けません。 || I cannot go because I am busy. || t:(から|ので)
+A2 || But: が, けど || が is the polite "but" between two sentences; けど or けれど is the everyday one. || 高いけど買います。 || It is expensive, but I will buy it. || t:(けど|けれど|しかし|でも)
+A2 || Comparing: より, 一番 || より means than: 犬より猫が好き (I like cats more than dogs). 一番 means number one, the most. || 彼は私より背が高い。 || He is taller than me. || t:(より|一番|もっと)
+A2 || Let's: ましょう || ましょう makes a proposal; ませんか is a softer invitation: 食べませんか. || 行きましょう。 || Let's go. || t:(ましょう|ませんか|よう)
+A2 || I think, he said: と || と marks the content of a thought or words: いいと思います, 行くと言いました. Use the plain form before it. || いいと思います。 || I think it is good. || t:(と思|と言|って言)
+B1 || If and when: たら || The past form plus ら: 雨が降ったら (if/when it rains). It is the most useful of the "if" forms. || 着いたら電話してください。 || Please call when you arrive. || t:(たら|だら)
+B1 || If: ば, なら || ば gives a condition (行けば), なら reacts to what was said: 日本に行くなら… (if you are going to Japan…). || 安ければ買います。 || I will buy it if it is cheap. || t:(れば|えば|けば|なら)
+B1 || When: 時 || 時 (toki) after a plain verb or noun: 子供の時, 寝る時. || 子供の時、ここに住んでいた。 || I lived here when I was a child. || t:(時|とき)
+B1 || Describing with a whole sentence || A plain sentence can stand directly before a noun, with no "who" or "which": 昨日買った本 (the book I bought yesterday). || これは昨日買った本です。 || This is the book I bought yesterday. || t:(った|いた|している|する|る)(?:本|人|物|時計|男|女|家|車|写真|話)
+B1 || Turning verbs into nouns: こと, の || Add こと or の: 歌うことが好き (I like singing). たことがある is about experience: 行ったことがある. || 日本に行ったことがあります。 || I have been to Japan. || t:(こと|のが|のは)
+B1 || Done to me: passive || られる or れる on the verb: 盗まれた (was stolen). Japanese also uses it when someone else's action troubles you. || 財布を盗まれた。 || My wallet was stolen. || t:(られた|まれた|われた|かれた|された|られ)
+B1 || Giving and receiving: あげる, くれる, もらう || あげる is give away from me, くれる is give to me, もらう is receive. After a て form they show favours: 教えてくれた. || 彼が教えてくれた。 || He told me (as a favour). || t:(くれ|もら|あげ)
+B1 || It seems: そう, よう, らしい || 美味しそう (looks tasty) is from sight; 降るそうだ is hearsay; ようだ and みたい are your conclusion. || 雨が降りそうだ。 || It looks like it will rain. || t:(そう|よう|らしい|みたい)
+B1 || Ended up, finished: てしまう || て plus しまう shows that something is completely done, or a regret: 忘れてしまった. In speech: 忘れちゃった. || 名前を忘れてしまった。 || I have forgotten the name. || t:(てしま|でしま|ちゃった|じゃった)
+B1 || In order to: ために || After a verb or noun plus の, ために gives a purpose. ように is for goals you cannot fully control. || 日本に行くためにお金をためる。 || I save money in order to go to Japan. || t:(ため|ように)
+B2 || Make someone do: causative || せる or させる: 行かせる (make or let go). With passive: 行かされた (was made to go). || 母は私に野菜を食べさせた。 || My mother made me eat vegetables. || t:(させ|らせ|わせ|かせ)
+B2 || Although: のに, ても || のに shows disappointment at a real fact; ても is "even if". || 安いのに誰も買わない。 || Although it is cheap, nobody buys it. || t:(のに|ても|でも)
+B2 || Probably: だろう, かもしれない || だろう or でしょう is a confident guess; かもしれない is a maybe; はず is "should be", from good reasons. || 彼は来るかもしれない。 || He may come. || t:(だろう|でしょう|かもしれ|はず)
+B2 || Should: べき, ほうがいい || た plus ほうがいい is advice: 休んだほうがいい. べき is a stronger "ought to". || 早く寝たほうがいい。 || You had better sleep early. || t:(ほうがいい|方がいい|べき)
+B2 || Respectful words: keigo || Raise the other person: いらっしゃる, 召し上がる, お〜になる. Lower yourself: 伺う, いただく, お〜する. || お名前を伺ってもよろしいですか。 || May I ask your name? || t:(いただ|ござい|いらっしゃ|おっしゃ|伺|ご覧|くださ)
+B2 || As much as, only: ほど, しか || しか needs a negative verb and means nothing but: 百円しかない. ほど is "to the extent of" or "as … as" in negatives. || 百円しかない。 || I only have one hundred yen. || t:(しか|ほど|ばかり)

@@ -3,6 +3,7 @@ import { badRequest, conflict, notFound, unauthorized } from '../errors.js';
 import { accountSnapshot, findEnrollment } from '../learners.js';
 import { bodyParser, requireDifficulty, requireUuid } from '../requests.js';
 import { flag, text } from '../schemaTypes.js';
+import { replaceAvatar, requireUnlockedAvatar } from '../services/avatars.js';
 import { MAX_AVATAR_URL_LENGTH, hashPassword, requireStrongPassword, zoneOrNull } from './auth.js';
 
 const parseProfile = bodyParser({
@@ -45,29 +46,17 @@ async function readAvatar(request) {
 }
 
 export function profileRoutes(app, { db, avatars, session }) {
-  /** Points the user at a new avatar and returns the storage key of the one it replaces. */
-  const replaceAvatar = (userId, { publicUrl = null, objectKey = null } = {}) =>
-    db.tx(async (q) => {
-      const [previous] = await q('SELECT avatar_object_key FROM users WHERE id = $1 FOR UPDATE', [userId]);
-      await q('UPDATE users SET avatar_url = $2, avatar_object_key = $3, updated_at = now() WHERE id = $1', [
-        userId,
-        publicUrl,
-        objectKey,
-      ]);
-      return previous.avatar_object_key;
-    });
-
   app.post('/api/profile/avatar', session, async (request) => {
     const { bytes, contentType } = await readAvatar(request);
     const uploaded = await avatars.upload(request.userId, bytes, contentType);
-    const previousKey = await replaceAvatar(request.userId, uploaded);
+    const previousKey = await replaceAvatar(db, request.userId, uploaded);
     if (previousKey !== uploaded.objectKey) await avatars.deleteQuietly(previousKey);
     const { user, enrollments, activeEnrollment } = await accountSnapshot(db, request.userId);
     return { avatarUrl: uploaded.publicUrl, user, enrollments, activeEnrollment };
   });
 
   app.delete('/api/profile/avatar', session, async (request) => {
-    await avatars.deleteQuietly(await replaceAvatar(request.userId));
+    await avatars.deleteQuietly(await replaceAvatar(db, request.userId));
     return accountSnapshot(db, request.userId);
   });
 
@@ -81,8 +70,9 @@ export function profileRoutes(app, { db, avatars, session }) {
     if (avatarUrl?.length > MAX_AVATAR_URL_LENGTH) {
       throw badRequest('avatar_too_large', 'Image is too large.');
     }
+    await requireUnlockedAvatar(db, request.userId, avatarUrl);
 
-    if (body.resetAvatarToDefault) await avatars.deleteQuietly(await replaceAvatar(request.userId));
+    if (body.resetAvatarToDefault) await avatars.deleteQuietly(await replaceAvatar(db, request.userId));
     await db.query(
       `UPDATE users SET display_name = $2, avatar_url = COALESCE($3, avatar_url),
          timezone = COALESCE($4, timezone), updated_at = now()

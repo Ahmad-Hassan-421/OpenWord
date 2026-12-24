@@ -42,7 +42,6 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.Card
@@ -72,9 +71,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +87,8 @@ import com.openword.app.core.network.ApiErrorType
 import com.openword.app.core.progress.DailyProgress
 import com.openword.app.core.progress.learnerToday
 import com.openword.app.core.util.MarkdownFormatter
+import com.openword.app.ui.art.AtlasMood
+import com.openword.app.ui.components.AtlasSays
 import com.openword.app.ui.components.DailyQuestsCard
 import com.openword.app.ui.components.FillBar
 import com.openword.app.ui.components.HomePathSkeleton
@@ -99,6 +97,7 @@ import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.OpenWordErrorView
 import com.openword.app.ui.components.TrailCallout
 import com.openword.app.ui.components.TrailNode
+import com.openword.app.ui.components.appear
 import com.openword.app.ui.components.edge
 import com.openword.app.ui.components.trailPath
 import com.openword.app.ui.theme.LocalOpenWordColors
@@ -123,7 +122,7 @@ private val HexagonShape = GenericShape { size, _ ->
 
 private val MAX_NODE_SHIFT = 78.dp
 private val TRAIL_SPACING = 10.dp
-private const val LESSONS_PER_LEVEL = 15
+private const val LESSONS_PER_LEVEL = 10
 
 private sealed interface HomePathRow {
     data class CompanionHeader(val id: String) : HomePathRow
@@ -374,7 +373,7 @@ fun HomeScreen(
                     ) { row ->
                         when (row) {
                             is HomePathRow.CompanionHeader -> {
-                                CompanionOrbStatusHeader(
+                                AtlasGreeting(
                                     enrollment = activeEnrollment,
                                     currentStreak = user.currentStreak,
                                     isStreakSafeToday = isStreakSafeToday,
@@ -382,7 +381,7 @@ fun HomeScreen(
                                 )
                             }
 
-                            HomePathRow.DailyQuests -> DailyQuestsCard(dailyProgress.questsFor(today))
+                            HomePathRow.DailyQuests -> DailyQuestsCard(dailyProgress.questsFor(today), Modifier.appear(1))
 
                             HomePathRow.LoadEarlierButton -> {
                                 OutlinedButton(
@@ -394,7 +393,7 @@ fun HomeScreen(
                                 ) {
                                     Icon(Icons.Rounded.ExpandLess, contentDescription = null, tint = colors.cyan)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Load Earlier 10 Levels", color = colors.cyan)
+                                    Text("Show the 10 levels before", color = colors.cyan)
                                 }
                             }
 
@@ -521,7 +520,7 @@ fun HomeScreen(
                         tint = colors.amber,
                     )
                     Text(
-                        text = "Unit & Level Guidebook",
+                        text = "Guidebook",
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.textPrimary,
                     )
@@ -655,113 +654,30 @@ private fun AuroraStarfieldBackdrop(
     }
 }
 
+/** Atlas greets the learner and says what matters today. */
 @Composable
-private fun CompanionOrbStatusHeader(
+private fun AtlasGreeting(
     enrollment: EnrollmentDto,
     currentStreak: Int,
     isStreakSafeToday: Boolean,
     totalUnlocked: Int,
 ) {
     val colors = LocalOpenWordColors.current
-    val transition = rememberInfiniteTransition(label = "companion_orb")
-    val bobY by transition.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "bob",
-    )
-    val ringSpin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "spin",
-    )
-
-    val orbAccent = if (isStreakSafeToday) colors.emerald else colors.amber
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = colors.bgElevated.copy(alpha = 0.88f)),
-        border = BorderStroke(1.dp, orbAccent.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .graphicsLayer { translationY = bobY },
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { rotationZ = ringSpin },
-                ) {
-                    drawArc(
-                        brush = Brush.sweepGradient(listOf(orbAccent, colors.cyan, Color.Transparent, orbAccent)),
-                        startAngle = 0f,
-                        sweepAngle = 290f,
-                        useCenter = false,
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(orbAccent.copy(alpha = 0.9f), colors.indigo),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (isStreakSafeToday) Icons.Rounded.AutoAwesome else Icons.Rounded.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${enrollment.languageName} • ${enrollment.nativeName}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = if (isStreakSafeToday) {
-                        "$currentStreak-day streak! You're done for today, but keep going if you like."
-                    } else if (currentStreak > 0) {
-                        "Do a lesson today to keep your $currentStreak-day streak."
-                    } else {
-                        "Do a lesson today to start a streak."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = orbAccent,
-                )
-                Text(
-                    text = "Level ${enrollment.currentChapterNumber} of $totalUnlocked • ${enrollment.difficulty.replaceFirstChar { it.uppercase() }}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                )
-            }
-        }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AtlasSays(
+            mood = if (isStreakSafeToday) AtlasMood.CHEER else AtlasMood.HELLO,
+            text = when {
+                isStreakSafeToday -> "$currentStreak-day streak! You're done for today, but keep going if you like."
+                currentStreak > 0 -> "Welcome back! One lesson keeps your $currentStreak-day streak."
+                else -> "Ready to explore ${enrollment.languageName}? Let's start a streak today!"
+            },
+            height = 124.dp,
+        )
+        Text(
+            text = "Level ${enrollment.currentChapterNumber} of $totalUnlocked • ${enrollment.difficulty.replaceFirstChar { it.uppercase() }}",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.textSecondary,
+        )
     }
 }
 
@@ -779,7 +695,8 @@ private fun UnitBannerCard(
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 8.dp)
+            .appear(),
     ) {
         Column(
             modifier = Modifier
@@ -877,7 +794,9 @@ private fun WindingLevelNodeItem(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.offset(x = MAX_NODE_SHIFT * row.curveX),
+            modifier = Modifier
+                .offset(x = MAX_NODE_SHIFT * row.curveX)
+                .appear(),
         ) {
             if (isCurrent) TrailCallout(if (ch.lessonsCompletedCount > 0) "CONTINUE" else "START", colors.cyan)
 
@@ -904,7 +823,7 @@ private fun WindingLevelNodeItem(
                     )
                     isGrammar -> Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Level ${ch.chapterNumber}, grammar",
+                        contentDescription = "Level ${ch.chapterNumber}, new grammar",
                         tint = Color.White,
                         modifier = Modifier.size(32.dp),
                     )
@@ -922,7 +841,7 @@ private fun WindingLevelNodeItem(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (isGrammar) "Level ${ch.chapterNumber} • GRAMMAR" else "Level ${ch.chapterNumber}",
+                    text = if (isGrammar) "Level ${ch.chapterNumber} • NEW GRAMMAR" else "Level ${ch.chapterNumber}",
                     style = MaterialTheme.typography.labelMedium,
                     color = when {
                         isGrammar -> colors.amber

@@ -10,6 +10,8 @@ data class GradeResult(
 )
 
 object AnswerGrader {
+    /** Marks of all course languages. Hyphens count as spaces, so "well-known" equals "well known". */
+    private val PUNCTUATION = Regex("[¿?¡!.,;:\"'()\\[\\]{}؟۔،؛。！？、，．；：‘’“”«»„…–—‐‑\\-「」『』《》・]")
 
     fun gradeTextAnswer(
         userAnswer: String,
@@ -71,7 +73,7 @@ object AnswerGrader {
     fun normalizeStrict(input: String): String {
         return Normalizer.normalize(input, Normalizer.Form.NFC)
             .lowercase()
-            .replace(Regex("[¿?¡!.,;:۔،\"'()\\[\\]{}]"), " ")
+            .replace(PUNCTUATION, " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }
@@ -81,7 +83,7 @@ object AnswerGrader {
         return nfd.replace(Regex("\\p{M}+"), "")
             .lowercase()
             .replace("ß", "ss")
-            .replace(Regex("[¿?¡!.,;:۔،\"'()\\[\\]{}]"), " ")
+            .replace(PUNCTUATION, " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }

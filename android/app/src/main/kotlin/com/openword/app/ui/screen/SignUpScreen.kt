@@ -11,16 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,18 +30,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.openword.app.ui.art.AtlasMood
 import com.openword.app.ui.components.AuthBrandHeader
 import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.GlassAuthCard
 import com.openword.app.ui.components.OpenWordTextField
 import com.openword.app.ui.components.PasswordStrengthMeter
-import com.openword.app.ui.components.evaluatePasswordStrength
+import com.openword.app.ui.components.TactileButton
+import com.openword.app.ui.components.emailProblem
+import com.openword.app.ui.components.passwordProblem
 import com.openword.app.ui.theme.LocalOpenWordColors
 
 @Composable
 fun SignUpScreen(
     isLoading: Boolean,
     errorMessage: String?,
+    errorCode: String?,
     onSignUp: (email: String, password: String, privacyPolicyAccepted: Boolean) -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     onNavigateToLogin: () -> Unit,
@@ -59,10 +58,18 @@ fun SignUpScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var privacyAccepted by remember { mutableStateOf(false) }
 
-    val strength = evaluatePasswordStrength(password)
-    val emailValid = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
-    val passwordsMatch = confirmPassword.isNotEmpty() && password == confirmPassword
-    val canSubmit = !isLoading && emailValid && strength.isValid && passwordsMatch && privacyAccepted
+    var wasSent by remember { mutableStateOf(false) }
+    // Problems found here come first, then what the server said about each field.
+    val emailError = emailProblem(email).takeIf { wasSent }
+        ?: errorMessage.takeIf { errorCode in setOf("missing_email", "invalid_email", "email_exists") }
+    val passwordError = passwordProblem(password).takeIf { wasSent }
+        ?: errorMessage.takeIf { errorCode == "weak_password" }
+    val confirmError = when {
+        confirmPassword.isEmpty() -> "Type the password again.".takeIf { wasSent }
+        password != confirmPassword -> "The two passwords aren't the same."
+        else -> null
+    }
+    val privacyError = "Please agree to the privacy policy first.".takeIf { wasSent && !privacyAccepted }
 
     Column(
         modifier = Modifier
@@ -80,14 +87,15 @@ fun SignUpScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         AuthBrandHeader(
-            title = "Create Your OpenWord Account",
-            subtitle = "Master up to 10 languages with AI-guided fluency",
+            title = "Hi, I'm Atlas!",
+            subtitle = "Create your account and let's explore a new language.",
+            mood = if (wasSent && (emailError != null || passwordError != null)) AtlasMood.THINK else AtlasMood.WELCOME,
         )
 
         Spacer(modifier = Modifier.height(22.dp))
 
         GlassAuthCard {
-            ErrorBanner(errorMessage)
+            if (emailError == null && passwordError == null) ErrorBanner(errorMessage)
 
             OpenWordTextField(
                 value = email,
@@ -98,8 +106,8 @@ fun SignUpScreen(
                 label = "Email",
                 placeholder = "you@gmail.com",
                 keyboardType = KeyboardType.Email,
-                isError = email.isNotBlank() && !emailValid,
-                supportingText = if (email.isNotBlank() && !emailValid) "Enter a valid email address" else null,
+                isError = emailError != null,
+                supportingText = emailError,
             )
 
             OpenWordTextField(
@@ -113,6 +121,8 @@ fun SignUpScreen(
                 passwordVisible = passwordVisible,
                 onTogglePassword = { passwordVisible = !passwordVisible },
                 keyboardType = KeyboardType.Password,
+                isError = passwordError != null,
+                supportingText = passwordError,
             )
 
             PasswordStrengthMeter(password = password)
@@ -125,8 +135,8 @@ fun SignUpScreen(
                 passwordVisible = passwordVisible,
                 onTogglePassword = { passwordVisible = !passwordVisible },
                 keyboardType = KeyboardType.Password,
-                isError = confirmPassword.isNotBlank() && !passwordsMatch,
-                supportingText = if (confirmPassword.isNotBlank() && !passwordsMatch) "Passwords do not match" else null,
+                isError = confirmError != null,
+                supportingText = confirmError,
             )
 
             Row(
@@ -148,14 +158,14 @@ fun SignUpScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "I have read and agree to the OpenWord ",
+                        text = "I have read and agree to the privacy policy.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary,
                     )
                 }
             }
             Text(
-                text = "Read OpenWord Privacy Policy →",
+                text = "Read the privacy policy",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.cyan,
                 fontWeight = FontWeight.SemiBold,
@@ -164,34 +174,18 @@ fun SignUpScreen(
                     .clickable { onOpenPrivacyPolicy() },
             )
 
-            Button(
-                onClick = { onSignUp(email, password, privacyAccepted) },
-                enabled = canSubmit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.cyan,
-                    contentColor = colors.bgPrimary,
-                    disabledContainerColor = colors.bgInteractive,
-                    disabledContentColor = colors.textMuted,
-                ),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = colors.bgPrimary,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Text(
-                        text = "Create Account",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            privacyError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.coral) }
+
+            TactileButton(
+                text = "Create account",
+                isLoading = isLoading,
+                onClick = {
+                    wasSent = true
+                    val isReady = emailProblem(email) == null && passwordProblem(password) == null &&
+                        password == confirmPassword && privacyAccepted
+                    if (isReady) onSignUp(email, password, true)
+                },
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))

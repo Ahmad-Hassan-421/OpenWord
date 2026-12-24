@@ -6,7 +6,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: 'English',
     isRtl: false,
     ttsLocale: 'en-US',
-    description: 'Master global business, conversation, idioms, and executive fluency in English.',
+    description: 'Everyday English, from first words to real conversations.',
   },
   {
     code: 'es',
@@ -14,7 +14,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: 'Español',
     isRtl: false,
     ttsLocale: 'es-ES',
-    description: 'Build natural fluency across Latin American and European Spanish expressions and tenses.',
+    description: 'Everyday Spanish: people, travel, food, and all the important tenses.',
   },
   {
     code: 'fr',
@@ -22,7 +22,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: 'Français',
     isRtl: false,
     ttsLocale: 'fr-FR',
-    description: 'Explore French pronunciation, everyday dialogue, literature, and nuanced grammar.',
+    description: 'Everyday French, with its sounds, its genders and its verbs.',
   },
   {
     code: 'ja',
@@ -30,7 +30,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: '日本語',
     isRtl: false,
     ttsLocale: 'ja-JP',
-    description: 'Learn Hiragana, Katakana, Kanji, honorifics (Keigo), and authentic Japanese speech.',
+    description: 'Kana and kanji with readings, particles, and polite everyday Japanese.',
   },
   {
     code: 'de',
@@ -38,7 +38,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: 'Deutsch',
     isRtl: false,
     ttsLocale: 'de-DE',
-    description: 'Conquer German grammatical cases, compound vocabulary, and precise everyday speaking.',
+    description: 'Everyday German, with cases, word order and long words made easy.',
   },
   {
     code: 'ko',
@@ -46,7 +46,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: '한국어',
     isRtl: false,
     ttsLocale: 'ko-KR',
-    description: 'Master Hangul, speech levels, particles, and modern conversational Korean.',
+    description: 'Hangul, particles and polite speech, in a shorter course.',
   },
   {
     code: 'it',
@@ -54,7 +54,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: 'Italiano',
     isRtl: false,
     ttsLocale: 'it-IT',
-    description: 'Speak expressive Italian with melodic phrasing, verb mastery, and cultural idioms.',
+    description: 'Everyday Italian, with verbs, articles and useful phrases.',
   },
   {
     code: 'zh',
@@ -62,7 +62,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: '中文 (普通话)',
     isRtl: false,
     ttsLocale: 'zh-CN',
-    description: 'Build tone accuracy, Pinyin fluency, Hanzi recognition, and conversational Mandarin.',
+    description: 'Characters with pinyin, measure words, and everyday Mandarin.',
   },
   {
     code: 'pt',
@@ -70,7 +70,7 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: 'Português',
     isRtl: false,
     ttsLocale: 'pt-BR',
-    description: 'Develop rhythmic Portuguese fluency for travel, work, and Lusophone culture.',
+    description: 'Everyday Brazilian Portuguese for travel, friends and work.',
   },
   {
     code: 'ur',
@@ -78,7 +78,6 @@ export const SUPPORTED_LANGUAGES = [
     nativeName: 'اردو',
     isRtl: true,
     ttsLocale: 'ur-PK',
-    description:
-      'Learn Nastaliq/Naskh script, respectful registers (Aap/Tum), poetry, and Urdu conversation.',
+    description: 'Urdu script with readings, and polite everyday phrases, in a short course.',
   },
 ];

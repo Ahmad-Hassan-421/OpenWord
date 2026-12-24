@@ -1,0 +1,42 @@
+A1 || A is B: 是 || 是 (shì) links two nouns: 我是学生 (I am a student). It never changes with the person or the time. Do not use it before adjectives. || 我是学生。 || I am a student. || m:(?:^| )(是)/
+A1 || Adjectives need no "to be" || Chinese says "I very good": 我很好. The 很 (hěn) simply links the subject and the adjective, and often does not really mean "very". || 我很忙。 || I am busy. || t:(很)
+A1 || Not: 不 || 不 (bù) stands before a verb or adjective to make it negative: 不好, 不知道. Before a falling tone it is said bú: 不是 (bú shì). || 我不知道。 || I do not know. || m:(?:^| )(不)/
+A1 || Yes/no questions: 吗 || Add 吗 (ma) at the end of a statement. The word order stays the same. || 你好吗？ || How are you? || t:(吗)[？?]
+A1 || Of, 's: 的 || 的 (de) links an owner or a description to a noun: 我的书 (my book), 红色的车 (red car). For close family it is often dropped: 我妈妈. || 这是我的书。 || This is my book. || m:(?:^| )(的)/
+A1 || To have, there is: 有 || 有 (yǒu) means both "have" and "there is". Its negative is always 没有 (méiyǒu), never 不有. || 我有一个问题。 || I have a question. || t:(没有|有)
+A1 || To be at: 在 || 在 (zài) says where something is, and stands before the place: 我在家. For an action, the place comes before the verb: 我在家吃饭. || 他在家。 || He is at home. || t:(在)
+A1 || Question words stay in place || 什么 (what), 谁 (who), 哪儿 (where), 什么时候 (when), 为什么 (why), 怎么 (how) stand where the answer would be: 你叫什么？ || 你要什么？ || What do you want? || t:(什么|谁|哪儿|哪里|为什么|怎么|多少)
+A1 || Counting needs a measure word || Between a number and a noun you need a measure word. 个 (gè) works for most things; 本 is for books, 杯 for cups, 只 for animals. "Two" is 两 here, not 二. || 我有两个孩子。 || I have two children. || t:([一两三四五六七八九十几这那](?:个|本|杯|只|张|件|辆|条|家|位))
+A1 || Want: 要 and 想 || 想 (xiǎng) is "would like to", softer; 要 (yào) is "want" or "going to". Both stand directly before the verb. || 我想喝水。 || I would like to drink water. || m:(?:^| )(想|要)/
+A1 || Can: 会, 能, 可以 || 会 (huì) is a learned skill, 能 (néng) is ability in the situation, 可以 (kěyǐ) is permission. || 我会说中文。 || I can speak Chinese. || m:(?:^| )(会|能|可以)/
+A1 || Time comes before the verb || Say when before what: 我明天去 (I tomorrow go). Chinese verbs have no tenses, so the time word tells you when. || 我明天去北京。 || I am going to Beijing tomorrow. || t:(今天|明天|昨天|现在|每天|晚上|早上)
+A1 || Also and all: 也, 都 || 也 (yě, also) and 都 (dōu, all) always stand after the subject and before the verb: 我也是, 我们都去. || 我也喜欢。 || I like it too. || m:(?:^| )(也|都)/
+A2 || Done: 了 after the verb || 了 (le) after a verb shows that the action is completed: 我吃了. For "did not" use 没 (méi) and drop 了: 我没吃. || 他走了。 || He has left. || m:(?:^| )(了)/
+A2 || Did not: 没 || 没 (méi) denies past actions and 有. 不 denies habits, wishes and the future. Compare 我不去 (I will not go) and 我没去 (I did not go). || 我没看见他。 || I did not see him. || t:(没)(?!有)
+A2 || Have ever: 过 || 过 (guo) after a verb is about experience: 我去过中国 (I have been to China). || 我去过中国。 || I have been to China. || t:[\u4e00-\u9fff](过)
+A2 || Right now: 在, 正在 || 在 or 正在 (zhèngzài) before a verb shows it is happening now. 呢 can be added at the end. || 他在睡觉。 || He is sleeping. || t:(正在|在)(?:睡|看|吃|做|说|听|读|写|等|工作|学)
+A2 || How well: 得 || 得 (de) after a verb adds how the action is done: 他说得很好 (he speaks well). || 你说得很好。 || You speak very well. || m:(?:^| )(得)/
+A2 || Comparing: 比 || A 比 B plus adjective: 他比我高. Do not add 很. For "a bit more" add 一点 at the end. || 他比我高。 || He is taller than me. || m:(?:^| )(比)/
+A2 || The most: 最 || 最 (zuì) before an adjective means the most: 最好 (best), 最大 (biggest). || 这是最好的。 || This is the best. || m:(?:^| )(最)/
+A2 || Because, so: 因为, 所以 || 因为 (yīnwèi) gives the reason and 所以 (suǒyǐ) the result. Chinese often uses both in one sentence, unlike English. || 因为下雨，所以我没去。 || I did not go because it was raining. || t:(因为|所以)
+A2 || Although, but: 虽然, 但是 || They come as a pair: 虽然…但是…. In English you would use only one of them. || 虽然很贵，但是很好。 || It is expensive, but very good. || t:(虽然|但是|可是)
+A2 || If: 如果 … 就 || 如果 (rúguǒ) starts the condition, 就 (jiù) comes before the verb of the result. || 如果下雨，我就不去。 || If it rains, I will not go. || t:(如果|要是)
+A2 || Must and should: 应该, 必须 || 应该 (yīnggāi) is should, 必须 (bìxū) is must, 得 (děi) is the spoken "have to". || 你应该休息。 || You should rest. || t:(应该|必须|需要)
+A2 || From, to: 从, 到 || 从 (cóng) is from, 到 (dào) is to. Together: 从家到学校. They come before the main verb. || 我从学校来。 || I come from school. || m:(?:^| )(从|到)/
+A2 || To, for, with: 给, 跟, 对 || 给 (gěi) is to or for a person, 跟 (gēn) is with, 对 (duì) is towards. They stand before the verb: 我给你打电话. || 我给你打电话。 || I will call you. || m:(?:^| )(给|跟|对)/
+B1 || Result of an action || A second word after the verb gives the result: 看见 (see), 听懂 (hear and understand), 做完 (finish). With 没 it did not happen. || 我听懂了。 || I understood what I heard. || t:([看听找做吃写说学买](?:见|懂|到|完|好|会|错))
+B1 || Can or cannot manage: 得, 不 inside the verb || Put 得 or 不 between the verb and its result: 听得懂 (can understand), 听不懂 (cannot understand). || 我听不懂。 || I cannot understand it. || t:([\u4e00-\u9fff][不得](?:懂|到|见|完|了|起|住|出来|下))
+B1 || Moving something: 把 || 把 (bǎ) brings the object before the verb when something happens to it: 把门关上. The verb always needs something after it. || 请把门关上。 || Please close the door. || m:(?:^| )(把)/
+B1 || It happened to me: 被 || 被 (bèi) marks the doer, as in the passive: 他被老师批评了. It is often used for unpleasant events. || 我的钱包被偷了。 || My wallet was stolen. || m:(?:^| )(被)/
+B1 || Going and coming: 来, 去 || 来 (towards the speaker) and 去 (away) are added to movement verbs: 进来 (come in), 出去 (go out), 回去 (go back). || 请进来。 || Please come in. || t:([进出上下回过起](?:来|去))
+B1 || As soon as: 一 … 就 || 一 before the first verb and 就 before the second: 我一到家就睡觉. || 我一到家就睡了。 || I slept as soon as I got home. || t:(一)[^，。]{1,8}就
+B1 || State that lasts: 着 || 着 (zhe) after a verb shows a continuing state: 门开着 (the door is open), 坐着 (sitting). || 门开着。 || The door is open. || m:(?:^| )(着)/
+B1 || More and more: 越来越 || 越来越 (yuèláiyuè) plus adjective is "more and more"; 越…越… is "the more … the more …". || 天气越来越冷。 || The weather is getting colder and colder. || t:(越来越|越)
+B1 || Not only, but also: 不但, 而且 || 不但…而且… (búdàn … érqiě …) adds a second, stronger point. 除了…以外 means besides or except. || 他不但聪明，而且努力。 || He is not only clever but also hard-working. || t:(不但|不仅|而且|除了)
+B1 || Emphasis: 是 … 的 || For a past event you already know about, 是…的 stresses when, where or how: 我是昨天来的. || 我是坐火车来的。 || I came by train. || t:(是)[^，。？]{2,12}的[。？]
+B2 || Even: 连 … 都 || 连 (lián) before the surprising thing and 都 or 也 before the verb: 连孩子都知道. || 连孩子都知道。 || Even children know it. || t:(连|甚至)
+B2 || No matter: 不管, 无论 || 不管 or 无论 is followed by a question form, then 都: 不管你去不去，我都去. || 不管怎样，我都要去。 || No matter what, I will go. || t:(不管|无论)
+B2 || Unless, only if: 除非, 只有, 只要 || 只要…就 is "as long as"; 只有…才 is "only if"; 除非 is "unless". The small word in the second half matters. || 只要努力，就能成功。 || As long as you work hard, you can succeed. || t:(除非|只有|只要)
+B2 || Although formal: 尽管, 然而 || 尽管 (jǐnguǎn) and 然而 (rán'ér) are the written forms of 虽然 and 但是. || 尽管很累，他还是去了。 || Although he was very tired, he still went. || t:(尽管|然而|不过)
+B2 || Rather than: 宁可, 与其 || 宁可…也不… is "would rather … than"; 与其…不如… is "instead of … better …". || 我宁可走路。 || I would rather walk. || t:(宁可|宁愿|与其|不如)
+B2 || Let and make: 让, 叫, 使 || 让 (ràng) is let or make: 他让我等. 叫 is ask or tell; 使 is for causes in writing. || 他让我很高兴。 || He makes me happy. || m:(?:^| )(让|使)/

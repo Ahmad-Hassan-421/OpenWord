@@ -9,7 +9,11 @@ sealed interface AppRoute {
     @Serializable data object ForgotPassword : AppRoute
     @Serializable data object Onboarding : AppRoute
     @Serializable data object Home : AppRoute
-    @Serializable data object Friends : AppRoute
+    @Serializable data object League : AppRoute
+    @Serializable data object Community : AppRoute
+    @Serializable data object Achievements : AppRoute
+    @Serializable data object Avatars : AppRoute
+    @Serializable data object AvatarEditor : AppRoute
     @Serializable data object Settings : AppRoute
     @Serializable data object DifficultyRequest : AppRoute
     @Serializable data object Profile : AppRoute
@@ -30,9 +34,11 @@ sealed interface AppRoute {
     ) : AppRoute
 }
 
-enum class TopNavTab(val label: String) {
-    LEARN("Learn"),
-    FRIENDS("Friends"),
-    SETTINGS("Settings"),
-    ADMIN("Admin"),
+/** The main screens, in the order of the bar at the bottom. */
+enum class MainTab(val label: String, val route: AppRoute) {
+    LEARN("Learn", AppRoute.Home),
+    LEAGUE("League", AppRoute.League),
+    COMMUNITY("Community", AppRoute.Community),
+    PROFILE("Profile", AppRoute.Profile),
+    SETTINGS("Settings", AppRoute.Settings),
 }

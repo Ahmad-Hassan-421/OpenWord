@@ -3,7 +3,6 @@ import { log } from './log.js';
 
 const REQUIRED_KEYS = [
   'DATABASE_URL',
-  'GEMINI_API_KEY',
   'BREVO_API_KEY',
   'BREVO_SENDER_EMAIL',
   'JWT_SECRET',
@@ -41,12 +40,11 @@ export function loadConfig({ env = process.env, readDotEnv = true } = {}) {
     appName: get('APP_NAME', 'OpenWord'),
     port: Number.parseInt(get('PORT', '8080'), 10) || 8080,
     appEnv: get('APP_ENV', 'development'),
+    /** Address of this server as the app sees it, for pictures that it serves itself. */
+    publicUrl: get('PUBLIC_URL', 'https://openword.umarazam.com').replace(/\/+$/, ''),
     databaseUrl: get('DATABASE_URL'),
     databaseUser: get('DATABASE_USER'),
     databasePassword: get('DATABASE_PASSWORD'),
-    geminiApiKey: get('GEMINI_API_KEY'),
-    geminiModel: get('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
-    geminiBaseUrl: get('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com'),
     brevoApiKey: get('BREVO_API_KEY'),
     brevoSenderEmail: get('BREVO_SENDER_EMAIL'),
     brevoSenderName: get('BREVO_SENDER_NAME', 'OpenWord'),

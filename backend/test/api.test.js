@@ -1,129 +1,22 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import EmbeddedPostgres from 'embedded-postgres';
-import pg from 'pg';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/config.js';
+import { gunzipSync } from 'node:zlib';
+import { openCourseLibrary } from '../src/course/library.js';
+import { createCourseStore } from '../src/course/store.js';
 import { todayIn } from '../src/services/streak.js';
-import { germanLesson } from './fixtures.js';
+import { ADMIN_EMAIL, PASSWORD, startTestApp } from './testApp.js';
 
-const PASSWORD = 'OpenWord2026!';
-const ADMIN_EMAIL = 'admin@openword.test';
-
-let postgres;
-let dataDir;
-let sql;
-let gemini;
-let app;
-
-const freePort = () =>
-  new Promise((resolve) => {
-    const server = createServer().listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-
-/** Stands in for the Gemini API. Set `answer` to a function of the prompt that returns [status, value]. */
-async function startGemini() {
-  const fake = { calls: 0, answer: () => [503, null] };
-  const server = createServer(async (request, response) => {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    fake.calls += 1;
-    const [status, value] = fake.answer(JSON.parse(Buffer.concat(chunks)).contents[0].parts[0].text);
-    response.writeHead(status, { 'Content-Type': 'application/json' });
-    response.end(
-      JSON.stringify({
-        candidates: [{ content: { parts: [{ text: `\`\`\`json\n${JSON.stringify(value)}\n\`\`\`` }] } }],
-      }),
-    );
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  fake.url = `http://127.0.0.1:${server.address().port}`;
-  fake.close = () => new Promise((resolve) => server.close(resolve));
-  return fake;
-}
-
-async function api(method, url, { token, body, headers } = {}) {
-  const response = await app.inject({
-    method,
-    url,
-    headers: { ...(token && { authorization: `Bearer ${token}` }), ...headers },
-    ...(body && { payload: body }),
-  });
-  return { status: response.statusCode, body: response.body ? response.json() : null };
-}
-
-async function signUp(email) {
-  const { status, body } = await api('POST', '/api/auth/signup', {
-    headers: { 'x-forwarded-for': email },
-    body: { email, password: PASSWORD, privacyPolicyAccepted: true, timezone: 'Asia/Karachi' },
-  });
-  assert.equal(status, 201);
-  return { token: body.token, user: body.user };
-}
-
-async function onboard(name, languageCode = 'de') {
-  const account = await signUp(`${name}@openword.test`);
-  const { status, body } = await api('POST', '/api/onboarding/complete', {
-    token: account.token,
-    body: { displayName: name, username: name, languageCode, difficulty: 'beginner' },
-  });
-  assert.equal(status, 200, JSON.stringify(body));
-  return { ...account, enrollment: body.activeEnrollment };
-}
-
-const isUnitPrompt = (prompt) => prompt.includes('designing a cohesive 10-chapter curriculum unit');
-const query = async (text, params) => (await sql.query(text, params)).rows;
+let server;
+let api;
+let signUp;
+let onboard;
+let query;
 
 before(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'openword-test-'));
-  const port = await freePort();
-  postgres = new EmbeddedPostgres({
-    databaseDir: join(dataDir, 'db'),
-    user: 'postgres',
-    password: 'postgres',
-    port,
-    persistent: false,
-    initdbFlags: ['--encoding=UTF8', '--locale=C'],
-    onLog: () => {},
-    onError: () => {},
-  });
-  await postgres.initialise();
-  await postgres.start();
-
-  const databaseUrl = `postgres://postgres:postgres@127.0.0.1:${port}/postgres?sslmode=disable`;
-  sql = new pg.Client({ connectionString: databaseUrl.split('?')[0] });
-  await sql.connect();
-  gemini = await startGemini();
-  app = await buildApp(
-    loadConfig({
-      readDotEnv: false,
-      env: {
-        APP_ENV: 'test',
-        DATABASE_URL: databaseUrl,
-        JWT_SECRET: 'test-jwt-secret',
-        CRON_SECRET: 'test-cron-secret',
-        ADMIN_EMAIL,
-        GEMINI_API_KEY: 'test-key',
-        GEMINI_BASE_URL: gemini.url,
-      },
-    }),
-  );
+  server = await startTestApp();
+  ({ api, signUp, onboard, query } = server);
 });
-
-after(async () => {
-  await app?.close();
-  await sql?.end();
-  await gemini?.close();
-  await postgres?.stop();
-  await rm(dataDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
-});
+after(() => server?.stop());
 
 test('health reports a working database', async () => {
   const { status, body } = await api('GET', '/health');
@@ -137,13 +30,12 @@ test('health reports a working database', async () => {
 
 test('starting twice changes nothing', async () => {
   const { Database } = await import('../src/db.js');
-  const { host, port } = sql;
-  const second = new Database({
-    databaseUrl: `postgres://postgres:postgres@${host}:${port}/postgres?sslmode=disable`,
-  });
+  const library = await openCourseLibrary();
+  const second = new Database({ databaseUrl: server.databaseUrl }, createCourseStore(library));
   const before = await query('SELECT id, code FROM languages ORDER BY code');
   assert.equal(await second.init(), true);
   await second.close();
+  await library.close();
   assert.deepEqual(await query('SELECT id, code FROM languages ORDER BY code'), before);
 });
 
@@ -176,7 +68,16 @@ test('an account can be created, used and signed in to', async () => {
   const login = (password) =>
     api('POST', '/api/auth/login', { body: { email: 'casey@openword.test', password } });
   assert.equal((await login(PASSWORD)).status, 200);
-  assert.equal((await login('Wrong2026!')).status, 401);
+  const wrong = await login('Wrong2026!');
+  assert.deepEqual([wrong.status, wrong.body.error], [401, 'wrong_password']);
+  const unknown = await api('POST', '/api/auth/login', {
+    body: { email: 'nobody@openword.test', password: PASSWORD },
+  });
+  assert.deepEqual([unknown.status, unknown.body.error], [401, 'email_not_found']);
+  const typo = await api('POST', '/api/auth/login', {
+    body: { email: 'casey@openword', password: PASSWORD },
+  });
+  assert.deepEqual([typo.status, typo.body.error], [400, 'invalid_email']);
   const incomplete = await api('POST', '/api/auth/login', { body: { email: 'casey@openword.test' } });
   assert.equal(incomplete.status, 400);
 });
@@ -241,154 +142,82 @@ test('onboarding creates 500 levels and checks usernames', async () => {
   assert.equal((await api('GET', '/api/curriculum/nope/chapters', { token })).status, 400);
 });
 
-test('lessons are written once, reused, and completed', async () => {
-  let lessonsWritten = 0;
-  gemini.calls = 0;
-  gemini.answer = (prompt) => {
-    if (isUnitPrompt(prompt)) return [404, null];
-    lessonsWritten += 1;
-    return [200, germanLesson(`topic${lessonsWritten}`)];
-  };
-  const { token, enrollment } = await onboard('student');
-
-  const chapter = (await api('GET', `/api/curriculum/${enrollment.id}/chapters/1`, { token })).body;
-  assert.equal(chapter.lessons.length, 15);
-  assert.equal(chapter.lessons[0].title, 'Hello & Goodbye');
+test('lessons come from the stored course and are completed in order', async () => {
+  const student = await onboard('student');
+  const { token, enrollment } = student;
+  const chapterUrl = `/api/curriculum/${enrollment.id}/chapters/1`;
+  const chapter = (await api('GET', chapterUrl, { token })).body;
+  assert.equal(chapter.lessons.length, 10);
+  assert.equal(chapter.chapter.title, 'Greetings');
+  assert.ok(chapter.guidebook.rules.length > 0);
   assert.deepEqual(
     chapter.lessons.slice(0, 2).map((it) => it.isUnlocked),
     [true, false],
   );
 
   const lessonUrl = `/api/lessons/${enrollment.id}/1/1`;
-  const [lesson, twin] = await Promise.all([
-    api('GET', lessonUrl, { token }),
-    api('GET', lessonUrl, { token }),
-  ]);
+  const lesson = await api('GET', lessonUrl, { token });
   assert.equal(lesson.status, 200, JSON.stringify(lesson.body));
-  assert.deepEqual(twin.body, lesson.body);
-  assert.equal(lesson.body.exercises.length, 6);
-  assert.equal(lesson.body.exercises[2].id, 'ex_3');
-  const { questionGuide } = lesson.body.exercises[4];
-  assert.doesNotMatch(`${questionGuide.title} ${questionGuide.hint}`, /good evening/i);
+  assert.equal(lesson.body.exercises[0].type, 'NEW_WORD_INTRO');
+  assert.equal(lesson.body.exercises[0].newWordTarget, 'hallo');
+  assert.deepEqual((await api('GET', lessonUrl, { token })).body, lesson.body);
+  assert.equal((await api('GET', `/api/lessons/${enrollment.id}/1/11`, { token })).status, 400);
+  assert.equal((await api('GET', `/api/lessons/${enrollment.id}/501/1`, { token })).status, 404);
 
-  const isPrefetched = async () =>
-    (
-      await query(
-        `SELECT 1 FROM lessons l JOIN chapters c ON c.id = l.chapter_id
-         WHERE c.enrollment_id = $1 AND l.lesson_number = 2 AND l.exercises_json IS NOT NULL`,
-        [enrollment.id],
-      )
-    ).length > 0;
-  for (let i = 0; i < 50 && !(await isPrefetched()); i += 1) await new Promise((r) => setTimeout(r, 100));
-  assert.ok(await isPrefetched());
-  assert.equal(lessonsWritten, 2);
-
-  const classmate = await onboard('classmate');
-  const shared = await api('GET', `/api/lessons/${classmate.enrollment.id}/1/1`, {
-    token: classmate.token,
+  const packed = await server.app.inject({
+    url: `/api/course/${enrollment.id}/pack?from=491`,
+    headers: { authorization: `Bearer ${token}` },
   });
-  assert.deepEqual(shared.body.exercises, lesson.body.exercises);
+  assert.equal(packed.headers['content-encoding'], 'gzip');
+  const { lessons } = JSON.parse(gunzipSync(packed.rawPayload));
+  assert.equal(lessons.length, 100);
+  assert.deepEqual([lessons.at(-1).chapterNumber, lessons.at(-1).lessonNumber], [500, 10]);
 
-  const complete = (body) =>
-    api('POST', '/api/lessons/complete', {
-      token,
-      body: { enrollmentId: enrollment.id, chapterNumber: 1, ...body },
-    });
-  const result = await complete({
-    lessonNumber: 1,
+  const complete = (lessonNumber, fields) => server.complete(student, lessonNumber, fields);
+  assert.equal((await complete(3)).body.error, 'lesson_locked');
+  const result = await complete(1, {
     accuracy: 100,
     maxAnswerStreakInLesson: 20,
     firstTryCorrectCount: 6,
     totalQuestionsCount: 6,
   });
   assert.equal(result.status, 200, JSON.stringify(result.body));
-  assert.equal(result.body.xpEarned, 15 + 12 + 15);
+  assert.equal(result.body.xpEarned, 20 + 12 + 15);
   assert.equal(result.body.currentStreak, 1);
   assert.equal(result.body.nextLessonNumber, 2);
   assert.equal(result.body.performanceTier, 'PERFECT');
   assert.equal(result.body.reachedChapterMilestone, null);
 
-  const repeat = (
-    await complete({ lessonNumber: 1, accuracy: 50, firstTryCorrectCount: 3, totalQuestionsCount: 6 })
-  ).body;
+  const repeat = (await complete(1, { accuracy: 50, firstTryCorrectCount: 3, totalQuestionsCount: 6 })).body;
   assert.equal(repeat.nextLessonNumber, 2);
   assert.equal(repeat.currentPerfectStreak, 0);
   assert.equal(repeat.bestPerfectStreak, 1);
   assert.equal(repeat.chapterEfficiencyPercent, 75);
-  assert.equal((await complete({ lessonNumber: 16, accuracy: 50 })).status, 400);
+  assert.equal((await complete(11)).status, 400);
 
-  const [{ words }] = await query(
-    'SELECT introduced_vocab_json AS words FROM user_language_enrollments WHERE id = $1',
-    [enrollment.id],
-  );
-  assert.ok(words.includes('Brot') && words.includes('Käse'));
-
-  for (let n = 2; n <= 15; n += 1) {
-    const { body } = await complete({ lessonNumber: n, accuracy: 80 });
-    assert.equal(body.chapterCompleted, n === 15);
-    if (n === 15) assert.deepEqual([body.nextChapterNumber, body.nextLessonNumber], [2, 1]);
+  for (let n = 2; n <= 10; n += 1) {
+    const { body } = await complete(n);
+    assert.equal(body.chapterCompleted, n === 10);
+    if (n === 10) assert.deepEqual([body.nextChapterNumber, body.nextLessonNumber], [2, 1]);
   }
 });
 
-test('an AI unit plan renames lessons and is shared', async () => {
-  gemini.answer = (prompt) =>
-    isUnitPrompt(prompt)
-      ? [
-          200,
-          {
-            blockStartChapter: 1,
-            blockEndChapter: 10,
-            chapters: [
-              {
-                chapterNumber: 1,
-                themeTitle: 'Bonjour Paris',
-                description: 'Say hello.',
-                lessons: [{ lessonNumber: 1, title: 'Salut', microTopic: 'Hi', archetype: 'X' }],
-              },
-            ],
-          },
-        ]
-      : [404, null];
-  gemini.calls = 0;
-  for (const name of ['french_a', 'french_b']) {
-    const { token, enrollment } = await onboard(name, 'fr');
-    const { body } = await api('GET', `/api/curriculum/${enrollment.id}/chapters/1`, { token });
-    assert.equal(body.chapter.title, 'Bonjour Paris');
-    assert.equal(body.lessons[0].title, 'Salut');
-    assert.equal(body.lessons[0].lessonArchetype, 'VOCAB_INTRO');
-    assert.equal(body.lessons[1].title, 'Please & Thank You');
-  }
-  assert.equal(gemini.calls, 1);
-});
-
-test('quota and bad AI output become clear errors', async () => {
-  const { token, enrollment } = await onboard('unlucky', 'it');
-  const open = (suffix = '') => api('GET', `/api/lessons/${enrollment.id}/1/1${suffix}`, { token });
-
-  const mocked = await open('?mockQuota=true');
-  assert.equal(mocked.status, 429);
-  assert.equal(mocked.body.retryAfterSeconds, 45);
-
-  gemini.answer = () => [429, { retry: 'in 30s' }];
-  const limited = await open();
-  assert.equal(limited.status, 429);
-  assert.equal(limited.body.code, 'GEMINI_QUOTA_EXCEEDED');
-
-  gemini.answer = () => [200, { nonsense: true }];
-  const invalid = await open();
-  assert.equal(invalid.status, 502);
-  assert.equal(invalid.body.code, 'LESSON_GENERATION_INVALID');
-
-  gemini.answer = () => [404, null];
+test('mistakes are explained without an AI', async () => {
+  const { token } = await onboard('curious', 'it');
   const explained = await api('POST', '/api/ai/explain', {
     token,
-    body: { languageName: 'Italian', promptText: 'hi', userAnswer: 'a', correctAnswer: 'ciao' },
+    body: {
+      languageName: 'Italian',
+      promptText: 'hi',
+      userAnswer: 'a',
+      correctAnswer: 'ciao',
+      grammarNote: 'Note.',
+    },
   });
-  assert.match(explained.body.explanation, /ciao/);
+  assert.match(explained.body.explanation, /ciao.*Note\./);
 });
 
-test('languages can be added, switched and extended', async () => {
-  gemini.answer = () => [404, null];
+test('languages can be added and switched', async () => {
   const { token, enrollment } = await onboard('polyglot');
   const added = await api('POST', '/api/enrollments', {
     token,
@@ -408,9 +237,7 @@ test('languages can be added, switched and extended', async () => {
     token,
     body: { enrollmentId: enrollment.id },
   });
-  assert.equal(extended.status, 200, JSON.stringify(extended.body));
-  assert.equal(extended.body.newTotalChaptersUnlocked, 600);
-  assert.equal(extended.body.activeEnrollment.currentChapterNumber, 501);
+  assert.deepEqual([extended.status, extended.body.error], [409, 'course_complete']);
 });
 
 test('an admin approves a difficulty change from the current level on', async () => {
@@ -445,7 +272,7 @@ test('an admin approves a difficulty change from the current level on', async ()
     [learner.enrollment.id],
   );
   assert.deepEqual(tiers, [
-    { tier: 'advanced', count: 498 },
+    { tier: 'advanced', count: 500 },
     { tier: 'beginner', count: 2 },
   ]);
 });

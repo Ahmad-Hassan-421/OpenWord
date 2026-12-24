@@ -1,16 +1,24 @@
-# OpenWord — AI-Powered Multi-Language Learning Platform
+# OpenWord — Multi-Language Learning App
 
-OpenWord is a dark-themed native **Android** language-learning platform (**Kotlin + Jetpack Compose Material 3**) powered by a **Node.js (Fastify) backend** hosted on **Hostinger**, **Neon PostgreSQL**, **Google Gemini AI**, **Brevo Transactional Email**, and **Firebase Cloud Messaging (FCM)**.
+OpenWord is a dark-themed native **Android** language-learning platform (**Kotlin + Jetpack Compose Material 3**) powered by a **Node.js (Fastify) backend** hosted on **Hostinger**, **Neon PostgreSQL**, **Brevo Transactional Email**, and **Firebase Cloud Messaging (FCM)**.
 
 ---
 
 ## Key Features
-- **10 Simultaneous Languages:** English, Spanish, French, Japanese, German, Korean, Italian, Mandarin Chinese, Portuguese, and Urdu (full RTL layout support + transliteration toggles).
-- **500+ Adaptive Levels & Mandatory 5+1 Grammar Loop:** Every 6th Level (`6, 12, 18, ..., 498, 504...`) is a dedicated Grammar Mastery level; each Level contains **3 Sections × 5 Lessons (15 Lessons)**.
-- **Post-500 Infinite AI Expansion:** Completing Level 500 (and 600, 700...) offers +100 Gemini-generated escalating levels or adding another language.
-- **Duolingo-Style Interactive Player:** Word bank builder, multiple choice, pair matching, cloze grammar drills, normal & `0.55x` Snail TTS listening, `SpeechRecognizer` speaking with fallback, free typing, mini-dialogues, mistake requeue loop, word-by-word meanings, per-question non-spoiler guides, and **Explain with AI**.
-- **Strict Daily Streak Engine & Reminders:** Missed days reset streak to `0`; daily Brevo email + FCM push reminders prevent duplicate dispatches via `email_logs`.
-- **Auth, Onboarding & Admin Panel:** BCrypt + JWT session persistence, Brevo Welcome & 6-digit OTP password reset, unique `@username`, forward-only admin difficulty approvals, and GitHub Releases **In-App Updater** inside Settings.
+- **10 Languages:** English, Spanish, French, Japanese, German, Korean, Italian, Mandarin Chinese, Portuguese, and Urdu (full RTL layout support + transliteration toggles).
+- **Ready-made Course:** All lessons are stored with the backend (`backend/course`) and built without any AI service. The app fetches 10 levels at a time. Every difficulty offers 500 levels, except Korean (213) and Urdu (59) so far.
+- **10 Lessons per Level:** new words, sentences with them, grammar, more words, more sentences, listening, reading or a story, speaking, review and a checkpoint.
+- **Atlas the Night Explorer:** the mascot greets, listens, encourages and celebrates throughout the app.
+- **Avatars, Gifts & Achievements:** a puzzle piece per new lesson (9 make an avatar), an avatar editor, gift boxes and 32 achievements in five rarities.
+- **Leagues & Community:** weekly groups of 15 in seven leagues from Bronze to Diamond, and a public feed with posts and likes.
+- **Daily Streak & Reminders:** a missed day resets the streak; Brevo emails and FCM pushes remind learners once a day.
+- **Accounts & Admin:** BCrypt + JWT sessions, password reset by emailed code, difficulty change approvals, and an **In-App Updater** that installs GitHub Releases.
+
+## Course Sources
+- Example sentences and translations: [Tatoeba](https://tatoeba.org), [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
+- Word meanings and forms: [Wiktionary](https://www.wiktionary.org) by way of [kaikki.org](https://kaikki.org), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+Sentences were selected, shortened and arranged for this course. `backend/course-src` holds the hand-written parts and the tools that build `backend/course`.
 
 ---
 
@@ -19,7 +27,6 @@ OpenWord is a dark-themed native **Android** language-learning platform (**Kotli
 ### 1. Backend (`/backend`)
 1. Copy `backend/.env.example` to `backend/.env` and fill in your credentials:
    - `DATABASE_URL` (Neon PostgreSQL connection string)
-   - `GEMINI_API_KEY` & `GEMINI_MODEL` (`gemini-3.5-flash-lite`)
    - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`
    - `JWT_SECRET`, `CRON_SECRET`, `ADMIN_EMAIL`
    - `FIREBASE_SERVICE_ACCOUNT_BASE64` (Base64-encoded Firebase service account JSON)
@@ -64,7 +71,7 @@ The API runs as a **Node.js app** on Hostinger at **https://openword.umarazam.co
 | Entry file | `server.js` |
 | Build command | none |
 
-To deploy a new version, open the website in hPanel and upload a zip of `backend` without `node_modules`, `.env` and `test`, or connect this GitHub repository there to deploy on every push.
+To deploy a new version, open the website in hPanel and upload a zip of `backend` without `node_modules`, `.env`, `test` and `course-src`, or connect this GitHub repository there to deploy on every push.
 
 Hostinger loads `server.js` with `require()`, so no file may use a top-level `await`.
 
@@ -76,8 +83,7 @@ Set these **Environment Variables** for the website in hPanel. Hostinger sets th
 | `APP_ENV` | `production` |
 | `ENABLE_INTERNAL_CRON` | `true` |
 | `DATABASE_URL` | Your Neon PostgreSQL URI |
-| `GEMINI_API_KEY` | Your Google Gemini API key |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+| `PUBLIC_URL` | `https://openword.umarazam.com`, used in the addresses of avatars |
 | `BREVO_API_KEY` | Your Brevo API key |
 | `BREVO_SENDER_EMAIL` | Your verified Brevo sender email |
 | `BREVO_SENDER_NAME` | `OpenWord` |

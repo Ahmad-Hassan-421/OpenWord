@@ -1,10 +1,9 @@
-import { ensureLessons } from '../curriculum/store.js';
-import { badRequest, geminiRateLimit, notFound } from '../errors.js';
+import { chapterGuidebook } from '../course/lessonBuilder.js';
+import { PACK_SIZE } from '../course/store.js';
+import { badRequest, notFound } from '../errors.js';
 import { findChapter, findEnrollment } from '../learners.js';
-import { log } from '../log.js';
-import { CACHE_SCHEMA_VERSION, LESSONS_PER_CHAPTER, guidebook } from '../models.js';
+import { LESSONS_PER_CHAPTER } from '../models.js';
 import { requireUuid, toInt } from '../requests.js';
-import { tryParse } from '../schemaTypes.js';
 import { clamp } from '../util.js';
 
 const MAX_PAGE_SIZE = 150;
@@ -25,20 +24,22 @@ const toChapterSummary = (row, currentChapter) => ({
   isUnlocked: row.chapter_number <= currentChapter || row.is_completed,
 });
 
-function isLessonUnlocked(lesson, chapterNumber, enrollment) {
+export function isLessonUnlocked(lesson, chapterNumber, enrollment) {
   if (chapterNumber !== enrollment.current_chapter_number) {
     return chapterNumber < enrollment.current_chapter_number;
   }
   return lesson.lesson_number <= enrollment.current_lesson_number || lesson.is_completed;
 }
 
-/** What the lesson generator needs to know about a learner's course. */
-export const courseOf = (enrollment) => ({
+/** What the lessons of a learner's course have in common. */
+const courseOf = (enrollment) => ({
   enrollmentId: enrollment.id,
   languageCode: enrollment.language_code,
   languageName: enrollment.language_name,
-  difficultyTier: enrollment.difficulty,
-  introducedVocab: enrollment.introduced_vocab_json,
+  nativeName: enrollment.native_name,
+  isRtl: enrollment.is_rtl,
+  ttsLocale: enrollment.tts_locale,
+  difficulty: enrollment.difficulty,
 });
 
 function requireChapterNumber(params) {
@@ -47,7 +48,7 @@ function requireChapterNumber(params) {
   return chapterNumber;
 }
 
-export function curriculumRoutes(app, { db, lessons, background, session }) {
+export function curriculumRoutes(app, { db, course, session }) {
   async function loadChapter(request, notFoundMessage) {
     const enrollmentId = requireUuid(request.params.enrollmentId, 'Invalid enrollmentId');
     const chapterNumber = requireChapterNumber(request.params);
@@ -97,20 +98,16 @@ export function curriculumRoutes(app, { db, lessons, background, session }) {
   });
 
   app.get('/api/curriculum/:enrollmentId/chapters/:chapterNumber', session, async (request) => {
-    const { enrollment, chapter: found } = await loadChapter(request, 'Chapter not found');
-    const chapterNumber = found.chapter_number;
-    await lessons.ensureUnitBlueprint(courseOf(enrollment), chapterNumber);
-    await ensureLessons(db, found.id);
-
-    const [chapter, rows] = await Promise.all([
-      findChapter(db, enrollment.id, chapterNumber),
-      db.query(
-        `SELECT id, section_number, lesson_number, title, focus_area, lesson_archetype, micro_topic,
-           is_completed, best_accuracy
-         FROM lessons WHERE chapter_id = $1 ORDER BY lesson_number`,
-        [found.id],
-      ),
-    ]);
+    const { enrollment, chapter } = await loadChapter(request, 'Chapter not found');
+    const chapterNumber = chapter.chapter_number;
+    await course.ensureLessons(db, enrollment.language_code, chapter);
+    const content = await course.library.chapter(enrollment.language_code, chapter.ladder_number);
+    const rows = await db.query(
+      `SELECT id, section_number, lesson_number, title, focus_area, lesson_archetype, micro_topic,
+         is_completed, best_accuracy
+       FROM lessons WHERE chapter_id = $1 ORDER BY lesson_number`,
+      [chapter.id],
+    );
     return {
       chapter: toChapterSummary(chapter, enrollment.current_chapter_number),
       lessons: rows.map((row) => ({
@@ -125,70 +122,35 @@ export function curriculumRoutes(app, { db, lessons, background, session }) {
         bestAccuracy: row.best_accuracy,
         isUnlocked: isLessonUnlocked(row, chapterNumber, enrollment),
       })),
-      guidebook: tryParse(guidebook, chapter.guidebook_json) ?? {
-        summary: `${chapter.description} Complete all 3 sections (15 lessons) to master Level ${chapterNumber}.`,
-        rules: [],
-      },
+      guidebook: chapterGuidebook(content, enrollment.language_code),
     };
   });
-
-  /** Writes the next lesson while the learner does this one, so that it opens without a wait. */
-  function prefetchNextLesson(course, chapterId, lessonNumber) {
-    if (lessonNumber > LESSONS_PER_CHAPTER) return;
-    background(async () => {
-      const pending = await db.one(
-        `SELECT 1 FROM lessons WHERE chapter_id = $1 AND lesson_number = $2
-           AND (exercises_json IS NULL OR cache_schema_version < $3)`,
-        [chapterId, lessonNumber, CACHE_SCHEMA_VERSION],
-      );
-      if (!pending) return;
-      await lessons.getLesson(course, chapterId, lessonNumber);
-      log.info(`Prepared lesson ${lessonNumber} ahead of time.`);
-    });
-  }
 
   app.get('/api/lessons/:enrollmentId/:chapterNumber/:lessonNumber', session, async (request) => {
     requireUuid(request.params.enrollmentId, 'Invalid enrollmentId');
     requireChapterNumber(request.params);
     const lessonNumber = toInt(request.params.lessonNumber);
     if (!(lessonNumber >= 1 && lessonNumber <= LESSONS_PER_CHAPTER)) {
-      throw badRequest('invalid_lesson', 'Lesson number must be 1..15');
+      throw badRequest('invalid_lesson', `Lesson number must be 1..${LESSONS_PER_CHAPTER}`);
     }
     const { enrollment, chapter } = await loadChapter(request, 'Chapter or enrollment not found');
-    // Lets the app's cooldown screen be tested without using up the real quota.
-    if (String(request.query.mockQuota).toLowerCase() === 'true') throw geminiRateLimit(45);
+    return course.getLesson(courseOf(enrollment), chapter, lessonNumber);
+  });
 
-    await ensureLessons(db, chapter.id);
-    const course = courseOf(enrollment);
-    const payload = await lessons.getLesson(course, chapter.id, lessonNumber);
-    prefetchNextLesson(course, chapter.id, lessonNumber + 1);
-
-    const lesson = await db.one(
-      `SELECT l.section_number, l.title, l.focus_area, l.lesson_archetype, l.micro_topic, c.title AS chapter_title
-       FROM lessons l JOIN chapters c ON c.id = l.chapter_id
-       WHERE l.chapter_id = $1 AND l.lesson_number = $2`,
-      [chapter.id, lessonNumber],
-    );
-    return {
-      enrollmentId: enrollment.id,
-      languageCode: enrollment.language_code,
-      languageName: enrollment.language_name,
-      nativeName: enrollment.native_name,
-      isRtl: enrollment.is_rtl,
-      ttsLocale: enrollment.tts_locale,
-      difficulty: enrollment.difficulty,
-      chapterNumber: chapter.chapter_number,
-      chapterTitle: lesson.chapter_title,
-      chapterType: chapter.chapter_type,
-      cefrLevel: chapter.cefr_level,
-      lessonNumber,
-      sectionNumber: lesson.section_number,
-      lessonTitle: lesson.title,
-      focusArea: lesson.focus_area,
-      lessonArchetype: lesson.lesson_archetype,
-      microTopic: lesson.micro_topic,
-      guidebook: payload.guidebook,
-      exercises: payload.exercises,
-    };
+  /** Ten chapters of lessons at once. The app keeps them, so learning works without waiting or a connection. */
+  app.get('/api/course/:enrollmentId/pack', session, async (request, reply) => {
+    const enrollmentId = requireUuid(request.params.enrollmentId, 'Invalid enrollmentId');
+    const from = Math.max(toInt(request.query.from) ?? 1, 1);
+    const [enrollment, chapters] = await Promise.all([
+      findEnrollment(db, enrollmentId, request.userId),
+      db.query(
+        `SELECT chapter_number, ladder_number FROM chapters
+         WHERE enrollment_id = $1 AND chapter_number >= $2 ORDER BY chapter_number LIMIT $3`,
+        [enrollmentId, from, PACK_SIZE],
+      ),
+    ]);
+    if (!enrollment) throw notFound('Enrollment not found');
+    const packed = await course.lessonPack(courseOf(enrollment), chapters);
+    return reply.header('content-encoding', 'gzip').type('application/json; charset=utf-8').send(packed);
   });
 }

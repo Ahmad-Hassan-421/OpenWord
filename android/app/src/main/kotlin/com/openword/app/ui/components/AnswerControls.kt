@@ -106,6 +106,7 @@ fun OptionTile(
         ) {
             Text(
                 text = text,
+                textAlign = if (isRightToLeft(text)) TextAlign.Right else TextAlign.Left,
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.textPrimary,
                 fontWeight = FontWeight.Medium,
@@ -191,4 +192,11 @@ fun WordChip(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         )
     }
+}
+
+/** Whether [text] starts in a script that is read from right to left, whatever the course language is. */
+internal fun isRightToLeft(text: String): Boolean {
+    val first = text.firstOrNull { it.isLetter() } ?: return false
+    val direction = Character.getDirectionality(first)
+    return direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT || direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
 }

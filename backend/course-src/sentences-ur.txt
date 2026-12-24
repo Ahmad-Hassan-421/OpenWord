@@ -1,0 +1,425 @@
+# Urdu sentences written for this course: Urdu | romanisation | English
+سلام، آپ کیسے ہیں؟ | Salaam, aap kaise hain? | Hello, how are you?
+سب کو سلام۔ | Sab ko salaam. | Hello, everybody.
+میری ماں کو سلام کہیے۔ | Meri maan ko salaam kahiye. | Say hello to my mother.
+ہاں، یہ ٹھیک ہے۔ | Haan, yeh theek hai. | Yes, this is fine.
+ہاں، میں آ رہا ہوں۔ | Haan, main aa raha hoon. | Yes, I am coming.
+نہیں، یہ میرا نہیں ہے۔ | Nahin, yeh mera nahin hai. | No, this is not mine.
+نہیں، شکریہ۔ | Nahin, shukriya. | No, thank you.
+آپ کا بہت شکریہ۔ | Aap ka bahut shukriya. | Thank you very much.
+مدد کے لیے شکریہ۔ | Madad ke liye shukriya. | Thank you for the help.
+مہربانی کر کے یہاں بیٹھیے۔ | Meherbani kar ke yahaan baithiye. | Please sit here.
+مہربانی کر کے دروازہ کھولیے۔ | Meherbani kar ke darwaza kholiye. | Please open the door.
+خدا حافظ، کل ملتے ہیں۔ | Khuda hafiz, kal milte hain. | Goodbye, see you tomorrow.
+میں نے اسے خدا حافظ کہا۔ | Main ne use khuda hafiz kaha. | I said goodbye to him.
+معاف کیجیے، مجھے دیر ہو گئی۔ | Maaf kijiye, mujhe der ho gayi. | Sorry, I am late.
+معاف کیجیے، میں سمجھا نہیں۔ | Maaf kijiye, main samjha nahin. | Sorry, I did not understand.
+یہ بہت اچھا ہے۔ | Yeh bahut achha hai. | This is very good.
+وہ اچھا آدمی ہے۔ | Woh achha aadmi hai. | He is a good man.
+یہ اچھا خیال ہے۔ | Yeh achha khayaal hai. | This is a good idea.
+میں ٹھیک ہوں۔ | Main theek hoon. | I am fine.
+میں گھر جا رہا ہوں۔ | Main ghar ja raha hoon. | I am going home.
+میں پاکستان سے ہوں۔ | Main Pakistan se hoon. | I am from Pakistan.
+آپ کہاں رہتے ہیں؟ | Aap kahaan rehte hain? | Where do you live?
+آپ بہت اچھے ہیں۔ | Aap bahut achhe hain. | You are very good.
+آپ کون ہیں؟ | Aap kaun hain? | Who are you?
+وہ میرا بھائی ہے۔ | Woh mera bhai hai. | He is my brother.
+وہ دفتر میں کام کرتا ہے۔ | Woh daftar mein kaam karta hai. | He works in an office.
+وہ میری بہن ہے۔ | Woh meri behen hai. | She is my sister.
+وہ چائے بنا رہی ہے۔ | Woh chaaye bana rahi hai. | She is making tea.
+آپ کا نام کیا ہے؟ | Aap ka naam kya hai? | What is your name?
+میرا نام سارہ ہے۔ | Mera naam Sara hai. | My name is Sara.
+وہ آدمی کون ہے؟ | Woh aadmi kaun hai? | Who is that man?
+آدمی کھڑکی کے پاس کھڑا ہے۔ | Aadmi khirki ke paas khara hai. | The man is standing near the window.
+وہ عورت ڈاکٹر ہے۔ | Woh aurat doctor hai. | That woman is a doctor.
+عورت کتاب پڑھ رہی ہے۔ | Aurat kitaab parh rahi hai. | The woman is reading a book.
+بچہ سو رہا ہے۔ | Bachcha so raha hai. | The child is sleeping.
+بچہ دودھ پی رہا ہے۔ | Bachcha doodh pee raha hai. | The child is drinking milk.
+میری ماں گھر پر ہے۔ | Meri maan ghar par hai. | My mother is at home.
+ماں کھانا پکا رہی ہے۔ | Maan khaana paka rahi hai. | Mother is cooking food.
+اس کا باپ استاد ہے۔ | Us ka baap ustaad hai. | His father is a teacher.
+میرا باپ دفتر میں ہے۔ | Mera baap daftar mein hai. | My father is at the office.
+میرا ایک بھائی ہے۔ | Mera aik bhai hai. | I have one brother.
+میرا بھائی اسکول جاتا ہے۔ | Mera bhai school jaata hai. | My brother goes to school.
+میری بہن گانا گاتی ہے۔ | Meri behen gaana gaati hai. | My sister sings songs.
+آپ کی بہن کہاں ہے؟ | Aap ki behen kahaan hai? | Where is your sister?
+میرا خاندان بڑا ہے۔ | Mera khandaan bara hai. | My family is big.
+پورا خاندان گھر پر ہے۔ | Poora khandaan ghar par hai. | The whole family is at home.
+وہ میرا دوست ہے۔ | Woh mera dost hai. | He is my friend.
+میرا دوست شہر میں رہتا ہے۔ | Mera dost shehr mein rehta hai. | My friend lives in the city.
+ان کا بیٹا پانچ سال کا ہے۔ | Un ka beta paanch saal ka hai. | Their son is five years old.
+میرا بیٹا کھیل رہا ہے۔ | Mera beta khel raha hai. | My son is playing.
+ان کی بیٹی بہت خوش ہے۔ | Un ki beti bahut khush hai. | Their daughter is very happy.
+میری بیٹی اسکول میں ہے۔ | Meri beti school mein hai. | My daughter is at school.
+مجھے پانی چاہیے۔ | Mujhe paani chaahiye. | I want water.
+پانی ٹھنڈا ہے۔ | Paani thanda hai. | The water is cold.
+میں روز پانی پیتا ہوں۔ | Main roz paani peeta hoon. | I drink water every day.
+روٹی گرم ہے۔ | Roti garam hai. | The bread is hot.
+ہم روٹی کھاتے ہیں۔ | Hum roti khaate hain. | We eat bread.
+مجھے کافی پسند ہے۔ | Mujhe kaafi pasand hai. | I like coffee.
+کافی بہت گرم ہے۔ | Kaafi bahut garam hai. | The coffee is very hot.
+کیا آپ چائے پیتے ہیں؟ | Kya aap chaaye peete hain? | Do you drink tea?
+ایک چائے دیجیے۔ | Aik chaaye dijiye. | Give me one tea.
+چائے میں دودھ ہے۔ | Chaaye mein doodh hai. | There is milk in the tea.
+دودھ سفید ہوتا ہے۔ | Doodh safaid hota hai. | Milk is white.
+سیب لال ہے۔ | Seb laal hai. | The apple is red.
+بچہ سیب کھا رہا ہے۔ | Bachcha seb kha raha hai. | The child is eating an apple.
+میں چاول کھانا چاہتا ہوں۔ | Main chaawal khaana chaahta hoon. | I want to eat rice.
+آپ کیا کھانا چاہتے ہیں؟ | Aap kya khaana chaahte hain? | What do you want to eat?
+میں چائے پینا چاہتی ہوں۔ | Main chaaye peena chaahti hoon. | I want to drink tea.
+پانی پینا اچھا ہے۔ | Paani peena achha hai. | It is good to drink water.
+یہ میرا گھر ہے۔ | Yeh mera ghar hai. | This is my house.
+گھر بہت خوبصورت ہے۔ | Ghar bahut khoobsurat hai. | The house is very beautiful.
+کمرہ بڑا ہے۔ | Kamra bara hai. | The room is big.
+یہ کمرہ ٹھنڈا ہے۔ | Yeh kamra thanda hai. | This room is cold.
+دروازہ کھلا ہے۔ | Darwaza khula hai. | The door is open.
+دروازہ بند کیجیے۔ | Darwaza band kijiye. | Close the door.
+کھڑکی کھولیے۔ | Khirki kholiye. | Open the window.
+کمرے میں ایک کھڑکی ہے۔ | Kamre mein aik khirki hai. | There is one window in the room.
+کتاب میز پر ہے۔ | Kitaab mez par hai. | The book is on the table.
+میز بہت پرانی ہے۔ | Mez bahut puraani hai. | The table is very old.
+یہ کرسی نئی ہے۔ | Yeh kursi nayi hai. | This chair is new.
+وہ کرسی پر بیٹھا ہے۔ | Woh kursi par baitha hai. | He is sitting on the chair.
+بلی بستر پر ہے۔ | Billi bistar par hai. | The cat is on the bed.
+میرا بستر چھوٹا ہے۔ | Mera bistar chhota hai. | My bed is small.
+میری چابی کہاں ہے؟ | Meri chaabi kahaan hai? | Where is my key?
+چابی میز پر ہے۔ | Chaabi mez par hai. | The key is on the table.
+میں ڈاکٹر ہونا چاہتا ہوں۔ | Main doctor hona chaahta hoon. | I want to be a doctor.
+خوش ہونا آسان ہے۔ | Khush hona aasaan hai. | It is easy to be happy.
+میرے پاس گاڑی ہے۔ | Mere paas gaari hai. | I have a car.
+کیا آپ کے پاس وقت ہے؟ | Kya aap ke paas waqt hai? | Do you have time?
+میں گھر جانا چاہتا ہوں۔ | Main ghar jaana chaahta hoon. | I want to go home.
+مجھے اسکول جانا ہے۔ | Mujhe school jaana hai. | I have to go to school.
+کیا آپ آنا چاہتے ہیں؟ | Kya aap aana chaahte hain? | Do you want to come?
+انہیں یہاں آنا ہے۔ | Unhen yahaan aana hai. | They have to come here.
+مجھے کام کرنا ہے۔ | Mujhe kaam karna hai. | I have work to do.
+آپ کیا کرنا چاہتے ہیں؟ | Aap kya karna chaahte hain? | What do you want to do?
+میں فلم دیکھنا چاہتا ہوں۔ | Main film dekhna chaahta hoon. | I want to see a film.
+ہمیں سمندر دیکھنا ہے۔ | Hamen samandar dekhna hai. | We want to see the sea.
+میں جواب جاننا چاہتا ہوں۔ | Main jawaab jaanna chaahta hoon. | I want to know the answer.
+سچ جاننا ضروری ہے۔ | Sach jaanna zaroori hai. | It is important to know the truth.
+وہ پانی چاہتا ہے۔ | Woh paani chaahta hai. | He wants water.
+آپ کیا چاہتے ہیں؟ | Aap kya chaahte hain? | What do you want?
+میرے پاس ایک سیب ہے۔ | Mere paas aik seb hai. | I have one apple.
+مجھے ایک ٹکٹ چاہیے۔ | Mujhe aik ticket chaahiye. | I need one ticket.
+میری دو بہنیں ہیں۔ | Meri do behnen hain. | I have two sisters.
+دو چائے دیجیے۔ | Do chaaye dijiye. | Give us two teas.
+گھر میں تین کمرے ہیں۔ | Ghar mein teen kamre hain. | There are three rooms in the house.
+اس کے تین بچے ہیں۔ | Us ke teen bachche hain. | She has three children.
+میز پر چار کتابیں ہیں۔ | Mez par chaar kitaaben hain. | There are four books on the table.
+چار لوگ یہاں ہیں۔ | Chaar log yahaan hain. | Four people are here.
+میں پانچ زبانیں جانتا ہوں۔ | Main paanch zubaanen jaanta hoon. | I know five languages.
+پانچ منٹ انتظار کیجیے۔ | Paanch minute intezaar kijiye. | Wait five minutes.
+وہ چھ سال کی ہے۔ | Woh chhe saal ki hai. | She is six years old.
+ہم چھ بجے کھانا کھاتے ہیں۔ | Hum chhe baje khaana khaate hain. | We eat at six o'clock.
+مجھے دس انڈے چاہییں۔ | Mujhe das ande chaahiyen. | I need ten eggs.
+بس دس بجے آتی ہے۔ | Bas das baje aati hai. | The bus comes at ten o'clock.
+اس کتاب کے سو صفحے ہیں۔ | Is kitaab ke sau safhe hain. | This book has a hundred pages.
+یہ سو روپے کا ہے۔ | Yeh sau rupay ka hai. | It costs a hundred rupees.
+آج موسم اچھا ہے۔ | Aaj mausam achha hai. | Today the weather is good.
+میں آج کام نہیں کر رہا۔ | Main aaj kaam nahin kar raha. | I am not working today.
+کل میں لاہور جاؤں گا۔ | Kal main Lahore jaaoonga. | Tomorrow I will go to Lahore.
+کل بارش ہوگی۔ | Kal baarish hogi. | It will rain tomorrow.
+گزشتہ کل بارش ہوئی تھی۔ | Guzashta kal baarish hui thi. | It rained yesterday.
+میں گزشتہ کل بیمار تھا۔ | Main guzashta kal beemar tha. | I was sick yesterday.
+وہ ابھی سو رہا ہے۔ | Woh abhi so raha hai. | He is sleeping now.
+مجھے ابھی جانا ہے۔ | Mujhe abhi jaana hai. | I have to go now.
+آج اچھا دن ہے۔ | Aaj achha din hai. | Today is a good day.
+میں پورا دن گھر پر تھا۔ | Main poora din ghar par tha. | I was at home the whole day.
+رات کو ٹھنڈ ہوتی ہے۔ | Raat ko thand hoti hai. | It is cold at night.
+وہ رات کو کام کرتی ہے۔ | Woh raat ko kaam karti hai. | She works at night.
+ایک ہفتہ سات دن کا ہوتا ہے۔ | Aik hafta saat din ka hota hai. | A week has seven days.
+وہ ایک ہفتہ یہاں رہے گا۔ | Woh aik hafta yahaan rahega. | He will stay here for a week.
+نیا سال مبارک ہو۔ | Naya saal mubarak ho. | Happy New Year.
+میں دو سال سے یہاں ہوں۔ | Main do saal se yahaan hoon. | I have been here for two years.
+میں آج بہت خوش ہوں۔ | Main aaj bahut khush hoon. | I am very happy today.
+بچے خوش ہیں۔ | Bachche khush hain. | The children are happy.
+آپ اداس کیوں ہیں؟ | Aap udaas kyun hain? | Why are you sad?
+وہ اداس لگ رہی ہے۔ | Woh udaas lag rahi hai. | She looks sad.
+میں بہت تھکا ہوا ہوں۔ | Main bahut thaka hua hoon. | I am very tired.
+وہ کام سے تھکا ہوا ہے۔ | Woh kaam se thaka hua hai. | He is tired from work.
+مجھے بھوک لگی ہے۔ | Mujhe bhook lagi hai. | I am hungry.
+کیا آپ کو بھوک لگی ہے؟ | Kya aap ko bhook lagi hai? | Are you hungry?
+میرا بیٹا بیمار ہے۔ | Mera beta beemar hai. | My son is sick.
+وہ بیمار تھی۔ | Woh beemar thi. | She was sick.
+میں تم سے محبت کرتا ہوں۔ | Main tum se mohabbat karta hoon. | I love you.
+ماں بچوں سے محبت کرتی ہے۔ | Maan bachchon se mohabbat karti hai. | Mother loves the children.
+مجھے یہ شہر پسند ہے۔ | Mujhe yeh shehr pasand hai. | I like this city.
+کیا آپ کو موسیقی پسند ہے؟ | Kya aap ko mausiqi pasand hai? | Do you like music?
+مجھے کتے سے ڈر لگتا ہے۔ | Mujhe kutte se dar lagta hai. | I am afraid of the dog.
+ڈر کی کوئی بات نہیں۔ | Dar ki koi baat nahin. | There is nothing to be afraid of.
+یہ شہر بہت بڑا ہے۔ | Yeh shehr bahut bara hai. | This city is very big.
+میرا بڑا بھائی ڈاکٹر ہے۔ | Mera bara bhai doctor hai. | My big brother is a doctor.
+کتا چھوٹا ہے۔ | Kutta chhota hai. | The dog is small.
+یہ چھوٹا کمرہ ہے۔ | Yeh chhota kamra hai. | This is a small room.
+میرا فون نیا ہے۔ | Mera phone naya hai. | My phone is new.
+یہ نیا لفظ ہے۔ | Yeh naya lafz hai. | This is a new word.
+یہ گھر پرانا ہے۔ | Yeh ghar puraana hai. | This house is old.
+وہ میرا پرانا دوست ہے۔ | Woh mera puraana dost hai. | He is my old friend.
+سمندر خوبصورت ہے۔ | Samandar khoobsurat hai. | The sea is beautiful.
+کیا خوبصورت تصویر ہے! | Kya khoobsurat tasveer hai! | What a beautiful picture!
+آج بہت گرم دن ہے۔ | Aaj bahut garam din hai. | Today is a very hot day.
+مجھے گرم چائے پسند ہے۔ | Mujhe garam chaaye pasand hai. | I like hot tea.
+ٹھنڈا پانی دیجیے۔ | Thanda paani dijiye. | Give me cold water.
+موسم ٹھنڈا ہے۔ | Mausam thanda hai. | The weather is cold.
+یہ سوال آسان ہے۔ | Yeh sawaal aasaan hai. | This question is easy.
+اردو سیکھنا آسان ہے۔ | Urdu seekhna aasaan hai. | Learning Urdu is easy.
+کراچی بڑا شہر ہے۔ | Karachi bara shehr hai. | Karachi is a big city.
+ہم شہر میں رہتے ہیں۔ | Hum shehr mein rehte hain. | We live in the city.
+سڑک پر بہت گاڑیاں ہیں۔ | Sarak par bahut gaariyaan hain. | There are many cars on the street.
+یہ سڑک لمبی ہے۔ | Yeh sarak lambi hai. | This street is long.
+دکان کھلی ہے۔ | Dukaan khuli hai. | The shop is open.
+دکان کب بند ہوتی ہے؟ | Dukaan kab band hoti hai? | When does the shop close?
+اسٹیشن کہاں ہے؟ | Station kahaan hai? | Where is the station?
+ٹرین اسٹیشن پر ہے۔ | Train station par hai. | The train is at the station.
+ہوٹل سمندر کے پاس ہے۔ | Hotel samandar ke paas hai. | The hotel is near the sea.
+یہ ہوٹل مہنگا ہے۔ | Yeh hotel mehnga hai. | This hotel is expensive.
+وہ ہسپتال میں کام کرتی ہے۔ | Woh hospital mein kaam karti hai. | She works in a hospital.
+ہسپتال یہاں سے دور نہیں ہے۔ | Hospital yahaan se door nahin hai. | The hospital is not far from here.
+یہاں آئیے۔ | Yahaan aaiye. | Come here.
+میں یہاں رہتا ہوں۔ | Main yahaan rehta hoon. | I live here.
+وہاں کون ہے؟ | Wahaan kaun hai? | Who is there?
+میری گاڑی وہاں ہے۔ | Meri gaari wahaan hai. | My car is there.
+یہ گاڑی میری ہے۔ | Yeh gaari meri hai. | This car is mine.
+وہ گاڑی چلا رہا ہے۔ | Woh gaari chala raha hai. | He is driving the car.
+ٹرین کب آئے گی؟ | Train kab aayegi? | When will the train come?
+میں ٹرین سے جاتا ہوں۔ | Main train se jaata hoon. | I go by train.
+بس آ رہی ہے۔ | Bas aa rahi hai. | The bus is coming.
+ہم بس کا انتظار کر رہے ہیں۔ | Hum bas ka intezaar kar rahe hain. | We are waiting for the bus.
+جہاز بہت بڑا ہے۔ | Jahaaz bahut bara hai. | The plane is very big.
+ہمارا جہاز دس بجے جاتا ہے۔ | Hamaara jahaaz das baje jaata hai. | Our plane leaves at ten o'clock.
+ٹکٹ کتنے کا ہے؟ | Ticket kitne ka hai? | How much is the ticket?
+میرے پاس ٹکٹ نہیں ہے۔ | Mere paas ticket nahin hai. | I do not have a ticket.
+مجھے سفر کرنا پسند ہے۔ | Mujhe safar karna pasand hai. | I like to travel.
+یہ لمبا سفر ہے۔ | Yeh lamba safar hai. | It is a long trip.
+دکان بائیں طرف ہے۔ | Dukaan baayen taraf hai. | The shop is on the left.
+یہاں سے بائیں جائیے۔ | Yahaan se baayen jaaiye. | Go left from here.
+اسکول دائیں طرف ہے۔ | School daayen taraf hai. | The school is on the right.
+دائیں ہاتھ سے لکھیے۔ | Daayen haath se likhiye. | Write with the right hand.
+میرے پاس پیسہ نہیں ہے۔ | Mere paas paisa nahin hai. | I have no money.
+پیسہ سب کچھ نہیں ہے۔ | Paisa sab kuchh nahin hai. | Money is not everything.
+میں نیا فون خریدنا چاہتا ہوں۔ | Main naya phone khareedna chaahta hoon. | I want to buy a new phone.
+ہمیں دودھ خریدنا ہے۔ | Hamen doodh khareedna hai. | We have to buy milk.
+میں پیسے ادا کروں گا۔ | Main paise ada karoonga. | I will pay the money.
+پیسے یہاں ادا کیجیے۔ | Paise yahaan ada kijiye. | Pay the money here.
+یہ جوتا بہت مہنگا ہے۔ | Yeh joota bahut mehnga hai. | This shoe is very expensive.
+گوشت مہنگا ہے۔ | Gosht mehnga hai. | Meat is expensive.
+یہ بیگ سستا ہے۔ | Yeh bag sasta hai. | This bag is cheap.
+مجھے سستا ہوٹل چاہیے۔ | Mujhe sasta hotel chaahiye. | I need a cheap hotel.
+کتنا وقت لگے گا؟ | Kitna waqt lagega? | How much time will it take?
+یہ کتنا مہنگا ہے؟ | Yeh kitna mehnga hai? | How much does this cost?
+میرا بیگ کالا ہے۔ | Mera bag kaala hai. | My bag is black.
+کتابیں بیگ میں ہیں۔ | Kitaaben bag mein hain. | The books are in the bag.
+مجھے کھڑکی کھولنا ہے۔ | Mujhe khirki kholna hai. | I have to open the window.
+دروازہ کھولنا آسان ہے۔ | Darwaza kholna aasaan hai. | It is easy to open the door.
+کھانا بہت اچھا ہے۔ | Khaana bahut achha hai. | The food is very good.
+کھانا تیار ہے۔ | Khaana tayyaar hai. | The food is ready.
+میں گوشت نہیں کھاتا۔ | Main gosht nahin khaata. | I do not eat meat.
+گوشت تازہ ہے۔ | Gosht taaza hai. | The meat is fresh.
+مجھے مچھلی پسند ہے۔ | Mujhe machhli pasand hai. | I like fish.
+مچھلی پانی میں رہتی ہے۔ | Machhli paani mein rehti hai. | Fish live in water.
+میں ناشتے میں انڈا کھاتا ہوں۔ | Main naashte mein anda khaata hoon. | I eat an egg for breakfast.
+انڈا گرم ہے۔ | Anda garam hai. | The egg is hot.
+ہم روز چاول کھاتے ہیں۔ | Hum roz chaawal khaate hain. | We eat rice every day.
+چاول سفید ہیں۔ | Chaawal safaid hain. | The rice is white.
+یہ پھل میٹھا ہے۔ | Yeh phal meetha hai. | This fruit is sweet.
+پھل کھانا اچھا ہے۔ | Phal khaana achha hai. | It is good to eat fruit.
+ناشتہ تیار ہے۔ | Naashta tayyaar hai. | Breakfast is ready.
+آپ ناشتہ کب کرتے ہیں؟ | Aap naashta kab karte hain? | When do you have breakfast?
+یہ ریستوران اچھا ہے۔ | Yeh restaurant achha hai. | This restaurant is good.
+ہم ریستوران میں کھانا کھا رہے ہیں۔ | Hum restaurant mein khaana kha rahe hain. | We are eating at the restaurant.
+بچے اسکول جا رہے ہیں۔ | Bachche school ja rahe hain. | The children are going to school.
+اسکول آج بند ہے۔ | School aaj band hai. | The school is closed today.
+یہ کتاب بہت اچھی ہے۔ | Yeh kitaab bahut achhi hai. | This book is very good.
+میں ایک کتاب پڑھ رہا ہوں۔ | Main aik kitaab parh raha hoon. | I am reading a book.
+ہمارا استاد اچھا ہے۔ | Hamaara ustaad achha hai. | Our teacher is good.
+استاد سوال پوچھ رہے ہیں۔ | Ustaad sawaal poochh rahe hain. | The teacher is asking questions.
+میں طالب علم ہوں۔ | Main taalib-e-ilm hoon. | I am a student.
+وہ اچھا طالب علم ہے۔ | Woh achha taalib-e-ilm hai. | He is a good student.
+مجھے پڑھنا پسند ہے۔ | Mujhe parhna pasand hai. | I like to read.
+وہ کتاب پڑھنا چاہتی ہے۔ | Woh kitaab parhna chaahti hai. | She wants to read the book.
+میں اردو لکھنا سیکھ رہا ہوں۔ | Main Urdu likhna seekh raha hoon. | I am learning to write Urdu.
+اپنا نام لکھنا آسان ہے۔ | Apna naam likhna aasaan hai. | It is easy to write your name.
+میں اردو سیکھنا چاہتا ہوں۔ | Main Urdu seekhna chaahta hoon. | I want to learn Urdu.
+ہر دن کچھ نیا سیکھنا اچھا ہے۔ | Har din kuchh naya seekhna achha hai. | It is good to learn something new every day.
+میرا ایک سوال ہے۔ | Mera aik sawaal hai. | I have a question.
+یہ اچھا سوال ہے۔ | Yeh achha sawaal hai. | This is a good question.
+میں اردو بولنا چاہتا ہوں۔ | Main Urdu bolna chaahta hoon. | I want to speak Urdu.
+سچ بولنا اچھا ہے۔ | Sach bolna achha hai. | It is good to speak the truth.
+مجھے موسیقی سننا پسند ہے۔ | Mujhe mausiqi sunna pasand hai. | I like to hear music.
+میں آپ کا جواب سننا چاہتا ہوں۔ | Main aap ka jawaab sunna chaahta hoon. | I want to hear your answer.
+یہ سوال سمجھنا آسان ہے۔ | Yeh sawaal samajhna aasaan hai. | It is easy to understand this question.
+میں سمجھنا چاہتا ہوں۔ | Main samajhna chaahta hoon. | I want to understand.
+میں ایک سوال پوچھنا چاہتا ہوں۔ | Main aik sawaal poochhna chaahta hoon. | I want to ask a question.
+آپ کو استاد سے پوچھنا چاہیے۔ | Aap ko ustaad se poochhna chaahiye. | You should ask the teacher.
+اس لفظ کا مطلب کیا ہے؟ | Is lafz ka matlab kya hai? | What does this word mean?
+میں ہر دن ایک لفظ سیکھتا ہوں۔ | Main har din aik lafz seekhta hoon. | I learn one word every day.
+اردو خوبصورت زبان ہے۔ | Urdu khoobsurat zubaan hai. | Urdu is a beautiful language.
+آپ کون سی زبان بولتے ہیں؟ | Aap kaun si zubaan bolte hain? | Which language do you speak?
+میرا فون کہاں ہے؟ | Mera phone kahaan hai? | Where is my telephone?
+وہ فون پر بات کر رہی ہے۔ | Woh phone par baat kar rahi hai. | She is talking on the telephone.
+یہ صحیح جواب ہے۔ | Yeh saheeh jawaab hai. | This is the right answer.
+مجھے جواب معلوم نہیں۔ | Mujhe jawaab maloom nahin. | I do not know the answer.
+آج بہت کام ہے۔ | Aaj bahut kaam hai. | There is a lot of work today.
+آپ کیا کام کرتے ہیں؟ | Aap kya kaam karte hain? | What work do you do?
+وہ نوکری ڈھونڈ رہا ہے۔ | Woh naukri dhoond raha hai. | He is looking for work.
+میں بینک میں نوکری کرتا ہوں۔ | Main bank mein naukri karta hoon. | I work at a bank.
+مجھے ڈاکٹر چاہیے۔ | Mujhe doctor chaahiye. | I need a doctor.
+ڈاکٹر ہسپتال میں ہے۔ | Doctor hospital mein hai. | The doctor is in the hospital.
+میرا دفتر یہاں ہے۔ | Mera daftar yahaan hai. | My office is here.
+دفتر نو بجے کھلتا ہے۔ | Daftar nau baje khulta hai. | The office opens at nine o'clock.
+کیا آپ میری مدد کر سکتے ہیں؟ | Kya aap meri madad kar sakte hain? | Can you help me?
+وہ ماں کی مدد کرتی ہے۔ | Woh maan ki madad karti hai. | She helps her mother.
+مجھے آپ کی ضرورت ہے۔ | Mujhe aap ki zaroorat hai. | I need you.
+ہمیں پانی کی ضرورت ہے۔ | Hamen paani ki zaroorat hai. | We need water.
+میرے پاس وقت نہیں ہے۔ | Mere paas waqt nahin hai. | I do not have time.
+وقت کیا ہوا ہے؟ | Waqt kya hua hai? | What time is it?
+فلم شروع ہو رہی ہے۔ | Film shuroo ho rahi hai. | The film is beginning.
+کام کب شروع ہوتا ہے؟ | Kaam kab shuroo hota hai? | When does the work begin?
+میرے سر میں درد ہے۔ | Mere sar mein dard hai. | I have a pain in my head.
+اس کے سر پر ٹوپی ہے۔ | Us ke sar par topi hai. | There is a hat on his head.
+ہاتھ صاف کیجیے۔ | Haath saaf kijiye. | Clean your hands.
+اس کے ہاتھ میں کتاب ہے۔ | Us ke haath mein kitaab hai. | There is a book in her hand.
+میری آنکھ لال ہے۔ | Meri aankh laal hai. | My eye is red.
+اس کی آنکھ میں درد ہے۔ | Us ki aankh mein dard hai. | He has a pain in his eye.
+میرا پاؤں بڑا ہے۔ | Mera paaon bara hai. | My foot is big.
+اس کے پاؤں میں درد ہے۔ | Us ke paaon mein dard hai. | She has a pain in her foot.
+اس کا دل بڑا ہے۔ | Us ka dil bara hai. | He has a big heart.
+میرا دل خوش ہے۔ | Mera dil khush hai. | My heart is happy.
+مجھے بہت درد ہے۔ | Mujhe bahut dard hai. | I am in a lot of pain.
+درد کب شروع ہوا؟ | Dard kab shuroo hua? | When did the pain begin?
+یہ دوا لیجیے۔ | Yeh dawa lijiye. | Take this medicine.
+دوا میز پر ہے۔ | Dawa mez par hai. | The medicine is on the table.
+میں سونا چاہتا ہوں۔ | Main sona chaahta hoon. | I want to sleep.
+بچوں کو جلدی سونا چاہیے۔ | Bachchon ko jaldi sona chaahiye. | Children should sleep early.
+سورج نکل رہا ہے۔ | Sooraj nikal raha hai. | The sun is coming out.
+آج سورج بہت گرم ہے۔ | Aaj sooraj bahut garam hai. | The sun is very hot today.
+بارش ہو رہی ہے۔ | Baarish ho rahi hai. | It is raining.
+مجھے بارش پسند ہے۔ | Mujhe baarish pasand hai. | I like the rain.
+برف سفید اور ٹھنڈی ہے۔ | Barf safaid aur thandi hai. | Snow is white and cold.
+پہاڑوں پر برف ہے۔ | Pahaaron par barf hai. | There is snow on the mountains.
+آج موسم کیسا ہے؟ | Aaj mausam kaisa hai? | How is the weather today?
+موسم خراب ہے۔ | Mausam kharaab hai. | The weather is bad.
+یہ درخت بہت پرانا ہے۔ | Yeh darakht bahut puraana hai. | This tree is very old.
+بلی درخت پر ہے۔ | Billi darakht par hai. | The cat is in the tree.
+سمندر نیلا ہے۔ | Samandar neela hai. | The sea is blue.
+ہم سمندر کے پاس رہتے ہیں۔ | Hum samandar ke paas rehte hain. | We live near the sea.
+یہ کس کا کتا ہے؟ | Yeh kis ka kutta hai? | Whose dog is this?
+کتا پانی پی رہا ہے۔ | Kutta paani pee raha hai. | The dog is drinking water.
+میری بلی کالی ہے۔ | Meri billi kaali hai. | My cat is black.
+بلی دودھ پی رہی ہے۔ | Billi doodh pee rahi hai. | The cat is drinking milk.
+مجھے لال رنگ پسند ہے۔ | Mujhe laal rang pasand hai. | I like the colour red.
+اس کی گاڑی لال ہے۔ | Us ki gaari laal hai. | His car is red.
+آسمان نیلا ہے۔ | Aasmaan neela hai. | The sky is blue.
+میرا بیگ نیلا ہے۔ | Mera bag neela hai. | My bag is blue.
+اس کی قمیض سفید ہے۔ | Us ki qameez safaid hai. | His shirt is white.
+وہ سفید گھر میرا ہے۔ | Woh safaid ghar mera hai. | That white house is mine.
+کالا کتا بڑا ہے۔ | Kaala kutta bara hai. | The black dog is big.
+یہ جوتا کالا ہے۔ | Yeh joota kaala hai. | This shoe is black.
+درخت سبز ہے۔ | Darakht sabz hai. | The tree is green.
+اس کے پاس سبز بیگ ہے۔ | Us ke paas sabz bag hai. | She has a green bag.
+یہ جوتا چھوٹا ہے۔ | Yeh joota chhota hai. | This shoe is small.
+آپ کا جوتا کہاں ہے؟ | Aap ka joota kahaan hai? | Where is your shoe?
+یہ قمیض نئی ہے۔ | Yeh qameez nayi hai. | This shirt is new.
+مجھے سفید قمیض چاہیے۔ | Mujhe safaid qameez chaahiye. | I need a white shirt.
+میری ٹوپی کہاں ہے؟ | Meri topi kahaan hai? | Where is my hat?
+یہ ٹوپی بہت اچھی ہے۔ | Yeh topi bahut achhi hai. | This hat is very nice.
+دروازے پر کون ہے؟ | Darwaze par kaun hai? | Who is at the door?
+آپ کا استاد کون ہے؟ | Aap ka ustaad kaun hai? | Who is your teacher?
+یہ کیا ہے؟ | Yeh kya hai? | What is this?
+آپ کیا کر رہے ہیں؟ | Aap kya kar rahe hain? | What are you doing?
+آپ کہاں جا رہے ہیں؟ | Aap kahaan ja rahe hain? | Where are you going?
+ہسپتال کہاں ہے؟ | Hospital kahaan hai? | Where is the hospital?
+آپ کب آئیں گے؟ | Aap kab aayenge? | When will you come?
+آپ کب سوتے ہیں؟ | Aap kab sote hain? | When do you sleep?
+وہ کیوں رو رہا ہے؟ | Woh kyun ro raha hai? | Why is he crying?
+آپ اردو کیوں سیکھ رہے ہیں؟ | Aap Urdu kyun seekh rahe hain? | Why are you learning Urdu?
+آپ کی ماں کیسی ہیں، اور آپ کیسے ہیں؟ | Aap ki maan kaisi hain, aur aap kaise hain? | How is your mother, and how are you?
+میں اسٹیشن کیسے جاؤں؟ | Main station kaise jaaoon? | How do I get to the station?
+یہ میری کتاب ہے۔ | Yeh meri kitaab hai. | This is my book.
+یہ بہت آسان ہے۔ | Yeh bahut aasaan hai. | This is very easy.
+آپ کا گھر کون سا ہے؟ | Aap ka ghar kaun sa hai? | Which house is yours?
+کون سا بیگ آپ کا ہے؟ | Kaun sa bag aap ka hai? | Which bag is yours?
+یہ خوبصورت موسیقی ہے۔ | Yeh khoobsurat mausiqi hai. | This is beautiful music.
+وہ موسیقی سن رہی ہے۔ | Woh mausiqi sun rahi hai. | She is listening to music.
+یہ فلم بہت لمبی ہے۔ | Yeh film bahut lambi hai. | This film is very long.
+ہم فلم دیکھ رہے ہیں۔ | Hum film dekh rahe hain. | We are watching a film.
+بچے کھیلنا چاہتے ہیں۔ | Bachche khelna chaahte hain. | The children want to play.
+مجھے کھیلنا پسند ہے۔ | Mujhe khelna pasand hai. | I like to play.
+وہ گانا چاہتی ہے۔ | Woh gaana chaahti hai. | She wants to sing.
+مجھے گانا پسند ہے۔ | Mujhe gaana pasand hai. | I like to sing.
+میں ناچنا نہیں جانتا۔ | Main naachna nahin jaanta. | I do not know how to dance.
+اسے ناچنا پسند ہے۔ | Use naachna pasand hai. | She likes to dance.
+کیا آپ کو تیرنا آتا ہے؟ | Kya aap ko tairna aata hai? | Do you know how to swim?
+سمندر میں تیرنا اچھا لگتا ہے۔ | Samandar mein tairna achha lagta hai. | It is nice to swim in the sea.
+یہ میرے خاندان کی تصویر ہے۔ | Yeh mere khandaan ki tasveer hai. | This is a picture of my family.
+وہ تصویر دیکھ رہا ہے۔ | Woh tasveer dekh raha hai. | He is looking at the picture.
+یہ کھیل بہت آسان ہے۔ | Yeh khel bahut aasaan hai. | This game is very easy.
+کھیل کب شروع ہوگا؟ | Khel kab shuroo hoga? | When will the game begin?
+مجھے چائے اور کافی پسند ہے۔ | Mujhe chaaye aur kaafi pasand hai. | I like tea and coffee.
+میرا بھائی اور بہن یہاں ہیں۔ | Mera bhai aur behen yahaan hain. | My brother and sister are here.
+گھر چھوٹا ہے لیکن خوبصورت ہے۔ | Ghar chhota hai lekin khoobsurat hai. | The house is small but beautiful.
+میں تھکا ہوا ہوں لیکن خوش ہوں۔ | Main thaka hua hoon lekin khush hoon. | I am tired but happy.
+وہ اپنے دوست کے ساتھ ہے۔ | Woh apne dost ke saath hai. | He is with his friend.
+میرے ساتھ آئیے۔ | Mere saath aaiye. | Come with me.
+یہ بہت بڑا ہے۔ | Yeh bahut bara hai. | This is very big.
+وہ بہت تیز دوڑتا ہے۔ | Woh bahut tez daurta hai. | He runs very fast.
+وہ ہمیشہ خوش رہتی ہے۔ | Woh hamesha khush rehti hai. | She is always happy.
+میں ہمیشہ چائے پیتا ہوں۔ | Main hamesha chaaye peeta hoon. | I always drink tea.
+وہ کبھی دیر نہیں کرتا۔ | Woh kabhi der nahin karta. | He is never late.
+میں کبھی گوشت نہیں کھاتی۔ | Main kabhi gosht nahin khaati. | I never eat meat.
+میں بھی آؤں گا۔ | Main bhi aaoonga. | I will also come.
+مجھے بھی بھوک لگی ہے۔ | Mujhe bhi bhook lagi hai. | I am also hungry.
+میں گھر پر ہوں کیونکہ میں بیمار ہوں۔ | Main ghar par hoon kyunke main beemar hoon. | I am at home because I am sick.
+وہ خوش ہے کیونکہ آج عید ہے۔ | Woh khush hai kyunke aaj Eid hai. | She is happy because today is Eid.
+ہم باہر نہیں گئے کیونکہ بارش ہو رہی تھی۔ | Hum baahar nahin gaye kyunke baarish ho rahi thi. | We did not go out because it was raining.
+صبح دوڑنا اچھا ہے۔ | Subah daurna achha hai. | It is good to run in the morning.
+بچے کو دوڑنا پسند ہے۔ | Bachche ko daurna pasand hai. | The child likes to run.
+مجھے چلنا پسند ہے۔ | Mujhe chalna pasand hai. | I like to walk.
+بچہ چلنا سیکھ رہا ہے۔ | Bachcha chalna seekh raha hai. | The child is learning to walk.
+میرا انتظار کیجیے۔ | Mera intezaar kijiye. | Wait for me.
+میں دوست کا انتظار کر رہا ہوں۔ | Main dost ka intezaar kar raha hoon. | I am waiting for a friend.
+میں یہاں بیٹھنا چاہتی ہوں۔ | Main yahaan baithna chaahti hoon. | I want to sit here.
+ہمیں کرسی پر بیٹھنا ہے۔ | Hamen kursi par baithna hai. | We have to sit on the chair.
+مجھے اپنی چابی ڈھونڈنا ہے۔ | Mujhe apni chaabi dhoondna hai. | I have to find my key.
+نوکری ڈھونڈنا آسان نہیں ہے۔ | Naukri dhoondna aasaan nahin hai. | It is not easy to find work.
+میں آپ کو یہ دینا چاہتا ہوں۔ | Main aap ko yeh dena chaahta hoon. | I want to give you this.
+مجھے جواب دینا ہے۔ | Mujhe jawaab dena hai. | I have to give an answer.
+میں یہ قمیض لینا چاہتا ہوں۔ | Main yeh qameez lena chaahta hoon. | I want to take this shirt.
+آپ کو دوا لینا چاہیے۔ | Aap ko dawa lena chaahiye. | You should take the medicine.
+میں یہاں رہنا چاہتا ہوں۔ | Main yahaan rehna chaahta hoon. | I want to stay here.
+آج گھر پر رہنا اچھا ہے۔ | Aaj ghar par rehna achha hai. | It is good to stay at home today.
+زندگی خوبصورت ہے۔ | Zindagi khoobsurat hai. | Life is beautiful.
+یہ میری زندگی ہے۔ | Yeh meri zindagi hai. | This is my life.
+دنیا بہت بڑی ہے۔ | Dunya bahut bari hai. | The world is very big.
+وہ پوری دنیا دیکھنا چاہتا ہے۔ | Woh poori dunya dekhna chaahta hai. | He wants to see the whole world.
+کوئی مسئلہ نہیں۔ | Koi masla nahin. | No problem.
+یہ بڑا مسئلہ ہے۔ | Yeh bara masla hai. | This is a big problem.
+آپ کا کیا خیال ہے؟ | Aap ka kya khayaal hai? | What is your idea?
+مجھے آپ کا خیال پسند ہے۔ | Mujhe aap ka khayaal pasand hai. | I like your idea.
+مجھے سوچنا ہے۔ | Mujhe sochna hai. | I have to think.
+سوچنا اور پھر بولنا اچھا ہے۔ | Sochna aur phir bolna achha hai. | It is good to think and then speak.
+مجھے آپ پر یقین ہے۔ | Mujhe aap par yaqeen hai. | I believe you.
+کیا آپ کو یقین ہے؟ | Kya aap ko yaqeen hai? | Do you believe it?
+یہ سچ ہے۔ | Yeh sach hai. | This is true.
+کیا یہ سچ ہے؟ | Kya yeh sach hai? | Is it true?
+پاکستان خوبصورت ملک ہے۔ | Pakistan khoobsurat mulk hai. | Pakistan is a beautiful country.
+آپ کس ملک سے ہیں؟ | Aap kis mulk se hain? | Which country are you from?
+اگر آپ چاہیں تو ہم ابھی چلتے ہیں۔ | Agar aap chaahen to hum abhi chalte hain. | If you want, we will go now.
+اگر بارش ہوئی تو میں گھر پر رہوں گا۔ | Agar baarish hui to main ghar par rahoonga. | If it rains, I will stay at home.
+اگرچہ وہ بیمار ہے، وہ کام کر رہا ہے۔ | Agarche woh beemar hai, woh kaam kar raha hai. | Although he is sick, he is working.
+اگرچہ گھر چھوٹا ہے، ہم خوش ہیں۔ | Agarche ghar chhota hai, hum khush hain. | Although the house is small, we are happy.
+حالانکہ بارش ہو رہی تھی، وہ آ گیا۔ | Haalaanke baarish ho rahi thi, woh aa gaya. | Although it was raining, he came.
+میں تھکا ہوا تھا، پھر بھی میں نے کام کیا۔ | Main thaka hua tha, phir bhi main ne kaam kiya. | I was tired, but still I worked.
+بارش ہو رہی تھی، اس لیے ہم گھر پر رہے۔ | Baarish ho rahi thi, is liye hum ghar par rahe. | It was raining, so we stayed at home.
+وہ بیمار ہے، اس لیے وہ اسکول نہیں گئی۔ | Woh beemar hai, is liye woh school nahin gayi. | She is sick, so she did not go to school.
+میرا خیال ہے کہ یہ سچ ہے۔ | Mera khayaal hai ke yeh sach hai. | I think that this is true.
+اس نے کہا کہ وہ کل آئے گا۔ | Us ne kaha ke woh kal aayega. | He said that he will come tomorrow.
+میں نے کھانا کھا لیا ہے۔ | Main ne khaana kha liya hai. | I have eaten the food.
+وہ گھر جا چکی ہے۔ | Woh ghar ja chuki hai. | She has already gone home.
+جب میں چھوٹا تھا، میں وہاں رہتا تھا۔ | Jab main chhota tha, main wahaan rehta tha. | When I was small, I lived there.
+جو آدمی وہاں کھڑا ہے، وہ میرا باپ ہے۔ | Jo aadmi wahaan khara hai, woh mera baap hai. | The man who is standing there is my father.
+میرا بھائی مجھ سے بڑا ہے۔ | Mera bhai mujh se bara hai. | My brother is older than me.
+یہ شہر سب سے خوبصورت ہے۔ | Yeh shehr sab se khoobsurat hai. | This city is the most beautiful.
+ہم کل فلم دیکھیں گے۔ | Hum kal film dekhenge. | We will watch a film tomorrow.
+میں ہاتھ دھو کر کھانا کھاتا ہوں۔ | Main haath dho kar khaana khaata hoon. | I wash my hands and then eat.

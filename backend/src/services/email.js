@@ -30,16 +30,16 @@ function welcomeEmail({ displayName, username }) {
     subject: `Welcome to OpenWord, ${displayName}!`,
     html: layout(
       'WELCOME TO OPENWORD',
-      `Your 500-Level Journey Begins, ${safeName}!`,
+      `Your adventure begins, ${safeName}!`,
       `<p style="margin:0 0 16px;color:#CBD5E1;font-size:15px;line-height:1.6;">
     Welcome aboard <strong>OpenWord</strong>. Your learner profile <strong style="color:#1CC5DC;">@${safeHandle}</strong> is now active across all 10 world languages.
 </p>
 <div style="background:#1C2340;border:1px solid #2A3359;border-radius:14px;padding:16px;margin:18px 0;">
     <div style="color:#FBB03B;font-weight:700;font-size:13px;letter-spacing:0.6px;margin-bottom:8px;">HOW OPENWORD WORKS</div>
     <ul style="margin:0;padding-left:18px;color:#E2E8F0;font-size:14px;line-height:1.7;">
-        <li><strong>500+ Adaptive Levels:</strong> 15 bite-sized lessons inside every Level.</li>
-        <li><strong>5+1 Grammar Mastery Loop:</strong> Every 6th Level unlocks a dedicated Grammar Mastery chapter.</li>
-        <li><strong>Strict Daily Streak:</strong> Complete at least 1 lesson every day to keep your flame alive.</li>
+        <li><strong>Words, then sentences:</strong> every Level teaches a few words and uses them in full sentences, in 10 short lessons.</li>
+        <li><strong>Puzzles and leagues:</strong> Every new lesson brings a puzzle piece, and 9 pieces make an avatar. Climb the weekly leagues with your XP.</li>
+        <li><strong>Daily streak:</strong> Complete at least 1 lesson every day to keep your flame alive.</li>
     </ul>
 </div>
 <p style="margin:0;color:#94A3B8;font-size:13px;">

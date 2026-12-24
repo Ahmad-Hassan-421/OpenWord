@@ -45,15 +45,12 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FindReplace
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -107,9 +104,9 @@ import com.openword.app.ui.components.trailPath
 import com.openword.app.ui.theme.LocalOpenWordColors
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+
 
 private val MAX_NODE_SHIFT = 54.dp
 private val TRAIL_SPACING = 8.dp
@@ -243,9 +240,9 @@ fun ChapterLessonsScreen(
                     val secLessons = grouped[secNum].orEmpty()
                     if (secLessons.isEmpty()) return@forEach
                     val (secTitle, secSubtitle, secAccent) = when (secNum) {
-                        1 -> Triple("Section 1 • Foundation", "Core vocabulary & micro-patterns", colors.cyan)
-                        2 -> Triple("Section 2 • Reading & Listening", "Audio drills, passages & real context", colors.amber)
-                        else -> Triple("Section 3 • Mastery & Story", "Dialogues, synthesis & Level checkpoint", colors.emerald)
+                        1 -> Triple("Part 1 • Learn", "New words, then sentences with them", colors.cyan)
+                        2 -> Triple("Part 2 • Use it", "Listen, read, speak and review", colors.amber)
+                        else -> Triple("Part 3 • Master it", "Prove what you know", colors.emerald)
                     }
                     add(
                         TrailRow.SectionDivider(
@@ -484,7 +481,7 @@ private fun ChapterHeroHeader(
                             )
                             if (isGrammar) {
                                 Text(
-                                    text = "GRAMMAR",
+                                    text = "NEW GRAMMAR",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.amber,
                                     fontWeight = FontWeight.Bold,
@@ -559,7 +556,7 @@ private fun ChapterHeroHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = ch.targetWordCountRange,
+                    text = "Sentences of ${ch.targetWordCountRange}",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textSecondary,
                     softWrap = false,
@@ -571,9 +568,9 @@ private fun ChapterHeroHeader(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
                 if (ch.totalQuestionsAnswered > 0) {
-                    val eff = ((ch.totalCorrectFirstTry * 100f) / ch.totalQuestionsAnswered).roundToInt().coerceIn(0, 100)
+                    val eff = ((ch.totalCorrectFirstTry * 100f) / ch.totalQuestionsAnswered).toInt().coerceIn(0, 100)
                     Text(
-                        text = "$eff% Efficiency",
+                        text = "$eff% right first time",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.emerald,
                         fontWeight = FontWeight.Bold,
@@ -803,29 +800,14 @@ private fun archetypeVisual(
     // Green is kept for finished lessons, so that a review never looks done before it is.
     val reviewColor = Color(0xFFEC5FA6)
     return when (archetype.trim().uppercase()) {
-        "VOCAB_INTRO" -> ArchetypeVisual("Vocab Intro", Icons.Rounded.Star, colors.cyan)
-        "WORD_BUILDER" -> ArchetypeVisual("Word Builder", Icons.Rounded.AutoAwesome, colors.cyan)
-        "MICRO_GRAMMAR" -> ArchetypeVisual("Pattern Tip", Icons.Rounded.School, colors.violet)
-        "LISTENING_LAB" -> ArchetypeVisual("Listening Lab", Icons.Rounded.Headphones, listeningColor)
-        "LISTENING_DRILL" -> ArchetypeVisual("Audio Drill", Icons.Rounded.Headphones, listeningColor)
-        "SECTION_REVIEW" -> ArchetypeVisual("Section Review", Icons.Rounded.Bolt, reviewColor)
-        "READING_CORNER" -> ArchetypeVisual("Reading Corner", Icons.Rounded.AutoStories, colors.amber)
-        "CONVERSATION_PRACTICE", "CONVERSATION_DRILL" -> ArchetypeVisual("Conversation", Icons.Rounded.ChatBubbleOutline, colors.coral)
-        "READING_LISTENING_MIX" -> ArchetypeVisual("Read & Listen", Icons.Rounded.GraphicEq, colors.cyan)
-        "BIDIRECTIONAL_DRILL" -> ArchetypeVisual("Two-Way Drill", Icons.Rounded.Translate, colors.cyan)
-        "SCENARIO_PRACTICE" -> ArchetypeVisual("Real Scenario", Icons.Rounded.ChatBubbleOutline, colors.coral)
-        "SPEAKING_STUDIO" -> ArchetypeVisual("Speaking Lab", Icons.Rounded.Mic, colors.coral)
-        "GRAMMAR_IN_CONTEXT", "GRAMMAR_BUILDER" -> ArchetypeVisual("Grammar Drill", Icons.Rounded.School, colors.violet)
-        "DIALOGUE_STORY", "STORY_DIALOGUE" -> ArchetypeVisual("Story", Icons.Rounded.ChatBubbleOutline, colors.coral)
-        "CHAPTER_CHECKPOINT" -> ArchetypeVisual("Checkpoint", Icons.Rounded.EmojiEvents, colors.amber)
-        "GRAMMAR_RULE_INTRO" -> ArchetypeVisual("Rule Blueprint", Icons.Rounded.School, colors.violet)
-        "CONJUGATION_DRILL" -> ArchetypeVisual("Form Drill", Icons.Rounded.School, colors.violet)
-        "CLOZE_BUILDER" -> ArchetypeVisual("Clause Builder", Icons.Rounded.AutoAwesome, colors.violet)
-        "LISTENING_GRAMMAR", "SPOKEN_SYNTAX_LAB" -> ArchetypeVisual("Audio Syntax", Icons.Rounded.Headphones, listeningColor)
-        "EXPANDED_RULES", "SYNTAX_TRANSFORMS" -> ArchetypeVisual("Syntax Lab", Icons.Rounded.School, colors.violet)
-        "READING_GRAMMAR", "APPLIED_READING" -> ArchetypeVisual("Reading Grammar", Icons.Rounded.AutoStories, colors.amber)
-        "SPOT_THE_MISTAKE" -> ArchetypeVisual("Spot Mistake", Icons.Rounded.FindReplace, colors.coral)
-        "SPEED_REVIEW" -> ArchetypeVisual("Speed Review", Icons.Rounded.Bolt, reviewColor)
+        "VOCABULARY" -> ArchetypeVisual("New words", Icons.Rounded.Star, colors.cyan)
+        "SENTENCES" -> ArchetypeVisual("Sentences", Icons.Rounded.ChatBubbleOutline, colors.coral)
+        "GRAMMAR" -> ArchetypeVisual("Grammar", Icons.Rounded.School, colors.violet)
+        "LISTENING" -> ArchetypeVisual("Listening", Icons.Rounded.Headphones, listeningColor)
+        "READING" -> ArchetypeVisual("Reading", Icons.Rounded.AutoStories, colors.amber)
+        "SPEAKING" -> ArchetypeVisual("Speaking", Icons.Rounded.Mic, colors.coral)
+        "REVIEW" -> ArchetypeVisual("Review", Icons.Rounded.Bolt, reviewColor)
+        "CHECKPOINT" -> ArchetypeVisual("Checkpoint", Icons.Rounded.EmojiEvents, colors.amber)
         else -> ArchetypeVisual(
             if (isGrammar) "Grammar Drill" else "Practice",
             Icons.Rounded.AutoAwesome,

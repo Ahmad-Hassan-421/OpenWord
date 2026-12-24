@@ -9,7 +9,6 @@ import java.net.UnknownHostException
 enum class ApiErrorType {
     NO_INTERNET,
     TIMEOUT,
-    GEMINI_QUOTA,
     UNAUTHORIZED,
     SERVER,
     UNEXPECTED,
@@ -60,13 +59,6 @@ fun Throwable.toApiError(): ApiResult.Error {
             val code = env?.code?.ifBlank { env.error }.orEmpty()
             val msg = env?.message?.ifBlank { null } ?: "Server error (${code()})"
             when {
-                code() == 429 && code == "GEMINI_QUOTA_EXCEEDED" -> ApiResult.Error(
-                    type = ApiErrorType.GEMINI_QUOTA,
-                    message = msg,
-                    code = code,
-                    retryAfterSeconds = env?.retryAfterSeconds ?: 60L,
-                    nextRefillAt = env?.nextRefillAt,
-                )
                 code() == 401 -> ApiResult.Error(
                     type = ApiErrorType.UNAUTHORIZED,
                     message = msg,

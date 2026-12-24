@@ -33,13 +33,16 @@ export function connectionOptions({ databaseUrl, databaseUser, databasePassword 
 }
 
 export class Database {
+  #course;
   #pool = null;
   #ready = false;
   #initializing = null;
   #lastAttemptAt = 0;
   #initError = 'DATABASE_URL is not configured.';
 
-  constructor(config) {
+  /** `course` fills in the chapters of learners when the stored course was replaced. */
+  constructor(config, course) {
+    this.#course = course;
     if (!config.databaseUrl) return;
     this.#initError = 'Database has not been initialized.';
     this.#pool = new pg.Pool({
@@ -60,7 +63,7 @@ export class Database {
     if (Date.now() - this.#lastAttemptAt < INIT_RETRY_MS) return false;
 
     this.#lastAttemptAt = Date.now();
-    this.#initializing = this.#run(ensureSchema)
+    this.#initializing = this.#run((q) => ensureSchema(q, this.#course))
       .then(() => {
         this.#ready = true;
         log.info('Connected to Postgres and verified the schema.');

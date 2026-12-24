@@ -15,17 +15,6 @@ export const forbidden = (code, message) => new OpenWordError(403, code, message
 export const notFound = (message, code = 'not_found') => new OpenWordError(404, code, message);
 export const conflict = (code, message) => new OpenWordError(409, code, message);
 
-export const geminiRateLimit = (retryAfterSeconds) =>
-  new OpenWordError(
-    429,
-    'GEMINI_QUOTA_EXCEEDED',
-    'AI tutor quota reached. Please wait for the short recharge countdown.',
-    {
-      retryAfterSeconds,
-      nextRefillAt: new Date(Date.now() + retryAfterSeconds * 1000).toISOString(),
-    },
-  );
-
 export const errorBody = ({ code, message, retryAfterSeconds = null, nextRefillAt = null }) => ({
   success: false,
   code,

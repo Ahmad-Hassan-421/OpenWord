@@ -1,11 +1,13 @@
 package com.openword.app.core.network
 
+import com.openword.app.core.model.AchievementDto
 import com.openword.app.core.model.AddEnrollmentRequestDto
 import com.openword.app.core.model.AdminDecisionRequestDto
 import com.openword.app.core.model.ApiMessageDto
 import com.openword.app.core.model.AppUpdateInfoDto
 import com.openword.app.core.model.ArchivedUserDto
 import com.openword.app.core.model.AuthResponseDto
+import com.openword.app.core.model.AvatarCollectionDto
 import com.openword.app.core.model.AvatarUploadResponseDto
 import com.openword.app.core.model.ChangePasswordRequestDto
 import com.openword.app.core.model.ChapterDetailDto
@@ -16,25 +18,32 @@ import com.openword.app.core.model.CompleteLessonResponseDto
 import com.openword.app.core.model.CompleteOnboardingRequestDto
 import com.openword.app.core.model.ContactSupportRequestDto
 import com.openword.app.core.model.CreateDifficultyRequestDto
+import com.openword.app.core.model.CreatePostRequestDto
+import com.openword.app.core.model.CreatedPostDto
 import com.openword.app.core.model.DifficultyChangeRequestDto
-import com.openword.app.core.model.ExplainMistakeRequestDto
-import com.openword.app.core.model.ExplainMistakeResponseDto
-import com.openword.app.core.model.ExtendCurriculumRequestDto
-import com.openword.app.core.model.ExtendCurriculumResponseDto
+import com.openword.app.core.model.GiftDto
 import com.openword.app.core.model.HardDeleteAccountRequestDto
 import com.openword.app.core.model.LanguageDto
+import com.openword.app.core.model.LeagueDto
 import com.openword.app.core.model.LessonDetailDto
+import com.openword.app.core.model.LikeResultDto
 import com.openword.app.core.model.LoginRequestDto
+import com.openword.app.core.model.OpenedGiftDto
 import com.openword.app.core.model.PagedDifficultyRequestsDto
+import com.openword.app.core.model.PlayerDto
+import com.openword.app.core.model.PostsPageDto
 import com.openword.app.core.model.RegisterFcmTokenRequestDto
+import com.openword.app.core.model.ReportPostRequestDto
 import com.openword.app.core.model.RequestOtpRequestDto
 import com.openword.app.core.model.ResetPasswordRequestDto
+import com.openword.app.core.model.SetAvatarRequestDto
 import com.openword.app.core.model.SignUpRequestDto
 import com.openword.app.core.model.SupportInfoDto
 import com.openword.app.core.model.UpdateProfileRequestDto
 import com.openword.app.core.model.VerifyOtpRequestDto
 import com.openword.app.core.model.VerifyOtpResponseDto
 import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -99,12 +108,6 @@ interface OpenWordApi {
 
     @POST("api/lessons/complete")
     suspend fun completeLesson(@Body request: CompleteLessonRequestDto): CompleteLessonResponseDto
-
-    @POST("api/ai/explain")
-    suspend fun explainMistake(@Body request: ExplainMistakeRequestDto): ExplainMistakeResponseDto
-
-    @POST("api/curriculum/extend")
-    suspend fun extendCurriculum(@Body request: ExtendCurriculumRequestDto): ExtendCurriculumResponseDto
 
     @POST("api/enrollments")
     suspend fun addEnrollment(@Body request: AddEnrollmentRequestDto): AuthResponseDto
@@ -182,4 +185,56 @@ interface OpenWordApi {
 
     @DELETE("api/admin/users/{id}/purge")
     suspend fun purgeArchivedUser(@Path("id") id: String): ApiMessageDto
+
+    /** Ten chapters of lessons as raw JSON, which is stored as it is. */
+    @GET("api/course/{enrollmentId}/pack")
+    suspend fun getLessonPack(
+        @Path("enrollmentId") enrollmentId: String,
+        @Query("from") fromChapter: Int,
+    ): ResponseBody
+
+    @GET("api/avatars")
+    suspend fun getAvatars(): AvatarCollectionDto
+
+    @PUT("api/avatars/current")
+    suspend fun setAvatar(@Body request: SetAvatarRequestDto): AuthResponseDto
+
+    @GET("api/gifts")
+    suspend fun getGifts(): List<GiftDto>
+
+    @POST("api/gifts/{id}/open")
+    suspend fun openGift(@Path("id") id: String): OpenedGiftDto
+
+    @GET("api/achievements")
+    suspend fun getAchievements(): List<AchievementDto>
+
+    @GET("api/league")
+    suspend fun getLeague(): LeagueDto
+
+    @POST("api/league/result-seen")
+    suspend fun markLeagueResultSeen(): ApiMessageDto
+
+    @GET("api/players/{username}")
+    suspend fun getPlayer(@Path("username") username: String): PlayerDto
+
+    @GET("api/community/posts")
+    suspend fun getPosts(@Query("before") before: String? = null, @Query("limit") limit: Int = 20): PostsPageDto
+
+    @POST("api/community/posts")
+    suspend fun createPost(@Body request: CreatePostRequestDto): CreatedPostDto
+
+    @DELETE("api/community/posts/{id}")
+    suspend fun deletePost(@Path("id") id: String): ApiMessageDto
+
+    @POST("api/community/posts/{id}/like")
+    suspend fun likePost(@Path("id") id: String): LikeResultDto
+
+    @DELETE("api/community/posts/{id}/like")
+    suspend fun unlikePost(@Path("id") id: String): LikeResultDto
+
+    @POST("api/community/posts/{id}/report")
+    suspend fun reportPost(@Path("id") id: String, @Body request: ReportPostRequestDto): ApiMessageDto
+
+    @POST("api/community/blocks/{username}")
+    suspend fun blockLearner(@Path("username") username: String): ApiMessageDto
 }

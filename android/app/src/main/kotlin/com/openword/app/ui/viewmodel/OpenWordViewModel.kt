@@ -13,11 +13,14 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.openword.app.core.audio.SoundEffectsManager
 import com.openword.app.core.config.AppConfig
+import com.openword.app.core.course.LessonPacks
 import com.openword.app.core.model.AddEnrollmentRequestDto
 import com.openword.app.core.model.AdminDecisionRequestDto
 import com.openword.app.core.model.AppUpdateInfoDto
 import com.openword.app.core.model.ArchivedUserDto
+import com.openword.app.core.model.AuthResponseDto
 import com.openword.app.core.model.ChangePasswordRequestDto
 import com.openword.app.core.model.ChapterDetailDto
 import com.openword.app.core.model.ChaptersPageDto
@@ -27,9 +30,9 @@ import com.openword.app.core.model.ContactSupportRequestDto
 import com.openword.app.core.model.CreateDifficultyRequestDto
 import com.openword.app.core.model.DifficultyChangeRequestDto
 import com.openword.app.core.model.EnrollmentDto
-import com.openword.app.core.model.ExtendCurriculumRequestDto
 import com.openword.app.core.model.HardDeleteAccountRequestDto
 import com.openword.app.core.model.LanguageDto
+import com.openword.app.core.model.LessonDetailDto
 import com.openword.app.core.model.LoginRequestDto
 import com.openword.app.core.model.RequestOtpRequestDto
 import com.openword.app.core.model.ResetPasswordRequestDto
@@ -41,6 +44,7 @@ import com.openword.app.core.network.ApiClient
 import com.openword.app.core.network.ApiErrorType
 import com.openword.app.core.network.ApiResult
 import com.openword.app.core.network.safeApiCall
+import com.openword.app.core.network.toApiError
 import com.openword.app.core.progress.DailyProgress
 import com.openword.app.core.progress.learnerToday
 import com.openword.app.core.storage.SessionStore
@@ -100,6 +104,8 @@ data class OpenWordUiState(
     val languages: List<LanguageDto> = emptyList(),
     val isAuthLoading: Boolean = false,
     val authError: String? = null,
+    /** The server's code for [authError], which tells the field it is about. */
+    val authErrorCode: String? = null,
     val usernameCheck: UsernameCheckState = UsernameCheckState(),
     val forgotPassword: ForgotPasswordState = ForgotPasswordState(),
     val soundEnabled: Boolean = true,
@@ -115,7 +121,6 @@ data class OpenWordUiState(
     val milestoneReachedChapter: Int? = null,
     val showMilestoneNewLanguagePrompt: Boolean = false,
     val showAddLanguageModal: Boolean = false,
-    val isExtendingCurriculum: Boolean = false,
     val isAddingLanguage: Boolean = false,
     val accountMessage: String? = null,
     val accountError: String? = null,
@@ -129,8 +134,6 @@ data class OpenWordUiState(
     val adminLastArchivedRequestId: String? = null,
     val isAdminLoading: Boolean = false,
     val shouldPromptNotificationPermission: Boolean = false,
-    val aiCooldownRetrySeconds: Long? = null,
-    val aiCooldownNextRefillAt: String? = null,
     val supportEmail: String = "",
     val appUpdateInfo: AppUpdateInfoDto? = null,
     val isCheckingUpdate: Boolean = false,
@@ -146,6 +149,8 @@ private const val UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000L
 class OpenWordViewModel(application: Application) : AndroidViewModel(application) {
     val sessionStore = SessionStore(application.applicationContext)
     val api = ApiClient.create(sessionStore)
+    val lessonPacks = LessonPacks(application, api)
+    val sounds = SoundEffectsManager(application).apply { enabled = sessionStore.isSoundEnabled() }
 
     private val _uiState = MutableStateFlow(
         OpenWordUiState(soundEnabled = sessionStore.isSoundEnabled()),
@@ -179,6 +184,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     ) {
         if (user != null && user.id.isNotBlank()) {
             sessionStore.saveSessionSnapshot(user, enrollments, activeEnrollment)
+            if (activeEnrollment != null) viewModelScope.launch { lessonPacks.prepare(activeEnrollment) }
             _uiState.update { it.copy(dailyProgress = sessionStore.getDailyProgress(user.id)) }
         }
     }
@@ -284,7 +290,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun clearAuthError() {
-        _uiState.update { it.copy(authError = null) }
+        _uiState.update { it.copy(authError = null, authErrorCode = null) }
     }
 
     fun login(
@@ -293,7 +299,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         onSuccess: (SessionDestination) -> Unit,
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isAuthLoading = true, authError = null) }
+            _uiState.update { it.copy(isAuthLoading = true, authError = null, authErrorCode = null) }
             val tz = TimeZone.getDefault().id
             runCatching {
                 api.login(LoginRequestDto(email = email.trim(), password = password, timezone = tz))
@@ -319,10 +325,12 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 auth.activeEnrollment?.let { loadRoadmapForEnrollment(it) }
                 onSuccess(dest)
             }.onFailure { ex ->
+                val problem = ex.toApiError()
                 _uiState.update {
                     it.copy(
                         isAuthLoading = false,
-                        authError = ApiClient.extractErrorMessage(ex),
+                        authError = problem.message,
+                        authErrorCode = problem.code,
                     )
                 }
             }
@@ -336,7 +344,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         onSuccess: () -> Unit,
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isAuthLoading = true, authError = null) }
+            _uiState.update { it.copy(isAuthLoading = true, authError = null, authErrorCode = null) }
             val tz = TimeZone.getDefault().id
             runCatching {
                 api.signUp(
@@ -364,10 +372,12 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 }
                 onSuccess()
             }.onFailure { ex ->
+                val problem = ex.toApiError()
                 _uiState.update {
                     it.copy(
                         isAuthLoading = false,
-                        authError = ApiClient.extractErrorMessage(ex),
+                        authError = problem.message,
+                        authErrorCode = problem.code,
                     )
                 }
             }
@@ -428,7 +438,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         onSuccess: () -> Unit,
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isAuthLoading = true, authError = null) }
+            _uiState.update { it.copy(isAuthLoading = true, authError = null, authErrorCode = null) }
             val tz = TimeZone.getDefault().id
             runCatching {
                 val auth = api.completeOnboarding(
@@ -480,10 +490,12 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 auth.activeEnrollment?.let { loadRoadmapForEnrollment(it) }
                 onSuccess()
             }.onFailure { ex ->
+                val problem = ex.toApiError()
                 _uiState.update {
                     it.copy(
                         isAuthLoading = false,
-                        authError = ApiClient.extractErrorMessage(ex),
+                        authError = problem.message,
+                        authErrorCode = problem.code,
                     )
                 }
             }
@@ -596,6 +608,21 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    /** Takes over the account as the server describes it after a change. */
+    fun onAccountChanged(auth: AuthResponseDto) {
+        persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
+        _uiState.update {
+            it.copy(user = auth.user, enrollments = auth.enrollments, activeEnrollment = auth.activeEnrollment)
+        }
+    }
+
+    suspend fun loadLesson(enrollmentId: String, chapter: Int, lesson: Int): LessonDetailDto {
+        val enrollment = _uiState.value.enrollments.find { it.id == enrollmentId }
+        return lessonPacks.lesson(enrollment, enrollmentId, chapter, lesson)
+    }
+
+    override fun onCleared() = sounds.release()
 
     fun refreshUserSnapshot() {
         viewModelScope.launch {
@@ -782,50 +809,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun clearAiCooldown() {
-        _uiState.update { it.copy(aiCooldownRetrySeconds = null, aiCooldownNextRefillAt = null) }
-    }
-
-    fun extendCurriculum100() {
-        val active = _uiState.value.activeEnrollment ?: return
-        viewModelScope.launch(globalCoroutineExceptionHandler) {
-            _uiState.update {
-                it.copy(
-                    isExtendingCurriculum = true,
-                    roadmapError = null,
-                    aiCooldownRetrySeconds = null,
-                    aiCooldownNextRefillAt = null,
-                )
-            }
-            when (val res = safeApiCall { api.extendCurriculum(ExtendCurriculumRequestDto(active.id)) }) {
-                is ApiResult.Success -> {
-                    val data = res.data
-                    _uiState.update {
-                        it.copy(
-                            isExtendingCurriculum = false,
-                            milestoneReachedChapter = null,
-                            activeEnrollment = data.activeEnrollment ?: it.activeEnrollment,
-                        )
-                    }
-                    refreshUserSnapshot()
-                    data.activeEnrollment?.let { loadRoadmapForEnrollment(it, focusCurrentChapter = true) }
-                }
-                is ApiResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isExtendingCurriculum = false,
-                            roadmapError = res.message,
-                            aiCooldownRetrySeconds = if (res.type == ApiErrorType.GEMINI_QUOTA) (res.retryAfterSeconds ?: 60L) else null,
-                            aiCooldownNextRefillAt = if (res.type == ApiErrorType.GEMINI_QUOTA) res.nextRefillAt else null,
-                        )
-                    }
-                }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    fun declineExtendAndAskNewLanguage() {
+    fun askForNewLanguage() {
         _uiState.update {
             it.copy(
                 milestoneReachedChapter = null,
@@ -914,6 +898,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
 
     fun setSoundEnabled(enabled: Boolean) {
         sessionStore.setSoundEnabled(enabled)
+        sounds.enabled = enabled
         _uiState.update { it.copy(soundEnabled = enabled) }
     }
 
