@@ -29,9 +29,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,21 +158,24 @@ private fun LeagueHeader(league: LeagueDto) {
 
 @Composable
 private fun timeLeft(endsAt: String): String {
-    val text by produceState("", endsAt) {
-        val end = runCatching { Instant.parse(endsAt) }.getOrNull()
-        while (end != null) {
+    var text by remember(endsAt) { mutableStateOf("") }
+    LaunchedEffect(endsAt) {
+        val end = runCatching { Instant.parse(endsAt) }.getOrNull() ?: return@LaunchedEffect
+        while (true) {
             val left = Duration.between(Instant.now(), end)
-            value = when {
+            text = when {
                 left.isNegative -> "The results are being counted"
-                left.toDays() > 0 -> "${left.toDays()} days ${left.toHours() % 24} hours left"
-                left.toHours() > 0 -> "${left.toHours()} hours ${left.toMinutes() % 60} minutes left"
-                else -> "${left.toMinutes()} minutes left"
+                left.toDays() > 0 -> "${count(left.toDays(), "day")} ${count(left.toHours() % 24, "hour")} left"
+                left.toHours() > 0 -> "${count(left.toHours(), "hour")} ${count(left.toMinutes() % 60, "minute")} left"
+                else -> "${count(left.toMinutes(), "minute")} left"
             }
             delay(30_000)
         }
     }
     return text
 }
+
+private fun count(number: Long, unit: String) = if (number == 1L) "1 $unit" else "$number ${unit}s"
 
 @Composable
 private fun GoalCard(league: LeagueDto, me: LeagueMemberDto?, onShare: () -> Unit) {
