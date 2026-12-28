@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: OpenWord API
+  version: 3.1.0
+  description: REST API for the OpenWord Android language-learning application. Accessible at `/api/*` and `/api/v1/*`.
+servers:
+  - url: https://openword.umarazam.com
+    description: Production (Hostinger)
+  - url: http://localhost:8080
+    description: Local development
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        code: { type: string }
+        error: { type: string }
+        message: { type: string }
+        requestId: { type: string }
+        retryAfterSeconds: { type: integer, nullable: true }
+paths:
+  /health:
+    get:
+      summary: Liveness and database health check
+      responses:
+        '200': { description: Healthy }
+        '503': { description: Degraded }
+  /ready:
+    get:
+      summary: Readiness probe (DB connected and not in maintenance)
+      responses:
+        '200': { description: Ready }
+        '503': { description: Not ready }
+  /api/v1/app/config:
+    get:
+      summary: Remote app config, min supported version, maintenance mode, and feature flags
+      responses:
+        '200': { description: Config payload }
+  /api/v1/app/latest-release:
+    get:
+      summary: Latest GitHub Release metadata for in-app APK updater
+      responses:
+        '200': { description: Release info }
+  /api/v1/languages:
+    get:
+      summary: List all 10 supported languages
+      responses:
+        '200': { description: Array of languages }
+  /api/v1/auth/signup:
+    post:
+      summary: Register a new learner account
+      responses:
+        '201': { description: Account snapshot and session token }
+        '409': { description: Email already exists }
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate with email and password (generic error + lockout protection)
+      responses:
+        '200': { description: Account snapshot and session/refresh tokens }
+        '401': { description: Invalid credentials }
+        '429': { description: Temporarily locked or rate limited }
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate refresh token with token-family reuse detection
+      responses:
+        '200': { description: New access and refresh tokens }
+        '401': { description: Invalid, expired, or reused refresh token }
+  /api/v1/auth/logout:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Revoke current session
+      responses:
+        '200': { description: Signed out }
+  /api/v1/auth/sessions:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List active device sessions for the signed-in user
+      responses:
+        '200': { description: Array of active sessions }
+  /api/v1/auth/sessions/{sessionId}:
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Revoke a specific session
+      responses:
+        '200': { description: Session revoked }
+  /api/v1/profile/preferences:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get notification preferences
+      responses:
+        '200': { description: Preferences }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update notification preferences and record consent history
+      responses:
+        '200': { description: Saved preferences }
+  /api/v1/profile/data-export:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Export machine-readable personal data JSON (requires current password)
+      responses:
+        '200': { description: JSON portability export }
+        '401': { description: Wrong password }
+  /api/v1/notifications:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Paginated in-app notification center
+      responses:
+        '200': { description: Items and unread count }
+  /api/v1/notifications/read-all:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Mark all notifications as read
+      responses:
+        '200': { description: Marked read }
+  /api/v1/notifications/fcm-token:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Register FCM device token
+      responses:
+        '200': { description: Registered }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Remove FCM device token on logout
+      responses:
+        '200': { description: Removed }
+  /api/v1/lessons/complete:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Complete a lesson (supports Idempotency-Key header)
+      responses:
+        '200': { description: XP, streak, chapter progress, and rewards }
+  /api/v1/unsubscribe:
+    get:
+      summary: One-click email reminder unsubscribe via signed token
+      responses:
+        '200': { description: Unsubscribed }
+    post:
+      summary: RFC 8058 one-click email reminder unsubscribe
+      responses:
+        '200': { description: Unsubscribed }
+  /api/v1/webhooks/email:
+    post:
+      summary: HMAC-SHA-256 verified bounce/complaint webhook
+      responses:
+        '200': { description: Received }
+        '401': { description: Invalid signature }
+  /api/v1/admin/audit-logs:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Paginated security and admin audit logs (Admin only)
+      responses:
+        '200': { description: Audit log items }
+        '403': { description: Forbidden }

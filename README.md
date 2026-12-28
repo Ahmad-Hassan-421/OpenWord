@@ -14,6 +14,12 @@ OpenWord is a dark-themed native **Android** language-learning platform (**Kotli
 - **Daily Streak & Reminders:** a missed day resets the streak; Brevo emails and FCM pushes remind learners once a day.
 - **Accounts & Admin:** BCrypt + JWT sessions, password reset by emailed code, difficulty change approvals, and an **In-App Updater** that installs GitHub Releases.
 
+## Documentation
+- [Architecture](docs/architecture.md) · [Developer Onboarding](docs/onboarding.md) · [Contributing](CONTRIBUTING.md)
+- [User Manual](docs/user-manual.md) · [Quick Reference](docs/quick-reference.md) · [Changelog](CHANGELOG.md)
+- [OpenAPI Spec](docs/api/openapi.yaml)
+- **SDPRG Compliance:** [Tracker (188 concepts)](docs/sdprg/COMPLIANCE.md) · [Final Report](docs/sdprg/FINAL-REPORT.md) · [Security](docs/sdprg/security.md) · [Caching](docs/sdprg/caching.md) · [Data Retention](docs/sdprg/data-retention.md) · [Third Parties](docs/sdprg/third-parties.md) · [Testing Checklists](docs/sdprg/testing/checklists.md)
+
 ## Course Sources
 - Example sentences and translations: [Tatoeba](https://tatoeba.org), [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
 - Word meanings and forms: [Wiktionary](https://www.wiktionary.org) by way of [kaikki.org](https://kaikki.org), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
