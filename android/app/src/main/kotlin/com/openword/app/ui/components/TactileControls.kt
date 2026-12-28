@@ -66,7 +66,7 @@ fun TactileSurface(
     depth: Dp = 4.dp,
     role: Role = Role.Button,
     contentAlignment: Alignment = Alignment.Center,
-    sound: Sound? = Sound.TAP,
+    sound: Sound? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val sounds = LocalSounds.current
@@ -124,7 +124,7 @@ fun TactileButton(
     color: Color = LocalOpenWordColors.current.cyan,
     contentColor: Color = LocalOpenWordColors.current.bgPrimary,
     icon: ImageVector? = null,
-    sound: Sound? = Sound.TAP,
+    sound: Sound? = null,
 ) {
     val colors = LocalOpenWordColors.current
     val isActive = enabled || isLoading

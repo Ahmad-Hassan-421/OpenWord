@@ -87,6 +87,7 @@ import com.openword.app.core.network.ApiErrorType
 import com.openword.app.core.progress.DailyProgress
 import com.openword.app.core.progress.learnerToday
 import com.openword.app.core.util.MarkdownFormatter
+import com.openword.app.ui.art.AtlasMascot
 import com.openword.app.ui.art.AtlasMood
 import com.openword.app.ui.components.AtlasSays
 import com.openword.app.ui.components.DailyQuestsCard
@@ -654,7 +655,7 @@ private fun AuroraStarfieldBackdrop(
     }
 }
 
-/** Atlas greets the learner and says what matters today. */
+/** Vibrant hero card with Robot Atlas (hands in hoodie pockets by default), streak status & progress bar. */
 @Composable
 private fun AtlasGreeting(
     enrollment: EnrollmentDto,
@@ -663,21 +664,113 @@ private fun AtlasGreeting(
     totalUnlocked: Int,
 ) {
     val colors = LocalOpenWordColors.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        AtlasSays(
-            mood = if (isStreakSafeToday) AtlasMood.CHEER else AtlasMood.HELLO,
-            text = when {
-                isStreakSafeToday -> "$currentStreak-day streak! You're done for today, but keep going if you like."
-                currentStreak > 0 -> "Welcome back! One lesson keeps your $currentStreak-day streak."
-                else -> "Ready to explore ${enrollment.languageName}? Let's start a streak today!"
-            },
-            height = 124.dp,
-        )
-        Text(
-            text = "Level ${enrollment.currentChapterNumber} of $totalUnlocked • ${enrollment.difficulty.replaceFirstChar { it.uppercase() }}",
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.textSecondary,
-        )
+    val badgeColor = when {
+        isStreakSafeToday -> colors.emerald
+        currentStreak > 0 -> colors.amber
+        else -> colors.cyan
+    }
+    val badgeText = when {
+        isStreakSafeToday -> "STREAK SAFE"
+        currentStreak > 0 -> "$currentStreak-DAY STREAK"
+        else -> "START TODAY"
+    }
+    val progressFraction = (enrollment.currentChapterNumber.toFloat() / totalUnlocked.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = colors.bgElevated.copy(alpha = 0.94f)),
+        border = BorderStroke(1.2.dp, badgeColor.copy(alpha = 0.42f)),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .appear(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            badgeColor.copy(alpha = 0.16f),
+                            colors.indigo.copy(alpha = 0.12f),
+                            Color.Transparent,
+                        ),
+                    ),
+                )
+                .padding(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Robot Atlas stands cool with hands tucked in his hoodie pockets by default on Home!
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(badgeColor.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AtlasMascot(
+                            mood = if (isStreakSafeToday) AtlasMood.CHEER else AtlasMood.IDLE,
+                            height = 92.dp,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(badgeColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                            Text(
+                                text = enrollment.difficulty.replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.bgInteractive)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        Text(
+                            text = when {
+                                isStreakSafeToday -> "You nailed today! Keep the momentum going."
+                                currentStreak > 0 -> "One quick lesson keeps your streak alive!"
+                                else -> "Ready to explore ${enrollment.languageName}?"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Level ${enrollment.currentChapterNumber} of $totalUnlocked · Lesson ${enrollment.currentLessonNumber}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+                FillBar(
+                    fraction = progressFraction,
+                    color = badgeColor,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 8.dp,
+                )
+            }
+        }
     }
 }
 

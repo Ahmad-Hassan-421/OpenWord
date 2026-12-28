@@ -57,6 +57,8 @@ import com.openword.app.core.storage.SessionStore
 import com.openword.app.core.storage.ThemePreference
 import com.openword.app.core.util.VersionComparator
 import com.openword.app.notifications.FcmTokenSync
+import com.openword.app.notifications.SmartReminderScheduler
+import com.openword.app.widget.OpenWordStreakWidget
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -211,7 +213,19 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         if (user != null && user.id.isNotBlank()) {
             sessionStore.saveSessionSnapshot(user, enrollments, activeEnrollment)
             if (activeEnrollment != null) viewModelScope.launch { lessonPacks.prepare(activeEnrollment) }
-            _uiState.update { it.copy(dailyProgress = sessionStore.getDailyProgress(user.id)) }
+            val daily = sessionStore.getDailyProgress(user.id)
+            val today = learnerToday(user.timezone)
+            val todayStats = daily.on(today)
+            val hint = activeEnrollment?.let { "${it.languageName} L${it.currentChapterNumber}·${it.currentLessonNumber}" }
+                ?: "your next lesson"
+            sessionStore.saveWidgetSnapshot(
+                streak = user.currentStreak,
+                lessonsToday = todayStats.lessons,
+                progressHint = hint,
+                playedTodayDate = user.lastLessonCompletedDate?.takeIf { it == today.toString() },
+            )
+            runCatching { OpenWordStreakWidget.updateAll(getApplication()) }
+            _uiState.update { it.copy(dailyProgress = daily) }
         }
     }
 
@@ -820,13 +834,28 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     /** Counts a saved lesson towards today's quests and fetches the new totals. */
     fun onLessonSaved(result: CompleteLessonResponseDto) {
         val user = _uiState.value.user ?: return
+        val today = learnerToday(user.timezone)
         val progress = _uiState.value.dailyProgress.withLesson(
-            date = learnerToday(user.timezone),
+            date = today,
             xp = result.xpEarned,
             isPerfect = result.isPerfectLesson,
             answerStreak = result.maxAnswerStreakInLesson,
         )
         sessionStore.saveDailyProgress(user.id, progress)
+        sessionStore.recordLessonHour(java.time.LocalTime.now().hour)
+        val hint = _uiState.value.activeEnrollment?.let {
+            "${it.languageName} L${result.nextChapterNumber}·${result.nextLessonNumber}"
+        } ?: "your next lesson"
+        sessionStore.saveWidgetSnapshot(
+            streak = result.currentStreak,
+            lessonsToday = progress.on(today).lessons,
+            progressHint = hint,
+            playedTodayDate = today.toString(),
+        )
+        runCatching {
+            OpenWordStreakWidget.updateAll(getApplication())
+            SmartReminderScheduler.scheduleAll(getApplication())
+        }
         _uiState.update { it.copy(dailyProgress = progress) }
         refreshUserSnapshot()
     }

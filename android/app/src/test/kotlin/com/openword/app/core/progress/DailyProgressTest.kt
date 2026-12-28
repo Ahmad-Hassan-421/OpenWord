@@ -35,12 +35,13 @@ class DailyProgressTest {
     @Test
     fun questsFollowTheDay() {
         val quests = DailyProgress().withLesson(today, xp = 80, isPerfect = false, answerStreak = 2).questsFor(today)
+        assertEquals(4, quests.size)
         assertTrue(quests[0].isDone)
         assertEquals(1f, quests[0].fraction)
         assertFalse(quests[1].isDone)
         assertNotEquals(
-            DailyProgress().questsFor(today)[2].title,
-            DailyProgress().questsFor(today.plusDays(1))[2].title,
+            DailyProgress().questsFor(today)[3].title,
+            DailyProgress().questsFor(today.plusDays(1))[3].title,
         )
     }
 }

@@ -105,7 +105,22 @@ export async function openCourseLibrary() {
         throw new Error(`No chapter ${ladderNumber} in '${code}'`);
       const block = await loadBlock(code, Math.floor(position / BLOCK_SIZE));
       const chapter = block.chapters[position % BLOCK_SIZE];
-      const story = chapter.story == null ? null : stories[chapter.story];
+      const primaryIndex = chapter.story == null ? (ladderNumber - 1) % stories.length : chapter.story;
+      // Assign 2 to 3 distinct stories per chapter across all languages (Item 10).
+      const storyCount = ladderNumber % 3 === 0 ? 3 : 2;
+      const chapterStories = [];
+      const seen = new Set();
+      let cursor = primaryIndex;
+      while (chapterStories.length < Math.min(storyCount, stories.length)) {
+        const idx = ((cursor % stories.length) + stories.length) % stories.length;
+        if (!seen.has(idx)) {
+          seen.add(idx);
+          const item = stories[idx];
+          chapterStories.push({ ...item, lines: item.lines.map((line) => ({ ...line, text: line[code] })) });
+        }
+        cursor += 7;
+      }
+      const primaryStory = chapterStories[0] ?? null;
       return {
         ...chapter,
         ladderNumber,
@@ -113,7 +128,8 @@ export async function openCourseLibrary() {
         gloss: block.gloss,
         /** Words of the neighbouring chapters, for wrong options of the same kind. */
         neighbours: block.chapters.flatMap((it) => it.words),
-        story: story && { ...story, lines: story.lines.map((line) => ({ ...line, text: line[code] })) },
+        story: primaryStory,
+        stories: chapterStories,
       };
     },
 

@@ -37,6 +37,19 @@ const DEFINITIONS = [
   ['languages_3', 'Polyglot', 'Finish a lesson in 3 languages', 'rare', 'languages', 3],
   ['first_post', 'Hello, World', 'Share a post with the community', 'common', 'posts', 1],
   ['likes_50', 'Crowd Favourite', 'Get 50 likes on your posts', 'epic', 'likes', 50],
+  // Added in v3.2.0
+  ['lessons_5', 'Getting Rolling', 'Finish 5 lessons', 'common', 'lessons', 5],
+  ['lessons_100', 'Centurion', 'Finish 100 lessons', 'rare', 'lessons', 100],
+  ['chapter_5', 'Trail Blazer', 'Complete 5 levels', 'uncommon', 'chapters', 5],
+  ['chapter_25', 'Quarter Century', 'Complete 25 levels', 'rare', 'chapters', 25],
+  ['streak_14', 'Two-Week Spark', 'Learn 14 days in a row', 'uncommon', 'streak', 14],
+  ['streak_60', 'Unstoppable', 'Learn 60 days in a row', 'epic', 'streak', 60],
+  ['perfect_3', 'Sharp Mind', '3 perfect lessons in a row', 'uncommon', 'perfectRun', 3],
+  ['combo_25', 'Unbreakable Flow', '25 right answers in a row', 'rare', 'answerStreak', 25],
+  ['xp_500', 'First Spark XP', 'Earn 500 XP', 'common', 'totalXp', 500],
+  ['xp_5000', 'Star Explorer', 'Earn 5,000 XP', 'rare', 'totalXp', 5000],
+  ['languages_2', 'Bilingual Path', 'Finish a lesson in 2 languages', 'uncommon', 'languages', 2],
+  ['languages_5', 'World Speaker', 'Finish a lesson in 5 languages', 'epic', 'languages', 5],
 ];
 
 export const ACHIEVEMENTS = DEFINITIONS.map(([code, title, description, rarity, stat, goal]) => ({

@@ -15,86 +15,114 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val AMBER = Color(0xFFF59E0B)
-private val AMBER2 = Color(0xFFFFB938)
-private val AMBER3 = Color(0xFFD97F06)
-private val CREAM = Color(0xFFFFF2D9)
-private val NAVY = Color(0xFF17264D)
-private val NAVY2 = Color(0xFF0F1A38)
-private val NAVY3 = Color(0xFF22376B)
-private val CYAN = Color(0xFF00E5FF)
-private val GREEN = Color(0xFF10805F)
-private val GREEN2 = Color(0xFF0B5F49)
-private val GOLD = Color(0xFFD4AF37)
-private val GOLD2 = Color(0xFFFFD766)
-private val BROWN = Color(0xFF6B3F22)
-private val BROWN2 = Color(0xFF4F2D17)
-private val INK = Color(0xFF2A1609)
-private val WHITE = Color.White
+// Robot Atlas palette — matching the character model sheet
+private val SHELL_TOP = Color(0xFFF7FAFF)
+private val SHELL_MID = Color(0xFFE5ECF6)
+private val SHELL_SHADOW = Color(0xFFBAC8DC)
+private val VISOR_DARK = Color(0xFF07111F)
+private val VISOR_MID = Color(0xFF10243C)
+private val HOODIE_TOP = Color(0xFF283A5A)
+private val HOODIE_MID = Color(0xFF182640)
+private val HOODIE_DEEP = Color(0xFF0F192B)
+private val PACK_COLOR = Color(0xFFDDE6F3)
+private val PACK_SHADOW = Color(0xFF9EB0C8)
+private val GLOW_CYAN = Color(0xFF2CE6FF)
+private val GLOW_CYAN_SOFT = Color(0xFF7DF1FF)
+private val GLOW_AMBER = Color(0xFFFFB020)
+private val GLOW_RED = Color(0xFFFF4B3A)
+private val GLOW_GOLD = Color(0xFFFFD864)
+private val SHOE_BLUE = Color(0xFF1898D5)
 
 private const val WIDTH = 240f
 private const val HEIGHT = 300f
 
-private enum class Eyes { OPEN, HAPPY, CLOSED }
-private enum class Mouth { SMILE, OPEN, FLAT, SAD, SMALL }
-private enum class Paw { FIST, THUMB_UP, OPEN }
+private enum class VisorEyes { OPEN, HAPPY, CLOSED, THINK, SAD, MAD, ANGRY, EXCITED }
+private enum class VisorMouth { SMILE, OPEN, FLAT, SAD, SMALL, TALK, MAD, ANGRY }
+private enum class HandPose { POCKET, FIST, OPEN, THUMB_UP }
 
-/** Joint angles in degrees. Arms turn away from the body, legs forward. */
-private data class Rig(
-    val leftArm: Float = 14f,
-    val leftElbow: Float = 10f,
-    val rightArm: Float = 14f,
-    val rightElbow: Float = 10f,
+private data class RobotRig(
+    val leftArm: Float = 8f,
+    val leftElbow: Float = -24f,
+    val rightArm: Float = 8f,
+    val rightElbow: Float = -24f,
     val leftLeg: Float = 0f,
-    val leftKnee: Float = 0f,
     val rightLeg: Float = 0f,
     val headTilt: Float = 0f,
     val lookX: Float = 0f,
     val lookY: Float = 0f,
-    val ears: Float = 0f,
-    val brows: Float = 0f,
-    val laugh: Float = 0f,
+    val bounce: Float = 0f,
+    val mouthOpen: Float = 0f,
+    val handsInPocket: Float = 1f,
 ) {
     fun toArray() = floatArrayOf(
-        leftArm, leftElbow, rightArm, rightElbow, leftLeg, leftKnee, rightLeg, headTilt, lookX, lookY, ears, brows, laugh,
+        leftArm, leftElbow, rightArm, rightElbow,
+        leftLeg, rightLeg, headTilt, lookX, lookY,
+        bounce, mouthOpen, handsInPocket,
     )
 }
 
-private fun rigOf(values: FloatArray) = Rig(
-    values[0], values[1], values[2], values[3], values[4], values[5], values[6],
-    values[7], values[8], values[9], values[10], values[11], values[12],
+private fun rigFrom(v: FloatArray) = RobotRig(
+    v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11],
 )
 
-/** What Atlas is doing. Each mood has its own movement on top of the pose. */
+/** What Robot Atlas is doing. Every mood has smooth procedural animation and spring transitions. */
 enum class AtlasMood {
-    IDLE, HELLO, WELCOME, CELEBRATE, THINK, LISTEN, CHEER, SAD, SLEEP, TALK;
+    IDLE,
+    HELLO,
+    WELCOME,
+    CELEBRATE,
+    THINK,
+    LISTEN,
+    CHEER,
+    SAD,
+    SLEEP,
+    TALK,
+    MAD,
+    ANGRY,
+    EXCITED,
+    STRIDE,
+    PROUD;
 
     internal val rig: FloatArray
         get() = when (this) {
-            IDLE -> Rig()
-            HELLO -> Rig(36f, -104f, 118f, 44f, 2f, 0f, 2f, -4f, 1f, 0f, -3f, -4f, 0.7f)
-            WELCOME -> Rig(66f, 22f, 66f, 22f, 2f, 0f, 2f, 0f, 0f, 0f, -3f, -5f, 0.8f)
-            CELEBRATE -> Rig(98f, 34f, 98f, 34f, 34f, -46f, 8f, 5f, 0f, 0f, -6f, -6f, 1f)
-            THINK -> Rig(8f, -92f, -8f, -140f, 0f, 0f, 0f, 7f, 3f, -4.5f, -4f, 8f)
-            LISTEN -> Rig(headTilt = -5f, ears = -10f, brows = -3f)
-            CHEER -> Rig(34f, 66f, 18f, -60f, 0f, 0f, 0f, -4f, 0f, 0f, -3f, -5f, 0.8f)
-            SAD -> Rig(8f, -8f, 8f, -8f, 0f, 0f, 0f, 6f, 0f, 4f, -34f, 18f)
-            SLEEP -> Rig(10f, -10f, 10f, -10f, 0f, 0f, 0f, 10f, 0f, 0f, -20f)
-            TALK -> Rig(24f, -60f, 40f, 58f, 0f, 0f, 0f, -3f, 0f, 0f, -2f, -4f, 0.4f)
+            // Default on Home: relaxed cool stance with BOTH hands tucked in hoodie pocket.
+            IDLE -> RobotRig(leftArm = 10f, leftElbow = -26f, rightArm = 10f, rightElbow = -26f, handsInPocket = 1f)
+            HELLO -> RobotRig(leftArm = 10f, leftElbow = -24f, rightArm = 118f, rightElbow = 32f, headTilt = -4f, lookX = 1.5f, mouthOpen = 0.7f, handsInPocket = 0f)
+            WELCOME -> RobotRig(leftArm = 62f, leftElbow = 20f, rightArm = 62f, rightElbow = 20f, mouthOpen = 0.85f, handsInPocket = 0f)
+            CELEBRATE -> RobotRig(leftArm = 102f, leftElbow = 28f, rightArm = 102f, rightElbow = 28f, leftLeg = 18f, rightLeg = -10f, headTilt = 4f, mouthOpen = 1f, handsInPocket = 0f)
+            THINK -> RobotRig(leftArm = 12f, leftElbow = -24f, rightArm = -6f, rightElbow = -132f, headTilt = 7f, lookX = 3.5f, lookY = -3f, handsInPocket = 0f)
+            LISTEN -> RobotRig(leftArm = 104f, leftElbow = 124f, rightArm = 104f, rightElbow = 124f, headTilt = -5f, mouthOpen = 0.35f, handsInPocket = 0f)
+            CHEER -> RobotRig(leftArm = 58f, leftElbow = 40f, rightArm = 10f, rightElbow = -24f, headTilt = -3f, mouthOpen = 0.75f, handsInPocket = 0f)
+            SAD -> RobotRig(leftArm = 4f, leftElbow = -6f, rightArm = 4f, rightElbow = -6f, headTilt = 7f, lookY = 4f, handsInPocket = 0f)
+            SLEEP -> RobotRig(leftArm = 8f, leftElbow = -20f, rightArm = 8f, rightElbow = -20f, headTilt = 10f, handsInPocket = 1f)
+            TALK -> RobotRig(leftArm = 12f, leftElbow = -26f, rightArm = 48f, rightElbow = 48f, headTilt = -3f, mouthOpen = 0.5f, handsInPocket = 0f)
+            MAD -> RobotRig(leftArm = 26f, leftElbow = -38f, rightArm = 26f, rightElbow = -38f, headTilt = -2f, lookY = 1f, handsInPocket = 0f)
+            ANGRY -> RobotRig(leftArm = 42f, leftElbow = -46f, rightArm = 42f, rightElbow = -46f, headTilt = 2f, mouthOpen = 0.6f, handsInPocket = 0f)
+            EXCITED -> RobotRig(leftArm = 92f, leftElbow = 32f, rightArm = 92f, rightElbow = 32f, headTilt = 3f, mouthOpen = 1f, handsInPocket = 0f)
+            STRIDE -> RobotRig(leftArm = 28f, leftElbow = 12f, rightArm = -22f, rightElbow = 14f, leftLeg = -22f, rightLeg = 22f, headTilt = -2f, handsInPocket = 0f)
+            PROUD -> RobotRig(leftArm = 30f, leftElbow = -40f, rightArm = 30f, rightElbow = -40f, headTilt = -3f, mouthOpen = 0.4f, handsInPocket = 0f)
         }.toArray()
 }
 
-/** Atlas the Night Explorer, drawn and animated by code. He is decoration, so screen readers skip him. */
+/** Robot Atlas mascot with glowing visor, headphones, hoodie (hands in pockets by default), and smooth animations. */
 @Composable
 fun AtlasMascot(mood: AtlasMood, height: Dp, modifier: Modifier = Modifier) {
     val seconds = remember { mutableFloatStateOf(0f) }
@@ -110,7 +138,7 @@ fun AtlasMascot(mood: AtlasMood, height: Dp, modifier: Modifier = Modifier) {
         from = FloatArray(from.size) { from[it] + (to[it] - from[it]) * now }
         to = mood.rig
         blend.snapTo(0f)
-        blend.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+        blend.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
     }
     Canvas(
         modifier = modifier
@@ -118,362 +146,602 @@ fun AtlasMascot(mood: AtlasMood, height: Dp, modifier: Modifier = Modifier) {
             .aspectRatio(WIDTH / HEIGHT)
             .clearAndSetSemantics {},
     ) {
-        val amount = blend.value
-        val rig = rigOf(FloatArray(from.size) { from[it] + (to[it] - from[it]) * amount })
+        val t = blend.value
+        val rig = rigFrom(FloatArray(from.size) { from[it] + (to[it] - from[it]) * t })
         withTransform({ scale(size.width / WIDTH, size.height / HEIGHT, Offset.Zero) }) {
-            AtlasPainter(this, seconds.floatValue).draw(mood, rig)
+            RobotAtlasPainter(this, seconds.floatValue).draw(mood, rig)
         }
     }
 }
 
-private class AtlasPainter(scope: DrawScope, private val time: Float) : VectorArt(scope, axis = 120f) {
+private class RobotAtlasPainter(private val scope: DrawScope, private val time: Float) {
+    private val cx = 120f
 
-    fun draw(mood: AtlasMood, pose: Rig) {
-        var rig = pose
+    fun draw(mood: AtlasMood, baseRig: RobotRig) {
+        var rig = baseRig
         var lift = 0f
-        var squash = 1f + 0.012f * sin(time * 2.1f)
-        var tailTurn = 6f * sin(time * 2.2f)
+        var bodyShakeX = 0f
+        var squash = 1f + 0.016f * sin(time * 2.2f)
+        var headBob = 2.2f * sin(time * 2.2f)
+
+        val accentColor = when (mood) {
+            AtlasMood.MAD -> GLOW_AMBER
+            AtlasMood.ANGRY -> GLOW_RED
+            AtlasMood.CELEBRATE, AtlasMood.EXCITED -> GLOW_CYAN_SOFT
+            AtlasMood.SLEEP -> GLOW_CYAN.copy(alpha = 0.45f)
+            else -> GLOW_CYAN
+        }
+
         when (mood) {
-            AtlasMood.HELLO -> rig = rig.copy(rightElbow = rig.rightElbow + 20f * sin(time * 9f))
+            AtlasMood.IDLE -> {
+                rig = rig.copy(
+                    lookX = 2.2f * sin(time * 0.9f),
+                    lookY = 0.8f * sin(time * 1.4f),
+                    headTilt = 2.2f * sin(time * 1.1f),
+                )
+            }
+            AtlasMood.HELLO -> {
+                rig = rig.copy(rightElbow = rig.rightElbow + 22f * sin(time * 8.5f))
+                lift = 3f * abs(sin(time * 3.5f))
+            }
             AtlasMood.WELCOME -> {
-                val wave = 8f * sin(time * 5f)
-                rig = rig.copy(leftElbow = rig.leftElbow + wave, rightElbow = rig.rightElbow + wave)
+                val w = 8f * sin(time * 4.5f)
+                rig = rig.copy(leftElbow = rig.leftElbow + w, rightElbow = rig.rightElbow + w)
+                lift = 4f * abs(sin(time * 3.2f))
             }
             AtlasMood.CELEBRATE -> {
-                val jump = abs(sin(time * 4.6f))
-                lift = 26f * jump
-                squash = 1f + 0.05f * (jump - 0.4f)
+                val jump = abs(sin(time * 4.8f))
+                lift = 24f * jump
+                squash = 1f + 0.06f * (jump - 0.4f)
                 rig = rig.copy(
                     leftLeg = rig.leftLeg * jump,
-                    leftKnee = rig.leftKnee * jump,
-                    headTilt = 5f * sin(time * 4.6f),
+                    rightLeg = rig.rightLeg * jump,
+                    headTilt = 5f * sin(time * 4.8f),
                 )
-                tailTurn = 14f * sin(time * 9f)
+            }
+            AtlasMood.EXCITED -> {
+                val hop = abs(sin(time * 6.2f))
+                lift = 14f * hop
+                squash = 1f + 0.05f * (hop - 0.3f)
+                rig = rig.copy(
+                    leftElbow = rig.leftElbow + 14f * sin(time * 9f),
+                    rightElbow = rig.rightElbow + 14f * sin(time * 9f + 0.8f),
+                )
             }
             AtlasMood.LISTEN -> {
-                rig = rig.copy(headTilt = 6f * sin(time * 3.4f))
-                lift = 3f * abs(sin(time * 3.4f))
+                rig = rig.copy(headTilt = 6f * sin(time * 2.8f))
+                lift = 3f * abs(sin(time * 2.8f))
             }
             AtlasMood.CHEER -> {
-                lift = 5f * abs(sin(time * 4f))
-                rig = rig.copy(leftArm = rig.leftArm + 5f * sin(time * 8f))
-                tailTurn = 10f * sin(time * 7f)
+                lift = 5f * abs(sin(time * 3.8f))
+                rig = rig.copy(leftArm = rig.leftArm + 5f * sin(time * 6f))
             }
-            AtlasMood.TALK -> rig = rig.copy(
-                laugh = 0.15f + 0.6f * abs(sin(time * 7f) * cos(time * 2.3f)),
-                rightElbow = rig.rightElbow + 12f * sin(time * 3f),
-            )
-            AtlasMood.SAD -> tailTurn = -14f + 2f * sin(time)
-            AtlasMood.SLEEP -> squash = 1f + 0.025f * sin(time * 1.5f)
-            AtlasMood.IDLE, AtlasMood.THINK -> Unit
+            AtlasMood.TALK -> {
+                rig = rig.copy(
+                    mouthOpen = 0.2f + 0.65f * abs(sin(time * 7.5f) * cos(time * 2.1f)),
+                    rightElbow = rig.rightElbow + 12f * sin(time * 3.2f),
+                )
+            }
+            AtlasMood.STRIDE -> {
+                val stride = sin(time * 5.2f)
+                lift = 5f * abs(stride)
+                rig = rig.copy(
+                    leftLeg = stride * 24f,
+                    rightLeg = -stride * 24f,
+                    leftArm = stride * 22f,
+                    rightArm = -stride * 22f,
+                )
+            }
+            AtlasMood.MAD -> {
+                bodyShakeX = 1.6f * sin(time * 20f)
+                rig = rig.copy(headTilt = -2f + 1.5f * sin(time * 4f))
+            }
+            AtlasMood.ANGRY -> {
+                bodyShakeX = 3.2f * sin(time * 28f)
+                lift = 3f * abs(sin(time * 7f))
+                rig = rig.copy(headTilt = 3f * sin(time * 14f))
+            }
+            AtlasMood.SLEEP -> {
+                squash = 1f + 0.025f * sin(time * 1.4f)
+                headBob = 3.5f * sin(time * 1.4f)
+            }
+            AtlasMood.SAD -> {
+                headBob = 2f * sin(time * 1.3f)
+            }
+            AtlasMood.THINK, AtlasMood.PROUD -> Unit
         }
-        val sinceBlink = time % 3.7f
+
+        val sinceBlink = time % 3.8f
         val blink = if (sinceBlink < 0.16f) abs(sinceBlink - 0.08f) / 0.08f else 1f
 
-        oval(120f, 291f, 46f * (1 - lift / 70f), 6f * (1 - lift / 70f), Color(0x55000000))
-        if (mood == AtlasMood.CELEBRATE) sparkles()
-        move(0f, -lift) {
-            group(120f, 290f, if (mood == AtlasMood.CELEBRATE) 4f else 0f, 2f - squash, squash) {
-                figure(mood, rig, tailTurn, blink)
-            }
-        }
-    }
-
-    private fun figure(mood: AtlasMood, rig: Rig, tailTurn: Float, blink: Float) {
-        val sway = 2f * sin(time * 2.1f)
-        val leftPaw = when (mood) {
-            AtlasMood.CHEER -> Paw.THUMB_UP
-            AtlasMood.WELCOME -> Paw.OPEN
-            else -> Paw.FIST
-        }
-        val rightPaw = when (mood) {
-            AtlasMood.HELLO, AtlasMood.WELCOME, AtlasMood.TALK -> Paw.OPEN
-            else -> Paw.FIST
-        }
-        val leftArm = {
-            arm(rig.leftArm + sway, rig.leftElbow, leftPaw) {
-                if (mood == AtlasMood.HELLO) compass()
-                if (mood == AtlasMood.CELEBRATE) {
-                    glow(90f, 230f, 28f, Color(0x88FFD766))
-                    group(90f, 230f, 8f * sin(time * 5f), 1f, 1f) { star(90f, 230f, 16f, Color(0xFFFFC82E)) }
-                }
-            }
-        }
-        val rightArm = {
-            arm(rig.rightArm + sway, rig.rightElbow, rightPaw) { if (mood == AtlasMood.CELEBRATE) flame() }
-        }
-        val isLeftInFront = mood == AtlasMood.HELLO || mood == AtlasMood.THINK || mood == AtlasMood.TALK
-        val isThinking = mood == AtlasMood.THINK
-
-        tail(tailTurn)
-        pack()
-        leg(rig.leftLeg, rig.leftKnee)
-        mirrored { leg(rig.rightLeg, 0f) }
-        if (!isLeftInFront) leftArm()
-        if (!isThinking) mirrored(rightArm)
-        torso()
-        if (isLeftInFront) leftArm()
-        group(120f, 150f, rig.headTilt, 1f, 1f) {
-            head(mood, rig, blink)
-            if (mood == AtlasMood.LISTEN) phones()
-        }
-        if (isThinking) {
-            move(0f, -8f) { mirrored(rightArm) }
-            move(-6f, 4f) { cloud() }
-        }
-        if (mood == AtlasMood.SLEEP) snore()
-    }
-
-    private fun head(mood: AtlasMood, rig: Rig, blink: Float) {
-        val eyes = when (mood) {
-            AtlasMood.CELEBRATE, AtlasMood.CHEER -> Eyes.HAPPY
-            AtlasMood.LISTEN, AtlasMood.SLEEP -> Eyes.CLOSED
-            else -> Eyes.OPEN
-        }
-        val mouth = when (mood) {
-            AtlasMood.IDLE, AtlasMood.LISTEN -> Mouth.SMILE
-            AtlasMood.THINK -> Mouth.FLAT
-            AtlasMood.SAD -> Mouth.SAD
-            AtlasMood.SLEEP -> Mouth.SMALL
-            else -> Mouth.OPEN
-        }
-        ear(rig.ears + 2f * sin(time * 1.7f))
-        mirrored { ear(rig.ears + 2f * sin(time * 1.7f + 0.6f)) }
-        shade(
-            "M120 42 C150 40 172 58 176 84 C184 96 194 104 198 112 C188 118 184 122 176 128 C162 146 138 155 120 155 " +
-                "C102 155 78 146 64 128 C56 122 52 118 42 112 C46 104 56 96 64 84 C68 58 90 40 120 42 Z",
-            AMBER2, AMBER, 42f, 130f,
+        // Ground glow platform shadow
+        val shadowScale = (1f - lift / 90f).coerceIn(0.6f, 1f)
+        scope.drawOval(
+            color = accentColor.copy(alpha = 0.20f * shadowScale),
+            topLeft = Offset(cx - 56f * shadowScale, 280f),
+            size = Size(112f * shadowScale, 16f * shadowScale),
         )
-        fill(
-            "M42 112 C58 110 70 112 78 120 C90 130 108 122 112 108 C115 100 125 100 128 108 C132 122 150 130 162 120 " +
-                "C170 112 182 110 198 112 C188 118 184 122 176 128 C162 146 138 155 120 155 C102 155 78 146 64 128 " +
-                "C56 122 52 118 42 112 Z",
-            CREAM,
+        scope.drawOval(
+            color = Color(0x66000000),
+            topLeft = Offset(cx - 42f * shadowScale, 283f),
+            size = Size(84f * shadowScale, 10f * shadowScale),
         )
-        line("M70 134 C84 147 102 153 120 153 C138 153 156 147 170 134", Color(0xFFE8CFA3), 2f)
-        fill("M106 44 C108 34 114 30 121 24 C120 32 125 32 132 28 C130 36 134 38 138 44 C128 48 114 48 106 44 Z", AMBER2)
-        both { oval(76f, 122f, 8f, 4.6f, Color(0x66FF8A5C)) }
-        brows(rig.brows)
-        eyes(eyes.ordinal, blink, rig.lookX, rig.lookY)
-        mouth(mouth.ordinal, rig.laugh)
-        fill("M111 114 C113 109 127 109 129 114 C129 119 123 123 120 123 C117 123 111 119 111 114 Z", INK)
-        oval(117f, 113f, 2.6f, 1.5f, Color(0x99FFFFFF))
-    }
 
-    private fun arm(shoulder: Float, elbow: Float, paw: Paw, held: () -> Unit) {
-        group(90f, 164f, shoulder, 1f, 1f) {
-            group(90f, 190f, elbow, 1f, 1f) {
-                held()
-                line("M90 190 L90 208", NAVY2, 19f)
-                line("M90 190 L90 207", NAVY, 16.5f)
-                line("M83 204 Q90 207 97 204", CYAN, 2.4f)
-                when (paw) {
-                    Paw.THUMB_UP -> {
-                        oval(90f, 219f, 9.5f, 9f, BROWN)
-                        line("M84 217 Q77 217 70 213", BROWN, 7f)
-                        line("M85 216 L85 224 M90 217 L90 225 M95 216 L95 223", BROWN2, 1.3f)
-                    }
-                    Paw.OPEN -> {
-                        oval(90f, 217f, 9.5f, 9f, BROWN)
-                        line("M84 222 L80 231 M90 223 L90 234 M96 222 L100 231 M82 215 L75 217", BROWN, 6.4f)
-                        oval(90f, 217f, 4.6f, 4f, Color(0xFF8A5636))
-                    }
-                    Paw.FIST -> {
-                        oval(90f, 217f, 9f, 10f, BROWN)
-                        line("M86 221 L86 226 M91 222 L91 227", BROWN2, 1.4f)
-                    }
-                }
+        if (mood == AtlasMood.CELEBRATE || mood == AtlasMood.EXCITED) drawSparkles(accentColor)
+        if (mood == AtlasMood.LISTEN) drawSoundWaves(accentColor)
+
+        scope.withTransform({
+            translate(bodyShakeX, -lift)
+            scale(2f - squash, squash, Offset(cx, 286f))
+        }) {
+            drawBackpack(accentColor)
+            drawLegs(rig.leftLeg, rig.rightLeg, accentColor)
+            if (rig.handsInPocket < 0.5f) {
+                drawArmsBehindOrFront(mood, rig, accentColor, isInPocket = false)
             }
-            line("M90 165 L90 190", NAVY2, 21f)
-            line("M90 165 L90 189", NAVY, 18.5f)
-            line("M82.5 171 Q80.5 181 83 190", CYAN, 1.8f)
+            drawHoodieTorso(accentColor, handsInPocket = rig.handsInPocket >= 0.5f)
+            if (rig.handsInPocket >= 0.5f) {
+                drawArmsBehindOrFront(mood, rig, accentColor, isInPocket = true)
+            }
+            scope.withTransform({
+                translate(0f, headBob)
+                rotate(rig.headTilt, Offset(cx, 146f))
+            }) {
+                drawHeadAndHeadphones(mood, rig, blink, accentColor)
+            }
+            if (mood == AtlasMood.THINK) drawThoughtBubble(accentColor)
+            if (mood == AtlasMood.SLEEP) drawSleepZzz(accentColor)
+            if (mood == AtlasMood.MAD || mood == AtlasMood.ANGRY) drawSteamPuffs(mood == AtlasMood.ANGRY, accentColor)
         }
     }
 
-    private fun sparkles() {
-        for (i in 0 until 6) {
-            val angle = i * 1.05f + time * 0.8f
-            val distance = 102f + 6f * sin(time * 3f + i)
-            star(
-                x = 120f + distance * cos(angle),
-                y = 130f + distance * 0.95f * sin(angle),
-                r = 3f + 2f * abs(sin(time * 4f + i)),
-                c = if (i % 2 == 0) GOLD2 else CYAN,
+    private fun drawBackpack(accent: Color) {
+        scope.drawRoundRect(
+            brush = Brush.verticalGradient(listOf(PACK_COLOR, PACK_SHADOW), 152f, 224f),
+            topLeft = Offset(72f, 152f),
+            size = Size(96f, 68f),
+            cornerRadius = CornerRadius(18f, 18f),
+        )
+        scope.drawCircle(accent.copy(alpha = 0.7f), 3.5f, Offset(84f, 178f))
+        scope.drawCircle(accent.copy(alpha = 0.7f), 3.5f, Offset(156f, 178f))
+    }
+
+    private fun drawLegs(leftLeg: Float, rightLeg: Float, accent: Color) {
+        drawOneLeg(104f, leftLeg, accent)
+        drawOneLeg(136f, rightLeg, accent)
+    }
+
+    private fun drawOneLeg(x: Float, angle: Float, accent: Color) {
+        scope.withTransform({ rotate(angle, Offset(x, 228f)) }) {
+            // Pant leg
+            scope.drawRoundRect(
+                brush = Brush.verticalGradient(listOf(HOODIE_MID, HOODIE_DEEP), 224f, 266f),
+                topLeft = Offset(x - 13f, 224f),
+                size = Size(26f, 44f),
+                cornerRadius = CornerRadius(10f, 10f),
+            )
+            // Cyan cuff
+            scope.drawRoundRect(
+                color = accent.copy(alpha = 0.85f),
+                topLeft = Offset(x - 12f, 260f),
+                size = Size(24f, 5f),
+                cornerRadius = CornerRadius(3f, 3f),
+            )
+            // Chunky robot sneaker
+            scope.drawRoundRect(
+                brush = Brush.verticalGradient(listOf(SHELL_TOP, SHELL_SHADOW), 263f, 286f),
+                topLeft = Offset(x - 15f, 263f),
+                size = Size(30f, 22f),
+                cornerRadius = CornerRadius(10f, 10f),
+            )
+            // Sneaker sole + blue stripe
+            scope.drawRoundRect(
+                color = SHOE_BLUE,
+                topLeft = Offset(x - 15f, 276f),
+                size = Size(30f, 6f),
+                cornerRadius = CornerRadius(4f, 4f),
+            )
+            scope.drawRoundRect(
+                color = SHELL_TOP,
+                topLeft = Offset(x - 16f, 281f),
+                size = Size(32f, 5f),
+                cornerRadius = CornerRadius(3f, 3f),
             )
         }
     }
 
-    private fun snore() {
+    private fun drawHoodieTorso(accent: Color, handsInPocket: Boolean) {
+        // Main navy hoodie body
+        val torso = Path().apply {
+            moveTo(82f, 154f)
+            cubicTo(70f, 174f, 70f, 208f, 77f, 232f)
+            cubicTo(98f, 240f, 142f, 240f, 163f, 232f)
+            cubicTo(170f, 208f, 170f, 174f, 158f, 154f)
+            close()
+        }
+        scope.drawPath(torso, Brush.verticalGradient(listOf(HOODIE_TOP, HOODIE_MID, HOODIE_DEEP), 152f, 238f))
+
+        // Ribbed cyan-accent hem
+        scope.drawRoundRect(
+            color = HOODIE_DEEP,
+            topLeft = Offset(78f, 225f),
+            size = Size(84f, 11f),
+            cornerRadius = CornerRadius(5f, 5f),
+        )
+        scope.drawLine(accent.copy(alpha = 0.7f), Offset(82f, 228f), Offset(158f, 228f), 2f, StrokeCap.Round)
+
+        // Kangaroo front pocket
+        val pocket = Path().apply {
+            moveTo(92f, 198f)
+            lineTo(148f, 198f)
+            lineTo(154f, 222f)
+            lineTo(86f, 222f)
+            close()
+        }
+        scope.drawPath(pocket, HOODIE_DEEP.copy(alpha = 0.65f))
+        scope.drawPath(pocket, accent.copy(alpha = if (handsInPocket) 0.5f else 0.25f), style = Stroke(1.8f, join = StrokeJoin.Round))
+
+        // Subtle bulge inside pocket when hands are tucked in!
+        if (handsInPocket) {
+            scope.drawOval(
+                color = HOODIE_TOP.copy(alpha = 0.45f),
+                topLeft = Offset(94f, 204f),
+                size = Size(20f, 13f),
+            )
+            scope.drawOval(
+                color = HOODIE_TOP.copy(alpha = 0.45f),
+                topLeft = Offset(126f, 204f),
+                size = Size(20f, 13f),
+            )
+        }
+
+        // Hood collar + cyan trim
+        scope.drawRoundRect(
+            color = HOODIE_DEEP,
+            topLeft = Offset(86f, 148f),
+            size = Size(68f, 16f),
+            cornerRadius = CornerRadius(9f, 9f),
+        )
+        scope.drawLine(accent.copy(alpha = 0.85f), Offset(92f, 161f), Offset(148f, 161f), 2f, StrokeCap.Round)
+
+        // Glowing hoodie drawstrings
+        scope.drawLine(SHELL_TOP.copy(alpha = 0.9f), Offset(109f, 162f), Offset(107f, 188f), 3f, StrokeCap.Round)
+        scope.drawLine(SHELL_TOP.copy(alpha = 0.9f), Offset(131f, 162f), Offset(133f, 188f), 3f, StrokeCap.Round)
+        scope.drawCircle(accent, 3f, Offset(107f, 189f))
+        scope.drawCircle(accent, 3f, Offset(133f, 189f))
+    }
+
+    private fun drawArmsBehindOrFront(mood: AtlasMood, rig: RobotRig, accent: Color, isInPocket: Boolean) {
+        if (isInPocket) {
+            // Left sleeve curves smoothly into the front hoodie pocket
+            drawPocketSleeve(isLeft = true, accent = accent)
+            drawPocketSleeve(isLeft = false, accent = accent)
+            return
+        }
+        val leftHand = when (mood) {
+            AtlasMood.CHEER -> HandPose.THUMB_UP
+            AtlasMood.WELCOME, AtlasMood.CELEBRATE, AtlasMood.EXCITED -> HandPose.OPEN
+            else -> HandPose.FIST
+        }
+        val rightHand = when (mood) {
+            AtlasMood.HELLO, AtlasMood.WELCOME, AtlasMood.CELEBRATE, AtlasMood.EXCITED, AtlasMood.TALK -> HandPose.OPEN
+            else -> HandPose.FIST
+        }
+        drawArm(isLeft = true, shoulderDeg = rig.leftArm, elbowDeg = rig.leftElbow, pose = leftHand, accent = accent)
+        drawArm(isLeft = false, shoulderDeg = rig.rightArm, elbowDeg = rig.rightElbow, pose = rightHand, accent = accent)
+    }
+
+    private fun drawPocketSleeve(isLeft: Boolean, accent: Color) {
+        val dir = if (isLeft) -1f else 1f
+        val sx = cx + dir * 42f
+        val ex = cx + dir * 47f
+        val px = cx + dir * 24f
+        val sleeve = Path().apply {
+            moveTo(sx, 164f)
+            quadraticTo(ex, 194f, px, 209f)
+        }
+        scope.drawPath(sleeve, HOODIE_DEEP, style = Stroke(24f, cap = StrokeCap.Round))
+        scope.drawPath(sleeve, HOODIE_MID, style = Stroke(19f, cap = StrokeCap.Round))
+        // Subtle cyan trim line along sleeve cuff entering pocket
+        scope.drawCircle(accent.copy(alpha = 0.7f), 2.5f, Offset(px + dir * 4f, 205f))
+    }
+
+    private fun drawArm(isLeft: Boolean, shoulderDeg: Float, elbowDeg: Float, pose: HandPose, accent: Color) {
+        val side = if (isLeft) -1f else 1f
+        val sx = cx + side * 42f
+        val sy = 166f
+        scope.withTransform({ rotate(side * shoulderDeg, Offset(sx, sy)) }) {
+            // Upper sleeve
+            scope.drawLine(HOODIE_DEEP, Offset(sx, sy), Offset(sx + side * 6f, sy + 28f), 23f, StrokeCap.Round)
+            scope.drawLine(HOODIE_MID, Offset(sx, sy), Offset(sx + side * 6f, sy + 28f), 19f, StrokeCap.Round)
+
+            val ex = sx + side * 6f
+            val ey = sy + 28f
+            scope.withTransform({ rotate(side * elbowDeg, Offset(ex, ey)) }) {
+                // Forearm sleeve
+                scope.drawLine(HOODIE_DEEP, Offset(ex, ey), Offset(ex + side * 3f, ey + 24f), 21f, StrokeCap.Round)
+                scope.drawLine(HOODIE_MID, Offset(ex, ey), Offset(ex + side * 3f, ey + 24f), 17f, StrokeCap.Round)
+                // Cyan wrist cuff
+                scope.drawCircle(accent, 9f, Offset(ex + side * 3f, ey + 24f))
+                // White robotic hand
+                val hx = ex + side * 3f
+                val hy = ey + 34f
+                scope.drawCircle(SHELL_TOP, 10.5f, Offset(hx, hy))
+                scope.drawCircle(SHELL_SHADOW, 10.5f, Offset(hx, hy), style = Stroke(1.6f))
+                when (pose) {
+                    HandPose.OPEN -> scope.drawCircle(accent.copy(alpha = 0.9f), 4f, Offset(hx, hy))
+                    HandPose.THUMB_UP -> {
+                        scope.drawLine(SHELL_TOP, Offset(hx, hy - 3f), Offset(hx - side * 12f, hy - 14f), 7f, StrokeCap.Round)
+                        scope.drawCircle(accent, 2.5f, Offset(hx, hy))
+                    }
+                    HandPose.FIST, HandPose.POCKET -> {
+                        scope.drawLine(SHELL_SHADOW, Offset(hx - 4f, hy + 2f), Offset(hx + 4f, hy + 2f), 1.6f, StrokeCap.Round)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun drawHeadAndHeadphones(mood: AtlasMood, rig: RobotRig, blink: Float, accent: Color) {
+        // Headband arching smoothly over helmet
+        scope.drawArc(
+            color = HOODIE_DEEP,
+            startAngle = 188f,
+            sweepAngle = 164f,
+            useCenter = false,
+            topLeft = Offset(50f, 34f),
+            size = Size(140f, 128f),
+            style = Stroke(16f, cap = StrokeCap.Round),
+        )
+        scope.drawArc(
+            color = accent,
+            startAngle = 200f,
+            sweepAngle = 140f,
+            useCenter = false,
+            topLeft = Offset(56f, 40f),
+            size = Size(128f, 118f),
+            style = Stroke(3f, cap = StrokeCap.Round),
+        )
+
+        // Left & right glowing ear-cups
+        drawEarCup(52f, 95f, accent)
+        drawEarCup(188f, 95f, accent)
+
+        // Smooth white robot helmet shell
+        scope.drawRoundRect(
+            brush = Brush.verticalGradient(listOf(SHELL_TOP, SHELL_MID, SHELL_SHADOW), 42f, 152f),
+            topLeft = Offset(58f, 46f),
+            size = Size(124f, 104f),
+            cornerRadius = CornerRadius(48f, 48f),
+        )
+        // Soft top specular highlight
+        scope.drawOval(
+            color = Color.White.copy(alpha = 0.65f),
+            topLeft = Offset(86f, 54f),
+            size = Size(68f, 14f),
+        )
+
+        // Dark glossy visor face screen
+        scope.drawRoundRect(
+            brush = Brush.verticalGradient(listOf(VISOR_MID, VISOR_DARK), 62f, 140f),
+            topLeft = Offset(72f, 64f),
+            size = Size(96f, 72f),
+            cornerRadius = CornerRadius(30f, 30f),
+        )
+        scope.drawRoundRect(
+            color = accent.copy(alpha = 0.45f),
+            topLeft = Offset(72f, 64f),
+            size = Size(96f, 72f),
+            cornerRadius = CornerRadius(30f, 30f),
+            style = Stroke(2f),
+        )
+        // Visor glass reflection arc
+        scope.drawArc(
+            color = Color.White.copy(alpha = 0.14f),
+            startAngle = 200f,
+            sweepAngle = 70f,
+            useCenter = false,
+            topLeft = Offset(80f, 70f),
+            size = Size(52f, 24f),
+            style = Stroke(4f, cap = StrokeCap.Round),
+        )
+
+        // Eyes & Mouth on visor
+        val eyeStyle = when (mood) {
+            AtlasMood.CELEBRATE, AtlasMood.CHEER, AtlasMood.HELLO, AtlasMood.WELCOME -> VisorEyes.HAPPY
+            AtlasMood.EXCITED -> VisorEyes.EXCITED
+            AtlasMood.SLEEP -> VisorEyes.CLOSED
+            AtlasMood.THINK -> VisorEyes.THINK
+            AtlasMood.SAD -> VisorEyes.SAD
+            AtlasMood.MAD -> VisorEyes.MAD
+            AtlasMood.ANGRY -> VisorEyes.ANGRY
+            else -> VisorEyes.OPEN
+        }
+        val mouthStyle = when (mood) {
+            AtlasMood.IDLE, AtlasMood.LISTEN, AtlasMood.PROUD -> VisorMouth.SMILE
+            AtlasMood.THINK -> VisorMouth.FLAT
+            AtlasMood.SAD -> VisorMouth.SAD
+            AtlasMood.SLEEP -> VisorMouth.SMALL
+            AtlasMood.TALK -> VisorMouth.TALK
+            AtlasMood.MAD -> VisorMouth.MAD
+            AtlasMood.ANGRY -> VisorMouth.ANGRY
+            else -> VisorMouth.OPEN
+        }
+
+        drawVisorFace(eyeStyle, mouthStyle, blink, rig.lookX, rig.lookY, rig.mouthOpen, accent)
+    }
+
+    private fun drawEarCup(x: Float, y: Float, accent: Color) {
+        scope.drawRoundRect(
+            brush = Brush.verticalGradient(listOf(HOODIE_TOP, HOODIE_DEEP), y - 28f, y + 28f),
+            topLeft = Offset(x - 13f, y - 28f),
+            size = Size(26f, 56f),
+            cornerRadius = CornerRadius(12f, 12f),
+        )
+        scope.drawRoundRect(
+            color = accent.copy(alpha = 0.85f),
+            topLeft = Offset(x - 9f, y - 21f),
+            size = Size(18f, 42f),
+            cornerRadius = CornerRadius(9f, 9f),
+            style = Stroke(2.4f),
+        )
+        // Mini animated waveform bar on ear-cup
+        val pulse = 4f + 5f * abs(sin(time * 4.5f))
+        scope.drawLine(accent, Offset(x, y - pulse), Offset(x, y + pulse), 2.5f, StrokeCap.Round)
+    }
+
+    private fun drawVisorFace(
+        eyes: VisorEyes,
+        mouth: VisorMouth,
+        blink: Float,
+        lx: Float,
+        ly: Float,
+        mouthOpen: Float,
+        accent: Color,
+    ) {
+        val leftX = 99f + lx
+        val rightX = 141f + lx
+        val eyeY = 96f + ly
+
+        when {
+            eyes == VisorEyes.CLOSED -> {
+                scope.drawLine(accent, Offset(leftX - 8f, eyeY + 2f), Offset(leftX + 8f, eyeY + 2f), 4f, StrokeCap.Round)
+                scope.drawLine(accent, Offset(rightX - 8f, eyeY + 2f), Offset(rightX + 8f, eyeY + 2f), 4f, StrokeCap.Round)
+            }
+            eyes == VisorEyes.HAPPY -> {
+                scope.drawArc(accent, 195f, 150f, false, Offset(leftX - 10f, eyeY - 7f), Size(20f, 18f), style = Stroke(4.5f, cap = StrokeCap.Round))
+                scope.drawArc(accent, 195f, 150f, false, Offset(rightX - 10f, eyeY - 7f), Size(20f, 18f), style = Stroke(4.5f, cap = StrokeCap.Round))
+            }
+            eyes == VisorEyes.EXCITED -> {
+                drawStar(leftX, eyeY, 9.5f, accent)
+                drawStar(rightX, eyeY, 9.5f, accent)
+            }
+            eyes == VisorEyes.MAD || eyes == VisorEyes.ANGRY -> {
+                val slant = if (eyes == VisorEyes.ANGRY) 9f else 6f
+                scope.drawRoundRect(accent, Offset(leftX - 8f, eyeY - 6f), Size(16f, 14f), CornerRadius(6f, 6f))
+                scope.drawRoundRect(accent, Offset(rightX - 8f, eyeY - 6f), Size(16f, 14f), CornerRadius(6f, 6f))
+                // Slanted visor brow mask creating fierce angry eyes
+                scope.drawLine(VISOR_DARK, Offset(leftX - 11f, eyeY - 10f), Offset(leftX + 10f, eyeY - 10f + slant), 8f, StrokeCap.Round)
+                scope.drawLine(VISOR_DARK, Offset(rightX + 11f, eyeY - 10f), Offset(rightX - 10f, eyeY - 10f + slant), 8f, StrokeCap.Round)
+            }
+            eyes == VisorEyes.SAD -> {
+                scope.drawRoundRect(accent, Offset(leftX - 7f, eyeY - 4f), Size(14f, 13f), CornerRadius(6f, 6f))
+                scope.drawRoundRect(accent, Offset(rightX - 7f, eyeY - 4f), Size(14f, 13f), CornerRadius(6f, 6f))
+                scope.drawLine(VISOR_DARK, Offset(leftX + 10f, eyeY - 8f), Offset(leftX - 10f, eyeY - 2f), 6f, StrokeCap.Round)
+                scope.drawLine(VISOR_DARK, Offset(rightX - 10f, eyeY - 8f), Offset(rightX + 10f, eyeY - 2f), 6f, StrokeCap.Round)
+            }
+            else -> {
+                val h = (17f * blink).coerceAtLeast(3f)
+                // Soft glow halo
+                scope.drawCircle(accent.copy(alpha = 0.25f), 13f, Offset(leftX, eyeY))
+                scope.drawCircle(accent.copy(alpha = 0.25f), 13f, Offset(rightX, eyeY))
+                scope.drawRoundRect(accent, Offset(leftX - 8f, eyeY - h / 2f), Size(16f, h), CornerRadius(7f, 7f))
+                scope.drawRoundRect(accent, Offset(rightX - 8f, eyeY - h / 2f), Size(16f, h), CornerRadius(7f, 7f))
+                if (h > 8f) {
+                    scope.drawCircle(Color.White.copy(alpha = 0.85f), 2.5f, Offset(leftX - 2.5f, eyeY - 3.5f))
+                    scope.drawCircle(Color.White.copy(alpha = 0.85f), 2.5f, Offset(rightX - 2.5f, eyeY - 3.5f))
+                }
+            }
+        }
+
+        // Visor Mouth
+        val mouthY = 118f
+        when (mouth) {
+            VisorMouth.SMILE -> scope.drawArc(accent, 15f, 150f, false, Offset(cx - 13f, mouthY - 10f), Size(26f, 16f), style = Stroke(3.6f, cap = StrokeCap.Round))
+            VisorMouth.OPEN -> {
+                val h = 11f + 4f * mouthOpen
+                scope.drawArc(accent, 0f, 180f, true, Offset(cx - 13f, mouthY - 7f), Size(26f, h))
+            }
+            VisorMouth.TALK -> {
+                val h = (4f + 12f * mouthOpen)
+                scope.drawRoundRect(accent, Offset(cx - 12f, mouthY - h / 2f), Size(24f, h), CornerRadius(6f, 6f))
+            }
+            VisorMouth.FLAT -> scope.drawLine(accent, Offset(cx - 9f, mouthY), Offset(cx + 9f, mouthY), 3.4f, StrokeCap.Round)
+            VisorMouth.SAD -> scope.drawArc(accent, 200f, 140f, false, Offset(cx - 12f, mouthY - 2f), Size(24f, 14f), style = Stroke(3.4f, cap = StrokeCap.Round))
+            VisorMouth.SMALL -> scope.drawCircle(accent, 3.8f, Offset(cx, mouthY))
+            VisorMouth.MAD -> scope.drawLine(accent, Offset(cx - 11f, mouthY + 2f), Offset(cx + 11f, mouthY - 2f), 3.6f, StrokeCap.Round)
+            VisorMouth.ANGRY -> {
+                val zig = Path().apply {
+                    moveTo(cx - 14f, mouthY + 2f)
+                    lineTo(cx - 7f, mouthY - 4f)
+                    lineTo(cx, mouthY + 3f)
+                    lineTo(cx + 7f, mouthY - 4f)
+                    lineTo(cx + 14f, mouthY + 2f)
+                }
+                scope.drawPath(zig, accent, style = Stroke(3.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+
+    private fun drawSoundWaves(accent: Color) {
+        for (i in 0 until 2) {
+            val phase = (time * 1.4f + i * 0.5f) % 1f
+            val alpha = (1f - phase) * 0.7f
+            val offset = 10f + phase * 22f
+            scope.drawArc(accent.copy(alpha = alpha), 150f, 60f, false, Offset(44f - offset, 66f - offset / 2f), Size(32f, 58f + offset), style = Stroke(3f, cap = StrokeCap.Round))
+            scope.drawArc(accent.copy(alpha = alpha), -30f, 60f, false, Offset(164f + offset, 66f - offset / 2f), Size(32f, 58f + offset), style = Stroke(3f, cap = StrokeCap.Round))
+        }
+    }
+
+    private fun drawSparkles(accent: Color) {
+        for (i in 0 until 6) {
+            val angle = i * (PI.toFloat() / 3f) + time * 0.9f
+            val dist = 94f + 8f * sin(time * 3.2f + i)
+            val r = 4f + 3f * abs(sin(time * 4f + i))
+            drawStar(cx + dist * cos(angle), 126f + dist * 0.85f * sin(angle), r, if (i % 2 == 0) GLOW_GOLD else accent)
+        }
+    }
+
+    private fun drawThoughtBubble(accent: Color) {
+        val pulse = 1f + 0.05f * sin(time * 3.2f)
+        scope.drawCircle(accent.copy(alpha = 0.8f), 4f, Offset(178f, 62f))
+        scope.drawCircle(accent.copy(alpha = 0.9f), 6f, Offset(188f, 48f))
+        scope.drawCircle(HOODIE_TOP, 18f * pulse, Offset(208f, 28f))
+        scope.drawCircle(accent, 18f * pulse, Offset(208f, 28f), style = Stroke(2.2f))
+        scope.drawArc(Color.White, 210f, 210f, false, Offset(202f, 18f), Size(12f, 11f), style = Stroke(2.8f, cap = StrokeCap.Round))
+        scope.drawCircle(Color.White, 2f, Offset(208f, 36f))
+    }
+
+    private fun drawSleepZzz(accent: Color) {
         for (i in 0 until 3) {
-            val age = (time * 0.4f + i / 3f) % 1f
-            move(170f + age * 34f, 56f - age * 50f) {
-                group(0f, 0f, -8f, 0.5f + age * 0.6f, 0.5f + age * 0.6f) {
-                    line("M-7 -7 L7 -7 L-7 7 L7 7", Color(0xFF5CD6FF).copy(alpha = sin(age * 3.14f).coerceIn(0f, 1f)), 3.2f)
-                }
+            val age = (time * 0.42f + i / 3f) % 1f
+            val zx = 172f + age * 36f
+            val zy = 58f - age * 46f
+            val sz = 5f + age * 6f
+            val alpha = sin(age * PI.toFloat()).coerceIn(0f, 1f)
+            val p = Path().apply {
+                moveTo(zx - sz, zy - sz)
+                lineTo(zx + sz, zy - sz)
+                lineTo(zx - sz, zy + sz)
+                lineTo(zx + sz, zy + sz)
             }
+            scope.drawPath(p, accent.copy(alpha = alpha), style = Stroke(3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 
-    private fun leg(r: Float, k: Float) {
-        group(106f, 226f, r, 1f, 1f) {
-            group(106f, 250f, k, 1f, 1f) {
-                line("M106 250 L106 268", NAVY2, 20f)
-                line("M106 250 L106 267", NAVY, 17.5f)
-                line("M98 268 Q106 272 114 268", CYAN, 2.2f)
-                fill("M96 272 C94 284 92 290 100 290 L113 290 C119 290 117 280 115 272 Z", BROWN)
-                line("M101 284 L101 289 M107 284 L107 289", BROWN2, 1.3f)
-            }
-            line("M106 226 L106 250", NAVY2, 22f)
-            line("M106 227 L106 249", NAVY, 19.5f)
-            line("M98.5 236 Q97 246 100 254", CYAN, 1.7f)
+    private fun drawSteamPuffs(intense: Boolean, accent: Color) {
+        val count = if (intense) 4 else 2
+        for (i in 0 until count) {
+            val age = (time * (if (intense) 1.6f else 0.9f) + i / count.toFloat()) % 1f
+            val side = if (i % 2 == 0) -1f else 1f
+            val px = cx + side * (56f + age * 28f)
+            val py = 66f - age * 36f
+            scope.drawCircle(accent.copy(alpha = (1f - age) * 0.7f), 6f + age * 9f, Offset(px, py))
         }
     }
 
-    private fun star(x: Float, y: Float, r: Float, c: Color) {
-        move(x, y) {
-            group(0f, 0f, 0f, r / 10f, r / 10f) {
-                fill("M0 -11 L3 -3.6 L11 -3.4 L4.8 1.6 L7 9.5 L0 5 L-7 9.5 L-4.8 1.6 L-11 -3.4 L-3 -3.6 Z", c)
-            }
+    private fun drawStar(x: Float, y: Float, r: Float, color: Color) {
+        val p = Path().apply {
+            moveTo(x, y - r)
+            lineTo(x + r * 0.35f, y - r * 0.35f)
+            lineTo(x + r, y)
+            lineTo(x + r * 0.35f, y + r * 0.35f)
+            lineTo(x, y + r)
+            lineTo(x - r * 0.35f, y + r * 0.35f)
+            lineTo(x - r, y)
+            lineTo(x - r * 0.35f, y - r * 0.35f)
+            close()
         }
-    }
-
-    private fun crest(x: Float, y: Float, r: Float) {
-        move(x, y) {
-            group(0f, 0f, 0f, r / 10f, r / 10f) {
-                glow(0f, 0f, 17f, Color(0x55FFD766))
-                fill("M0 -10 L2.4 -2.4 L10 0 L2.4 2.4 L0 10 L-2.4 2.4 L-10 0 L-2.4 -2.4 Z", GOLD2)
-                group(0f, 0f, 45f, 0.62f, 0.62f) {
-                    fill("M0 -10 L2.4 -2.4 L10 0 L2.4 2.4 L0 10 L-2.4 2.4 L-10 0 L-2.4 -2.4 Z", GOLD)
-                }
-                oval(0f, 0f, 1.8f, 1.8f, WHITE)
-            }
-        }
-    }
-
-    private fun compass() {
-        glow(90f, 226f, 24f, Color(0x66FFD766))
-        oval(90f, 226f, 15f, 15f, GOLD)
-        oval(90f, 226f, 11.5f, 11.5f, Color(0xFFFFF7E0))
-        oval(90f, 209.5f, 3.4f, 3.4f, GOLD)
-        group(90f, 226f, time * 40f, 1f, 1f) {
-            fill("M90 217 L93 226 L87 226 Z", Color(0xFFE5484D))
-            fill("M90 235 L93 226 L87 226 Z", Color(0xFF4DA3FF))
-        }
-        oval(90f, 226f, 1.6f, 1.6f, INK)
-    }
-
-    private fun flame() {
-        val f = 1f + 0.08f * sin(time * 11f)
-        glow(90f, 232f, 26f, Color(0x77FF8A1F))
-        group(90f, 242f, 3f * sin(time * 7f), 1f, f) {
-            fill("M90 210 C100 222 106 228 104 237 C102 246 78 246 76 237 C75 230 82 228 83 220 C87 222 89 217 90 210 Z", Color(0xFFFF7A1A))
-            fill("M91 223 C97 230 99 234 97 239 C95 244 84 244 83 239 C82 234 88 232 91 223 Z", Color(0xFFFFD23F))
-        }
-    }
-
-    private fun tail(w: Float) {
-        group(138f, 222f, w, 1f, 1f) {
-            shade("M134 226 C150 248 176 252 194 240 C216 226 222 198 206 176 C205 190 198 196 186 198 C164 202 146 206 134 214 Z", AMBER2, AMBER3, 176f, 250f)
-            fill("M206 176 C222 198 216 226 194 240 C196 230 192 226 199 217 C190 216 193 206 200 202 C198 198 205 190 206 176 Z", CREAM)
-            line("M150 226 C166 236 180 236 192 226", Color(0x88D97F06), 2.4f)
-        }
-    }
-
-    private fun pack() {
-        shade("M74 160 C66 166 64 206 70 214 L100 214 L100 156 Z", Color(0xFF14936C), GREEN2, 156f, 214f)
-        shade("M166 160 C174 166 176 206 170 214 L140 214 L140 156 Z", Color(0xFF14936C), GREEN2, 156f, 214f)
-    }
-
-    private fun torso() {
-        shade("M88 156 C80 170 79 200 84 226 C96 236 144 236 156 226 C161 200 160 170 152 156 C140 150 100 150 88 156 Z", NAVY3, NAVY2, 150f, 234f)
-        line("M120 156 L120 226", CYAN, 2.2f)
-        line("M92 178 Q98 190 94 206", CYAN, 1.6f)
-        line("M148 178 Q142 190 146 206", CYAN, 1.6f)
-        fill("M83 214 C100 221 140 221 157 214 L156 224 C140 231 100 231 84 224 Z", Color(0xFF3B4A78))
-        fill("M112 217 L128 217 L128 229 L112 229 Z", Color(0xFF8D9BC4))
-        fill("M115.5 220 L124.5 220 L124.5 226 L115.5 226 Z", Color(0xFF4B5A88))
-        fill("M92 154 C88 172 88 190 90 210 L98 211 C96 190 97 170 101 153 Z", GREEN)
-        fill("M148 154 C152 172 152 190 150 210 L142 211 C144 190 143 170 139 153 Z", GREEN)
-        crest(133f, 178f, 8f)
-        fill("M98 152 C108 162 132 162 142 152 L142 158 C132 168 108 168 98 158 Z", NAVY2)
-        line("M100 157 C110 166 130 166 140 157", CYAN, 1.6f)
-    }
-
-    private fun ear(r: Float) {
-        group(82f, 72f, r, 1f, 1f) {
-            shade("M64 92 C46 66 32 34 34 10 C35 2 42 1 48 6 C72 20 94 42 102 60 Z", AMBER3, AMBER, 4f, 70f)
-            shade("M70 80 C54 58 43 36 42 18 C42 13 46 13 50 16 C68 28 84 44 92 60 Z", CREAM, Color(0xFFE9B98A), 14f, 80f)
-            line("M58 34 L68 48 M54 44 L66 60", Color(0x66FFFFFF), 2.2f)
-        }
-    }
-
-    private fun eyes(kind: Int, blink: Float, lx: Float, ly: Float) {
-        both { side ->
-            if (kind == 1) {
-                line("M82 108 Q93 94 104 108", INK, 4.6f)
-                return@both
-            }
-            if (kind == 2 || blink < 0.15f) {
-                line("M83 106 Q93 113 103 106", INK, 4.2f)
-                return@both
-            }
-            group(93f, 106f, 0f, 1f, blink) {
-                oval(93f, 106f, 12.6f, 14.6f, INK)
-                oval(93f, 107f, 10.6f, 12.6f, Color(0xFF4A2712))
-                move(lx * side, ly) {
-                    oval(93f, 106f, 7f, 8.8f, Color(0xFF170A03))
-                }
-                oval(93f, 114f, 6.4f, 3.6f, Color(0x99A4622C))
-                oval(93f - 3.6f * side, 100.5f, 4.2f, 4.8f, WHITE)
-                oval(97.5f, 112f, 1.9f, 2.2f, Color(0xCCFFFFFF))
-            }
-        }
-    }
-
-    private fun brows(b: Float) {
-        both {
-            group(95f, 86f, b, 1f, 1f) {
-                fill("M86 86 C88 81 100 79 104 83 C104 87 92 90 88 89 C86 89 85 88 86 86 Z", CREAM)
-            }
-        }
-    }
-
-    private fun mouth(k: Int, o: Float) {
-        if (k == 1) {
-            val h = 9f + 7f * o
-            group(120f, 130f, 0f, 1f, h / 16f) {
-                fill("M105 129 Q120 134 135 129 Q133 148 120 148 Q107 148 105 129 Z", Color(0xFF7A1F1A))
-                fill("M111 141 Q120 135 129 141 Q126 148 120 148 Q114 148 111 141 Z", Color(0xFFFF7B7B))
-            }
-            line("M103 128 Q120 136 137 128", INK, 2.4f)
-        } else if (k == 2) {
-            line("M113 133 Q120 132 127 133", INK, 2.6f)
-        } else if (k == 3) {
-            line("M111 137 Q120 129 129 137", INK, 2.6f)
-        } else if (k == 4) {
-            oval(120f, 135f, 4.6f, 5.6f, Color(0xFF7A1F1A))
-        } else line("M107 129 Q113.5 137 120 130 Q126.5 137 133 129", INK, 2.7f)
-    }
-
-    private fun phones() {
-        line("M56 92 C54 24 186 24 184 92", Color(0xFF1B2C5C), 8f)
-        line("M56 88 C56 28 184 28 184 88", CYAN, 2f)
-        both {
-            fill("M48 86 C48 80 62 80 62 86 L62 116 C62 122 48 122 48 116 Z", Color(0xFF1B2C5C))
-            line("M50 90 L50 112", CYAN, 2.6f)
-        }
-    }
-
-    private fun cloud() {
-        val k = 1f + 0.03f * sin(time * 3f)
-        oval(182f, 58f, 3.5f, 3.5f, Color(0xFF5CD6FF))
-        oval(190f, 46f, 5f, 5f, Color(0xFF5CD6FF))
-        group(212f, 26f, 0f, k, k) {
-            glow(212f, 26f, 34f, Color(0x4400E5FF))
-            fill("M194 36 C184 34 186 20 196 20 C198 8 216 6 220 14 C232 10 240 24 232 31 C232 42 216 44 211 38 C206 44 194 42 194 36 Z", Color(0xFF123A63))
-            line("M194 36 C184 34 186 20 196 20 C198 8 216 6 220 14 C232 10 240 24 232 31 C232 42 216 44 211 38 C206 44 194 42 194 36 Z", Color(0xFF5CD6FF), 2.2f)
-            line("M207 21 C207 14 219 14 218 22 C217 26 212 25 212 30", WHITE, 3f)
-            oval(212f, 35f, 1.9f, 1.9f, WHITE)
-        }
+        scope.drawPath(p, color)
     }
 }

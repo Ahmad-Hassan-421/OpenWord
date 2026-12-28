@@ -40,18 +40,19 @@ data class DailyProgress(val days: Map<String, DayStats> = emptyMap()) {
         return DailyProgress(days.filterKeys { it >= oldestKept } + (date.toString() to after))
     }
 
-    /** Three quests a day. The third one alternates so that two days in a row differ. */
+    /** Four daily quests! The bonus 4th quest rotates for variety. */
     fun questsFor(date: LocalDate): List<DailyQuest> {
         val today = on(date)
-        val challenge = if (date.toEpochDay() % 2 == 0L) {
-            DailyQuest("Finish a perfect lesson", today.perfectLessons, 1)
-        } else {
-            DailyQuest("Answer 8 in a row", today.bestAnswerStreak, 8)
+        val bonus = when ((date.toEpochDay() % 3).toInt()) {
+            0 -> DailyQuest("Finish a perfect lesson", today.perfectLessons, 1)
+            1 -> DailyQuest("Answer 10 in a row", today.bestAnswerStreak, 10)
+            else -> DailyQuest("Earn 100 bonus XP", today.xp, 100)
         }
         return listOf(
             DailyQuest("Earn $DAILY_XP_GOAL XP", today.xp, DAILY_XP_GOAL),
             DailyQuest("Complete 3 lessons", today.lessons, 3),
-            challenge,
+            DailyQuest("Hit an 8-answer streak", today.bestAnswerStreak, 8),
+            bonus,
         )
     }
 }

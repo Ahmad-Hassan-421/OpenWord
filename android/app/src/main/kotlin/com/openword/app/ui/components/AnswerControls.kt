@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.openword.app.core.audio.Sound
 import com.openword.app.ui.theme.LocalOpenWordColors
 
 enum class AnswerMark { IDLE, SELECTED, CORRECT, WRONG }
@@ -78,6 +79,7 @@ private fun AnswerTile(
         color = accent.copy(alpha = tint).compositeOver(colors.bgElevated),
         edgeColor = accent.edge(),
         borderColor = accent,
+        sound = Sound.TAP,
         contentAlignment = contentAlignment,
         modifier = modifier
             .fillMaxWidth()
@@ -179,6 +181,7 @@ fun WordChip(
         borderColor = if (isUsed) Color.Transparent else colors.glassStroke,
         shape = RoundedCornerShape(12.dp),
         depth = 3.dp,
+        sound = Sound.TAP,
         modifier = Modifier.graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value

@@ -7,12 +7,16 @@ import android.net.Uri
 import android.util.Base64
 import android.util.Patterns
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -217,50 +222,96 @@ fun evaluatePasswordStrength(password: String): PasswordStrength {
     return PasswordStrength(score = score, label = label, isValid = valid)
 }
 
-private val PASSWORD_RULES = listOf<Pair<String, (String) -> Boolean>>(
-    "8 characters" to { it.length >= 8 },
-    "a capital letter" to { password -> password.any { it.isUpperCase() } },
-    "a small letter" to { password -> password.any { it.isLowerCase() } },
-    "a number" to { password -> password.any { it.isDigit() } },
-    "a symbol like ! or #" to { password -> password.any { !it.isLetterOrDigit() } },
+private val PASSWORD_RULES = listOf<Triple<String, String, (String) -> Boolean>>(
+    Triple("8+ chars", "8 characters") { it.length >= 8 },
+    Triple("A–Z", "a capital letter") { password -> password.any { it.isUpperCase() } },
+    Triple("a–z", "a small letter") { password -> password.any { it.isLowerCase() } },
+    Triple("0–9", "a number") { password -> password.any { it.isDigit() } },
+    Triple("Symbol", "a symbol like ! or #") { password -> password.any { !it.isLetterOrDigit() } },
 )
 
 /** Names everything a password still misses, or null when it is strong enough. */
 fun passwordProblem(password: String): String? {
     if (password.isEmpty()) return "Choose a password."
-    val missing = PASSWORD_RULES.filterNot { (_, isMet) -> isMet(password) }.map { it.first }
+    val missing = PASSWORD_RULES.filterNot { (_, _, isMet) -> isMet(password) }.map { it.second }
     if (missing.isEmpty()) return null
     val list = if (missing.size == 1) missing[0] else missing.dropLast(1).joinToString(", ") + " and " + missing.last()
     return "This password isn't strong enough. It still needs $list."
 }
 
-/** The rules of a strong password. Each one turns green as soon as it is met. */
+/** Compact pill rules: gray by default, green when met, red when submitted while unmet. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PasswordStrengthMeter(password: String) {
+fun PasswordStrengthMeter(
+    password: String,
+    showMissing: Boolean = false,
+) {
     val colors = LocalOpenWordColors.current
-    val met = PASSWORD_RULES.count { (_, isMet) -> isMet(password) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val met = PASSWORD_RULES.count { (_, _, isMet) -> isMet(password) }
+    val allMet = met == PASSWORD_RULES.size
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FillBar(
             fraction = met.toFloat() / PASSWORD_RULES.size,
-            color = when (met) {
-                PASSWORD_RULES.size -> colors.emerald
-                in 3..4 -> colors.amber
-                else -> colors.coral
+            color = when {
+                allMet -> colors.emerald
+                showMissing && !allMet -> colors.coral
+                met in 3..4 -> colors.amber
+                met > 0 -> colors.cyan
+                else -> colors.textMuted.copy(alpha = 0.35f)
             },
             modifier = Modifier.fillMaxWidth(),
-            height = 7.dp,
+            height = 6.dp,
         )
-        PASSWORD_RULES.forEach { (rule, isMet) ->
-            val isDone = isMet(password)
-            val color by animateColorAsState(if (isDone) colors.emerald else colors.textMuted, label = "rule")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(
-                    imageVector = if (isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (isDone) "Done" else "Missing",
-                    tint = color,
-                    modifier = Modifier.size(16.dp),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PASSWORD_RULES.forEach { (shortLabel, _, isMet) ->
+                val isDone = isMet(password)
+                val targetColor = when {
+                    isDone -> colors.emerald
+                    showMissing -> colors.coral
+                    else -> colors.textMuted
+                }
+                val tint by animateColorAsState(targetColor, label = "pw_pill_color")
+                val bg by animateColorAsState(
+                    when {
+                        isDone -> colors.emerald.copy(alpha = 0.16f)
+                        showMissing -> colors.coral.copy(alpha = 0.16f)
+                        else -> colors.bgInteractive
+                    },
+                    label = "pw_pill_bg",
                 )
-                Text(rule.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = color)
+                val border by animateColorAsState(
+                    when {
+                        isDone -> colors.emerald.copy(alpha = 0.7f)
+                        showMissing -> colors.coral.copy(alpha = 0.75f)
+                        else -> colors.glassStroke
+                    },
+                    label = "pw_pill_border",
+                )
+                val scale by animateFloatAsState(
+                    targetValue = if (isDone) 1.04f else 1f,
+                    animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
+                    label = "pw_pill_scale",
+                )
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(bg)
+                        .border(1.dp, border, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = shortLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tint,
+                        fontWeight = if (isDone || showMissing) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

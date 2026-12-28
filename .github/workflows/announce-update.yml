@@ -1,0 +1,40 @@
+name: Announce OpenWord Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to announce (e.g. 3.2.0)'
+        required: true
+        default: '3.2.0'
+      delay_minutes:
+        description: 'Minutes to wait before notifying users so Hostinger finishes deploying'
+        required: false
+        default: '8'
+
+jobs:
+  notify-users:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for deployment propagation
+        run: |
+          WAIT_MIN="${{ github.event.inputs.delay_minutes }}"
+          if [ -n "$WAIT_MIN" ] && [ "$WAIT_MIN" -gt 0 ] 2>/dev/null; then
+            echo "Waiting ${WAIT_MIN} minutes before sending update notifications..."
+            sleep $((WAIT_MIN * 60))
+          fi
+
+      - name: Trigger /api/cron/announce-update
+        env:
+          BACKEND_URL: https://openword.umarazam.com
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          UPDATE_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Set CRON_SECRET in GitHub Repository Secrets to send update notifications."
+            exit 0
+          fi
+          curl -fsSL -X POST "${BACKEND_URL%/}/api/cron/announce-update" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "{\"version\":\"${UPDATE_VERSION}\"}"

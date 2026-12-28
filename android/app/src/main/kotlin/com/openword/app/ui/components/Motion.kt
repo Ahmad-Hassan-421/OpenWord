@@ -41,7 +41,7 @@ import kotlin.math.sin
 /** A click that squeezes the element, lets it spring back and plays a sound. */
 fun Modifier.bouncyClick(
     enabled: Boolean = true,
-    sound: Sound? = Sound.TAP,
+    sound: Sound? = null,
     role: Role = Role.Button,
     label: String? = null,
     onClick: () -> Unit,

@@ -187,4 +187,37 @@ export function serviceRoutes(
     const retention = runRetentionCleanup ? await runRetentionCleanup() : null;
     return { ...reminders, retention };
   });
+
+  /** Sends an app update push & in-app notification to all active users (CRON_SECRET protected). */
+  app.post('/api/cron/announce-update', async (request) => {
+    if (!config.cronSecret) {
+      throw new OpenWordError(503, 'cron_unconfigured', 'CRON_SECRET is not configured.');
+    }
+    if (!isSameSecret(request.headers.authorization ?? '', `Bearer ${config.cronSecret}`)) {
+      throw unauthorized('unauthorized', 'Invalid CRON_SECRET bearer token.');
+    }
+    const version = String(request.body?.version ?? '3.2.0').trim().replace(/^v/i, '').slice(0, 20);
+    const title = `OpenWord v${version} is live!`;
+    const body =
+      String(request.body?.message ?? '').trim().slice(0, 240) ||
+      `Update now for the new Robot Atlas mascot, Liquid Glass navbar, home screen widget, more stories & achievements!`;
+
+    const users = await db.query('SELECT id FROM users WHERE deleted_at IS NULL');
+    let pushed = 0;
+    for (const user of users) {
+      await db
+        .query(
+          `INSERT INTO in_app_notifications (user_id, category, title, body, deep_link)
+           VALUES ($1, 'update', $2, $3, 'settings')`,
+          [user.id, title, body],
+        )
+        .catch(() => {});
+      const ok = await push.sendToUser(user.id, title, body, {
+        channelId: 'openword_updates',
+        route: 'settings',
+      });
+      if (ok) pushed += 1;
+    }
+    return { success: true, version, usersNotified: users.length, pushSent: pushed };
+  });
 }

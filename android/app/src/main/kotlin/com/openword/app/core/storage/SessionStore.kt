@@ -159,6 +159,50 @@ class SessionStore(context: Context) {
         settingsPrefs.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply()
     }
 
+    // ---- Widget & Smart Notification state (Steps 4, 5, 6, 8) ----
+    fun getWidgetStreak(): Int = settingsPrefs.getInt(KEY_WIDGET_STREAK, 0)
+    fun getWidgetLessonsToday(): Int = settingsPrefs.getInt(KEY_WIDGET_LESSONS_TODAY, 0)
+    fun getWidgetPlayedDates(): Set<String> =
+        settingsPrefs.getStringSet(KEY_WIDGET_PLAYED_DATES, emptySet()).orEmpty().toSet()
+
+    fun getWidgetProgressHint(): String =
+        settingsPrefs.getString(KEY_WIDGET_PROGRESS_HINT, "your next lesson") ?: "your next lesson"
+
+    fun saveWidgetSnapshot(streak: Int, lessonsToday: Int, progressHint: String, playedTodayDate: String? = null) {
+        val dates = getWidgetPlayedDates().toMutableSet()
+        if (!playedTodayDate.isNullOrBlank()) {
+            dates.add(playedTodayDate)
+            // Keep last 14 days only
+            while (dates.size > 14) {
+                dates.minOrNull()?.let(dates::remove)
+            }
+        }
+        settingsPrefs.edit()
+            .putInt(KEY_WIDGET_STREAK, streak)
+            .putInt(KEY_WIDGET_LESSONS_TODAY, lessonsToday)
+            .putString(KEY_WIDGET_PROGRESS_HINT, progressHint)
+            .putStringSet(KEY_WIDGET_PLAYED_DATES, dates)
+            .apply()
+    }
+
+    fun nextFunMessageIndex(total: Int): Int {
+        val idx = settingsPrefs.getInt(KEY_FUN_MSG_INDEX, 0) % total
+        settingsPrefs.edit().putInt(KEY_FUN_MSG_INDEX, (idx + 1) % total).apply()
+        return idx
+    }
+
+    fun recordLessonHour(hour: Int) {
+        val list = getRecentLessonHours().toMutableList()
+        list.add(hour.coerceIn(0, 23))
+        val trimmed = list.takeLast(14)
+        settingsPrefs.edit().putString(KEY_LESSON_HOURS, trimmed.joinToString(",")).apply()
+    }
+
+    fun getRecentLessonHours(): List<Int> =
+        settingsPrefs.getString(KEY_LESSON_HOURS, "").orEmpty()
+            .split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+
     companion object {
         private const val KEY_JWT = "jwt_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
@@ -173,5 +217,11 @@ class SessionStore(context: Context) {
         private const val KEY_CACHED_USER = "cached_user_json"
         private const val KEY_CACHED_ENROLLMENTS = "cached_enrollments_json"
         private const val KEY_CACHED_ACTIVE_ENROLLMENT_ID = "cached_active_enrollment_id"
+        private const val KEY_WIDGET_STREAK = "widget_streak"
+        private const val KEY_WIDGET_LESSONS_TODAY = "widget_lessons_today"
+        private const val KEY_WIDGET_PLAYED_DATES = "widget_played_dates"
+        private const val KEY_WIDGET_PROGRESS_HINT = "widget_progress_hint"
+        private const val KEY_FUN_MSG_INDEX = "fun_msg_index"
+        private const val KEY_LESSON_HOURS = "recent_lesson_hours"
     }
 }

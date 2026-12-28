@@ -121,11 +121,11 @@ fun SignUpScreen(
                 passwordVisible = passwordVisible,
                 onTogglePassword = { passwordVisible = !passwordVisible },
                 keyboardType = KeyboardType.Password,
-                isError = passwordError != null,
-                supportingText = passwordError,
+                isError = passwordError != null && !wasSent,
+                supportingText = errorMessage.takeIf { errorCode == "weak_password" },
             )
 
-            PasswordStrengthMeter(password = password)
+            PasswordStrengthMeter(password = password, showMissing = wasSent)
 
             OpenWordTextField(
                 value = confirmPassword,

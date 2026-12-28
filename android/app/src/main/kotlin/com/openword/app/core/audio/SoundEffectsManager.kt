@@ -8,8 +8,8 @@ import com.openword.app.R
 
 /** Every sound of the app. The recordings are as loud as they can be, [volume] sets how they compare. */
 enum class Sound(val resource: Int, val volume: Float) {
-    TAP(R.raw.sfx_tap, 0.55f),
-    POP(R.raw.sfx_pop, 0.75f),
+    TAP(R.raw.sfx_tap, 0.24f),
+    POP(R.raw.sfx_pop, 0.32f),
     CORRECT(R.raw.sfx_correct, 1f),
     WRONG(R.raw.sfx_wrong, 0.9f),
     COMBO(R.raw.sfx_combo, 1f),

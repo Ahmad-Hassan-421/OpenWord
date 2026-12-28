@@ -3,6 +3,22 @@
 All notable changes to OpenWord are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [3.2.0] - 2026-12-28
+
+### Added
+- **Robot Atlas Mascot:** Redesigned Atlas matching the robot character sheet (white helmet, glossy dark visor, glowing cyan eyes/mouth, headphones with pulsing waveform, navy hoodie with cyan drawstrings & hands tucked in pockets on Home by default, backpack, sneakers) with 15 smooth animated moods (`IDLE`, `HELLO`, `WELCOME`, `CELEBRATE`, `THINK`, `LISTEN`, `CHEER`, `SAD`, `SLEEP`, `TALK`, `MAD`, `ANGRY`, `EXCITED`, `STRIDE`, `PROUD`).
+- **Android Home Screen Streak Widget:** Shows streak count, daily progress, 7-day flame strip (yellow lit vs gray missed), and animated Robot Atlas that shifts from happy → impatient → mad → angry as midnight approaches.
+- **Smart Notifications:** Fun rotating progress nudges every ~3.5 hours (24 unique messages), routine-miss study-window detection (after 3+ days), and a 2-hour streak-risk warning with a live native backwards countdown timer — all featuring Robot Atlas + app logo.
+- **Liquid Glass Sliding Lens Navbar:** Floating dark dock with translucent frosted-glass capsule, velocity-based horizontal stretch, vertical white-to-transparent specular rim, and icon magnification (`1.0f → 1.15f`) across the 5 existing tabs.
+- **More Stories, Achievements & Quests:** 6 brand-new multilingual stories across all 10 languages (26 total), 2–3 distinct stories assigned per chapter in lessons 5, 7, and 9; 12 new achievements (44 total); 4 daily quests.
+- **Update Broadcast:** Added `POST /api/cron/announce-update` and `.github/workflows/announce-update.yml` to notify all users 5–10 minutes after launch (v3.2.0 includes all prior updates).
+
+### Changed
+- **Sign-up Password Validation:** Compact pill chips in a wrapped row (gray default, green when met, red if submitted missing) with no checkboxes.
+- **Calm Lesson-Only Sounds:** Replaced harsh click sound with soft smooth marimba `sfx_tap.wav` / `sfx_pop.wav` and silenced all non-lesson buttons.
+- **Inside-Lesson UI/UX:** Elevated glass header with step counter (`3/10`), mood-tinted gradient backdrop, color-coded exercise-type pills, and smoother 3D spring transitions.
+- **Home Hero & Stat Chips:** Lively gradient hero card with Robot Atlas in hoodie pockets, course progress bar, animated flickering streak flame, and sparkling XP pills.
+
 ## [3.1.0] - 2026-12-28
 
 ### Added

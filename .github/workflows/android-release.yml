@@ -131,15 +131,18 @@ jobs:
           name: OpenWord ${{ steps.meta.outputs.tag }}
           body: |
             OpenWord Android release (${{ steps.meta.outputs.tag }}).
-            New in v3.1.0:
-            - SDPRG security, privacy, reliability, and documentation compliance hardening
-            - Rotating refresh token sessions, Active Devices management, and remote sign-out
-            - In-app Notification Center, notification preferences, and one-click email unsubscribe
-            - Machine-readable personal data export (JSON) with password re-verification
-            - Appearance settings (Dark / Light / System themes) and Haptic Feedback toggle
-            - Live offline connectivity banner, maintenance & force-update screens
-            - Fuzzy search in Achievements, idempotent lesson saves, and retry backoff
-            - Structured JSON logging with PII/secret redaction, security headers, and audit logs
-            - Updated CI/CD security scanning, Dependabot, OpenAPI spec, and full project docs
+            Installing this update includes all changes from v3.1.0 and v3.2.0.
+            New in v3.2.0:
+            - Meet the brand-new Robot Atlas mascot (white helmet, glowing visor & headphones, hoodie with hands in pockets on Home!) with 15 smooth animated moods
+            - Compact sign-up password validation pills (gray → green, red if submitted missing — no checkboxes!)
+            - Calm, smooth marimba tap sound used ONLY on lesson buttons (rest of the app is peacefully silent)
+            - Android Home Screen Streak Widget with 7-day flame strip (yellow lit vs gray missed) and animated Robot Atlas that grows mad/angry as time runs out
+            - Fun rotating progress notifications every ~3.5 hours (24 unique messages) with Robot Atlas image + app logo
+            - Routine-miss study window nudges and a 2-hour streak-risk alert with a live backwards countdown timer
+            - Liquid Glass Sliding Lens floating navbar with spring physics, stretch, specular rim, and icon magnification
+            - Upgraded inside-lesson UI/UX header, mood backdrop, exercise-type badge, step counter, and smooth 3D spring transitions
+            - 2–3 multilingual stories in every chapter across all 10 languages (6 brand-new stories added)
+            - 12 new achievements (44 total!), 4 daily quests, and a lively new Home hero card
+            - Animated streak flame & sparkling XP pills in the top stats bar
           files: ${{ steps.meta.outputs.apk_path }}
           make_latest: true

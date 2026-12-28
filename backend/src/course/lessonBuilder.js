@@ -624,7 +624,10 @@ export function buildLesson(chapter, { languageCode, languageName }, lessonNumbe
           .forEach(buildTarget);
     },
     4: () => newWordLesson(wordB, wordA),
-    5: () => sentenceLesson(wordB),
+    5: () => {
+      sentenceLesson(wordB);
+      if (chapter.stories?.[2]) tellStory(chapter.stories[2]);
+    },
     6() {
       const list = shuffle(nth(words, 2).concat(nth(words, 1)));
       const short = shortFirst(list);
@@ -659,6 +662,7 @@ export function buildLesson(chapter, { languageCode, languageName }, lessonNumbe
       });
     },
     9() {
+      if (chapter.stories?.[1]) tellStory(chapter.stories[1]);
       const known = reviewWords.length >= 3 ? reviewWords : [...reviewWords, ...words];
       matchPairs(known);
       known.slice(0, 2).forEach(chooseWord);

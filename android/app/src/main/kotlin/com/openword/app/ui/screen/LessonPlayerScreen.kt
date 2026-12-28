@@ -97,6 +97,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -755,18 +756,57 @@ fun LessonPlayerScreen(
         }
     }
 
+    val stageTint = when {
+        feedback?.isCorrect == true -> colors.emerald.copy(alpha = 0.10f)
+        feedback?.isCorrect == false -> colors.coral.copy(alpha = 0.08f)
+        comboCount >= 3 -> colors.amber.copy(alpha = 0.08f)
+        else -> colors.cyan.copy(alpha = 0.06f)
+    }
+    val exerciseBadgeLabel = when (currentType) {
+        "NEW_WORD_INTRO" -> "NEW WORD"
+        "GRAMMAR_NOTE" -> "GRAMMAR"
+        "MINI_STORY", "STORY_READING", "READING_COMPREHENSION" -> "STORY"
+        "LISTENING_MULTIPLE_CHOICE", "LISTENING_WORD_BANK", "LISTENING_TYPE" -> "LISTENING"
+        "SPEAKING_PRACTICE" -> "SPEAKING"
+        "MATCH_PAIRS" -> "MATCH PAIRS"
+        "SPOT_THE_MISTAKE" -> "FIX IT"
+        "FILL_IN_THE_BLANK" -> "FILL IN"
+        else -> "PRACTICE"
+    }
+    val exerciseBadgeColor = when (currentType) {
+        "NEW_WORD_INTRO" -> colors.cyan
+        "GRAMMAR_NOTE" -> colors.violet
+        "MINI_STORY", "STORY_READING", "READING_COMPREHENSION" -> colors.emerald
+        "LISTENING_MULTIPLE_CHOICE", "LISTENING_WORD_BANK", "LISTENING_TYPE" -> colors.indigoBright
+        "SPEAKING_PRACTICE" -> colors.amber
+        "SPOT_THE_MISTAKE" -> colors.coral
+        else -> colors.cyan
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.bgPrimary)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        stageTint.compositeOver(colors.bgPrimary),
+                        colors.bgPrimary,
+                        colors.bgPrimary,
+                    ),
+                ),
+            )
             .systemBarsPadding()
             .imePadding(),
     ) {
-        // Top Lesson Progress Header
+        // Elevated Top Lesson Progress Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.bgElevated.copy(alpha = 0.88f))
+                .border(1.dp, colors.glassStroke, RoundedCornerShape(20.dp))
+                .padding(start = 2.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -783,12 +823,20 @@ fun LessonPlayerScreen(
                 modifier = Modifier.weight(1f),
             )
 
+            Text(
+                text = "${(solvedCount + 1).coerceAtMost(initialQueueSize.coerceAtLeast(1))}/${initialQueueSize.coerceAtLeast(1)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+                fontWeight = FontWeight.Bold,
+            )
+
             AnimatedVisibility(comboCount >= 2, enter = scaleIn(spring(0.45f, 400f)) + fadeIn(), exit = scaleOut() + fadeOut()) {
                 Row(
                     modifier = Modifier
                         .pulsing(0.08f)
-                        .background(colors.amber.copy(alpha = 0.18f), CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                        .background(colors.amber.copy(alpha = 0.20f), CircleShape)
+                        .border(1.dp, colors.amber.copy(alpha = 0.5f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -796,11 +844,11 @@ fun LessonPlayerScreen(
                         imageVector = Icons.Rounded.LocalFireDepartment,
                         contentDescription = "Right answers in a row",
                         tint = colors.amber,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = "$comboCount",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = colors.amber,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -817,18 +865,18 @@ fun LessonPlayerScreen(
             RoundTool(Icons.AutoMirrored.Rounded.MenuBook, "Guidebook", colors.amber) { showGuidebookSheet = true }
         }
 
-        // Scrollable Exercise Stage with 3D Spring Entrance + Live Combo Overlay
-        val stageAnimOffset = remember(currentIndex) { Animatable(64f) }
+        // Scrollable Exercise Stage with Smooth 3D Spring Entrance
+        val stageAnimOffset = remember(currentIndex) { Animatable(52f) }
         val stageAnimAlpha = remember(currentIndex) { Animatable(0f) }
-        val stageAnimScale = remember(currentIndex) { Animatable(0.95f) }
+        val stageAnimScale = remember(currentIndex) { Animatable(0.94f) }
         LaunchedEffect(currentIndex) {
-            stageAnimOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium))
+            stageAnimOffset.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
         }
         LaunchedEffect(currentIndex) {
-            stageAnimAlpha.animateTo(1f, tween(220))
+            stageAnimAlpha.animateTo(1f, tween(240))
         }
         LaunchedEffect(currentIndex) {
-            stageAnimScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+            stageAnimScale.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow))
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -840,21 +888,33 @@ fun LessonPlayerScreen(
                     alpha = stageAnimAlpha.value
                     scaleX = stageAnimScale.value
                     scaleY = stageAnimScale.value
-                    cameraDistance = 12f * density
+                    rotationY = (stageAnimOffset.value / 52f) * 3.5f
+                    cameraDistance = 14f * density
                 }
                 .verticalScroll(remember(currentIndex) { ScrollState(0) })
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (currentIndex >= initialQueueSize) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    text = "LET'S FIX THIS ONE",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.coral,
+                    text = if (currentIndex >= initialQueueSize) "REVIEW & FIX" else exerciseBadgeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (currentIndex >= initialQueueSize) colors.coral else exerciseBadgeColor,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .background(colors.coral.copy(alpha = 0.15f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .background(
+                            (if (currentIndex >= initialQueueSize) colors.coral else exerciseBadgeColor).copy(alpha = 0.16f),
+                            CircleShape,
+                        )
+                        .border(
+                            1.dp,
+                            (if (currentIndex >= initialQueueSize) colors.coral else exerciseBadgeColor).copy(alpha = 0.45f),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
             Row(

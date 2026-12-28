@@ -9,6 +9,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.openword.app.core.logging.AppLogger
 import com.openword.app.notifications.OpenWordFirebaseMessagingService
+import com.openword.app.notifications.SmartReminderScheduler
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.TimeUnit
@@ -18,6 +19,7 @@ class OpenWordApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         installCrashHandler()
         OpenWordFirebaseMessagingService.ensureChannel(this)
+        runCatching { SmartReminderScheduler.scheduleAll(this) }
     }
 
     private fun installCrashHandler() {
