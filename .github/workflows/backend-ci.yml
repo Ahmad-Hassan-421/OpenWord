@@ -33,6 +33,10 @@ jobs:
         working-directory: backend
         run: npm ci
 
-      - name: Run tests against a local PostgreSQL
+      - name: Check dependencies for high/critical vulnerabilities
         working-directory: backend
-        run: npm test
+        run: npm audit --audit-level=high
+
+      - name: Run tests with coverage against local PostgreSQL
+        working-directory: backend
+        run: node --test --experimental-test-coverage --test-timeout=120000 "test/**/*.test.js"
