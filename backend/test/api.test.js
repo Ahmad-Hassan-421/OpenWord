@@ -69,11 +69,11 @@ test('an account can be created, used and signed in to', async () => {
     api('POST', '/api/auth/login', { body: { email: 'casey@openword.test', password } });
   assert.equal((await login(PASSWORD)).status, 200);
   const wrong = await login('Wrong2026!');
-  assert.deepEqual([wrong.status, wrong.body.error], [401, 'wrong_password']);
+  assert.deepEqual([wrong.status, wrong.body.error], [401, 'invalid_credentials']);
   const unknown = await api('POST', '/api/auth/login', {
     body: { email: 'nobody@openword.test', password: PASSWORD },
   });
-  assert.deepEqual([unknown.status, unknown.body.error], [401, 'email_not_found']);
+  assert.deepEqual([unknown.status, unknown.body.error], [401, 'invalid_credentials']);
   const typo = await api('POST', '/api/auth/login', {
     body: { email: 'casey@openword', password: PASSWORD },
   });

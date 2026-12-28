@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { AwsClient } from 'aws4fetch';
 import { badRequest } from '../errors.js';
 import { log } from '../log.js';
@@ -61,15 +62,20 @@ export class AvatarStorage {
       throw badRequest('INVALID_IMAGE_MIME', `Unsupported image MIME type: ${declared}`);
     }
 
-    const objectKey = `avatars/${userId}/avatar_${Date.now()}.${format.ext}`;
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const objectKey = `avatars/${userId}/avatar_${Date.now()}_${sha256.slice(0, 8)}.${format.ext}`;
     const publicUrl = `${this.baseUrl}/${objectKey}`;
     const response = await this.#client.fetch(publicUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': format.mime, 'Cache-Control': 'public, max-age=31536000' },
+      headers: {
+        'Content-Type': format.mime,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Checksum-Sha256': sha256,
+      },
       body: bytes,
     });
     if (!response.ok) throw new Error(`Avatar upload failed with storage status ${response.status}.`);
-    return { objectKey, publicUrl };
+    return { objectKey, publicUrl, sha256 };
   }
 
   async deleteQuietly(objectKey) {

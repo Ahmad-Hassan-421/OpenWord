@@ -1,15 +1,36 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 
 const ISSUER = 'openword-api';
-const FALLBACK_SECRET = 'openword-dev-fallback-secret-change-in-env';
+const EPHEMERAL_DEV_SECRET = randomBytes(32).toString('hex');
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createJwtService(config) {
-  const secret = config.jwtSecret || FALLBACK_SECRET;
+export const hashToken = (value) => createHash('sha256').update(String(value)).digest('hex');
 
-  const sign = (claims, subject, expiresIn) =>
-    jwt.sign(claims, secret, { algorithm: 'HS256', issuer: ISSUER, subject, expiresIn });
+export const generateOpaqueToken = (bytes = 32) => randomBytes(bytes).toString('base64url');
+
+export function verifyHmacSignature(rawBody, signatureHeader, secret) {
+  if (!secret || !signatureHeader) return false;
+  const provided = String(signatureHeader).replace(/^sha256=/i, '').trim();
+  const expected = createHmac('sha256', secret).update(rawBody).digest('hex');
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+export function createJwtService(config) {
+  const secret = config.jwtSecret || EPHEMERAL_DEV_SECRET;
+
+  const sign = (claims, subject, expiresIn, jti) =>
+    jwt.sign(claims, secret, {
+      algorithm: 'HS256',
+      issuer: ISSUER,
+      subject,
+      expiresIn,
+      ...(jti ? { jwtid: jti } : {}),
+    });
 
   const verify = (token, purpose) => {
     try {
@@ -21,12 +42,19 @@ export function createJwtService(config) {
   };
 
   return {
-    generateSessionToken: (userId, email, role) =>
-      sign({ userId, email, role, purpose: 'session' }, userId, '30d'),
+    generateSessionToken: (userId, email, role, { sessionId = null, expiresIn = '30d' } = {}) =>
+      sign(
+        { userId, email, role, purpose: 'session', ...(sessionId ? { sid: sessionId } : {}) },
+        userId,
+        expiresIn,
+        sessionId ?? undefined,
+      ),
     generateResetToken: (userId, otpId, email) =>
       sign({ userId, otpId, email, purpose: 'password_reset' }, userId, '15m'),
+    generateUnsubscribeToken: (userId) => sign({ userId, purpose: 'unsubscribe' }, userId, '365d'),
     verifySessionToken: (token) => verify(token, 'session'),
     verifyResetToken: (token) => verify(token, 'password_reset'),
+    verifyUnsubscribeToken: (token) => verify(token, 'unsubscribe'),
   };
 }
 
@@ -52,13 +80,19 @@ export class SlidingWindowRateLimiter {
   #lastSweep = Date.now();
 
   allow(key, maxRequests, windowMs) {
+    return this.check(key, maxRequests, windowMs).allowed;
+  }
+
+  check(key, maxRequests, windowMs) {
     const now = Date.now();
     this.#sweep(now);
     const hits = (this.#buckets.get(key)?.hits ?? []).filter((at) => at >= now - windowMs);
     const allowed = hits.length < maxRequests;
     if (allowed) hits.push(now);
     this.#buckets.set(key, { hits, expiresAt: now + windowMs });
-    return allowed;
+    const oldest = hits[0] ?? now;
+    const retryAfterSeconds = allowed ? 0 : Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    return { allowed, retryAfterSeconds, remaining: Math.max(0, maxRequests - hits.length) };
   }
 
   /** Drops idle clients so the map cannot grow without bound. */

@@ -3,6 +3,13 @@ import { log } from '../log.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
+export const NOTIFICATION_CHANNELS = {
+  STREAKS: 'openword_streaks',
+  UPDATES: 'openword_updates',
+  SECURITY: 'openword_security',
+  COMMUNITY: 'openword_community',
+};
+
 /** Sends notifications through the FCM HTTP v1 API with a service-account key. */
 export class PushService {
   #account = null;
@@ -30,7 +37,7 @@ export class PushService {
     return this.#account !== null;
   }
 
-  async sendToUser(userId, title, body) {
+  async sendToUser(userId, title, body, { channelId = NOTIFICATION_CHANNELS.UPDATES, route = '' } = {}) {
     if (!this.isReady()) return false;
     const user = await this.db.one('SELECT fcm_token FROM users WHERE id = $1', [userId]);
     if (!user?.fcm_token?.trim()) return false;
@@ -43,7 +50,14 @@ export class PushService {
             Authorization: `Bearer ${await this.#accessToken()}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ message: { token: user.fcm_token, notification: { title, body } } }),
+          body: JSON.stringify({
+            message: {
+              token: user.fcm_token,
+              notification: { title, body },
+              data: { channelId, ...(route ? { route } : {}) },
+              android: { notification: { channel_id: channelId } },
+            },
+          }),
           signal: AbortSignal.timeout(20_000),
         },
       );

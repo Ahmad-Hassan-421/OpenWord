@@ -2,12 +2,17 @@ import { log } from '../log.js';
 import { capitalize, isBlank } from '../util.js';
 
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
+const MAX_EMAIL_ATTEMPTS = 3;
 
 const escapeHtml = (text) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
-const layout = (eyebrow, headline, bodyHtml) => `<!DOCTYPE html>
-<html>
+const layout = (eyebrow, headline, bodyHtml, footerExtra = '') => `<!DOCTYPE html>
+<html lang="en">
 <body style="margin:0;padding:24px;background:#0B0E1A;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;background:#13182B;border:1px solid #2A3359;border-radius:20px;overflow:hidden;">
     <div style="height:6px;background:linear-gradient(90deg,#2C3192,#1CC5DC,#22C55E,#FBB03B,#F44D3A);"></div>
@@ -17,7 +22,7 @@ const layout = (eyebrow, headline, bodyHtml) => `<!DOCTYPE html>
       ${bodyHtml}
     </div>
     <div style="padding:16px 28px;background:#0E1222;border-top:1px solid #2A3359;color:#64748B;font-size:12px;">
-      OpenWord • AI-Powered Multi-Language Mastery
+      OpenWord • Multi-Language Learning${footerExtra ? ` • ${footerExtra}` : ''}
     </div>
   </div>
 </body>
@@ -28,6 +33,13 @@ function welcomeEmail({ displayName, username }) {
   const safeHandle = escapeHtml(username);
   return {
     subject: `Welcome to OpenWord, ${displayName}!`,
+    text:
+      `Welcome aboard OpenWord, ${displayName}!\n\n` +
+      `Your learner profile @${username} is now active across all 10 world languages.\n` +
+      `- Words, then sentences: every Level teaches a few words and uses them in full sentences.\n` +
+      `- Puzzles and leagues: earn puzzle pieces and climb weekly leagues with your XP.\n` +
+      `- Daily streak: complete at least 1 lesson every day to keep your flame alive.\n\n` +
+      `Open the OpenWord Android app to finish onboarding and launch Level 1.`,
     html: layout(
       'WELCOME TO OPENWORD',
       `Your adventure begins, ${safeName}!`,
@@ -54,6 +66,11 @@ function passwordResetEmail({ displayName, otpCode }) {
   const spacedOtp = [...otpCode].join(' ');
   return {
     subject: `${otpCode} is your OpenWord verification code`,
+    text:
+      `Hi ${displayName},\n\n` +
+      `Your 6-digit OpenWord password reset code is: ${otpCode}\n` +
+      `It expires in 15 minutes and allows up to 5 verification attempts.\n\n` +
+      `If you did not request a password reset, you can safely ignore this email.`,
     html: layout(
       'SECURITY VERIFICATION',
       'Reset Your OpenWord Password',
@@ -73,12 +90,44 @@ function passwordResetEmail({ displayName, otpCode }) {
   };
 }
 
+function securityAlertEmail({ displayName, eventTitle, eventDetail, occurredAt }) {
+  const safeName = escapeHtml(displayName);
+  const safeTitle = escapeHtml(eventTitle);
+  const safeDetail = escapeHtml(eventDetail);
+  const when = escapeHtml(occurredAt ?? new Date().toISOString());
+  return {
+    subject: `[OpenWord Security] ${eventTitle}`,
+    text:
+      `Hi ${displayName},\n\n` +
+      `${eventTitle}\n${eventDetail}\nTime (UTC): ${when}\n\n` +
+      `If this was not you, reset your password immediately and contact OpenWord support.`,
+    html: layout(
+      'SECURITY ALERT',
+      safeTitle,
+      `<p style="margin:0 0 14px;color:#CBD5E1;font-size:15px;line-height:1.6;">
+    Hi ${safeName}, we're letting you know about a recent security change to your OpenWord account:
+</p>
+<div style="background:#1C2340;border:1px solid #F44D3A;border-radius:14px;padding:16px;margin:16px 0;color:#E2E8F0;font-size:14px;line-height:1.6;">
+    <div>${safeDetail}</div>
+    <div style="color:#94A3B8;font-size:12px;margin-top:8px;">Time (UTC): ${when}</div>
+</div>
+<p style="margin:0;color:#94A3B8;font-size:13px;line-height:1.5;">
+    If this was you, no action is needed. If it was <strong>not</strong> you, reset your password immediately in the app and contact OpenWord support.
+</p>`,
+      'Transactional security notice',
+    ),
+  };
+}
+
 function difficultyApprovedEmail({ displayName, languageName, newDifficulty, fromChapter }) {
   const safeName = escapeHtml(displayName);
   const safeLang = escapeHtml(languageName);
   const safeDiff = escapeHtml(capitalize(newDifficulty));
   return {
     subject: `Your OpenWord ${languageName} difficulty was updated to ${safeDiff}`,
+    text:
+      `Great news, ${displayName}! Your request to switch ${languageName} to ${safeDiff} has been approved. ` +
+      `All completed levels before Level ${fromChapter} remain preserved, and Levels ${fromChapter} onward are now ${safeDiff}.`,
     html: layout(
       'ROADMAP UPDATED',
       `Your ${safeLang} Plan Is Now ${safeDiff}`,
@@ -92,14 +141,27 @@ function difficultyApprovedEmail({ displayName, languageName, newDifficulty, fro
   };
 }
 
-function streakReminderEmail({ displayName, currentStreak, languageName, currentLevel }) {
+function streakReminderEmail({ displayName, currentStreak, languageName, currentLevel, unsubscribeUrl }) {
   const safeName = escapeHtml(displayName);
   const safeLang = escapeHtml(languageName);
   const hasStreak = currentStreak > 0;
+  const unsubLink = unsubscribeUrl
+    ? `<a href="${escapeHtml(unsubscribeUrl)}" style="color:#94A3B8;text-decoration:underline;">Unsubscribe from reminders</a>`
+    : '';
   return {
     subject: hasStreak
       ? `Keep your ${currentStreak}-day OpenWord streak alive!`
       : "Time for today's OpenWord lesson!",
+    text:
+      `Hey ${displayName}, you haven't completed a lesson today in ${languageName} (Level ${currentLevel}).\n` +
+      `Complete just one quick 3-minute lesson before midnight to keep your streak!\n` +
+      (unsubscribeUrl ? `\nUnsubscribe from reminders: ${unsubscribeUrl}` : ''),
+    headers: unsubscribeUrl
+      ? {
+          'List-Unsubscribe': `<${unsubscribeUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        }
+      : undefined,
     html: layout(
       'DAILY STREAK AT RISK',
       hasStreak ? `Protect Your ${currentStreak}-Day Streak!` : 'Start a New OpenWord Streak Today!',
@@ -115,6 +177,7 @@ function streakReminderEmail({ displayName, currentStreak, languageName, current
 <p style="margin:0;color:#94A3B8;font-size:13px;">
     Open the OpenWord app on your phone to jump right back into Level ${currentLevel}.
 </p>`,
+      unsubLink,
     ),
   };
 }
@@ -122,6 +185,7 @@ function streakReminderEmail({ displayName, currentStreak, languageName, current
 function supportEmail({ senderName, senderEmail, subject, message }) {
   return {
     subject: `[OpenWord Support] ${subject}`,
+    text: `Support inquiry from ${senderName} <${senderEmail}>\nSubject: ${subject}\n\n${message}`,
     html: layout(
       'OPENWORD SUPPORT MESSAGE',
       `Support Inquiry: ${escapeHtml(subject)}`,
@@ -133,7 +197,9 @@ function supportEmail({ senderName, senderEmail, subject, message }) {
   };
 }
 
-/** Sends through Brevo and records each attempt in `email_logs`. The send methods never reject. */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Sends through Brevo with retries/suppression checks and records each attempt in `email_logs`. Never rejects. */
 export class EmailService {
   constructor(config, db) {
     this.config = config;
@@ -147,6 +213,16 @@ export class EmailService {
 
   sendPasswordReset(user, details) {
     return this.#sendToUser(user, 'otp_reset', passwordResetEmail(details));
+  }
+
+  sendSecurityAlert(user, details, { skipLog = false } = {}) {
+    return this.#sendToUser(
+      user,
+      'security_alert',
+      securityAlertEmail({ displayName: user.displayName, ...details }),
+      null,
+      skipLog,
+    );
   }
 
   sendDifficultyApproved(user, details) {
@@ -169,34 +245,62 @@ export class EmailService {
     return status === 'sent';
   }
 
-  async #sendToUser({ id, email, displayName }, type, message, localDate) {
-    const status = this.isConfigured
-      ? await this.#deliver({ email, name: displayName }, message)
-      : 'skipped_unconfigured';
-    await this.#record(id, type, status, localDate);
+  async #isSuppressed(email) {
+    try {
+      const row = await this.db.one('SELECT 1 FROM email_suppressions WHERE email = $1', [
+        String(email).trim().toLowerCase(),
+      ]);
+      return Boolean(row);
+    } catch {
+      return false;
+    }
+  }
+
+  async #sendToUser({ id, email, displayName }, type, message, localDate, skipLog = false) {
+    if (!this.isConfigured) {
+      if (!skipLog) await this.#record(id, type, 'skipped_unconfigured', localDate);
+      return false;
+    }
+    if (type !== 'otp_reset' && type !== 'security_alert' && (await this.#isSuppressed(email))) {
+      if (!skipLog) await this.#record(id, type, 'skipped_suppressed', localDate);
+      return false;
+    }
+    const status = await this.#deliver({ email, name: displayName }, message);
+    if (!skipLog) await this.#record(id, type, status, localDate);
     return status === 'sent';
   }
 
-  async #deliver(recipient, { subject, html }) {
-    try {
-      const response = await fetch(BREVO_URL, {
-        method: 'POST',
-        headers: { 'api-key': this.config.brevoApiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sender: { email: this.config.brevoSenderEmail, name: this.config.brevoSenderName },
-          to: [recipient],
-          subject,
-          htmlContent: html,
-        }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (response.ok) return 'sent';
-      log.error(`Brevo returned ${response.status}: ${(await response.text()).slice(0, 300)}`);
-      return `failed_${response.status}`;
-    } catch (error) {
-      log.error('Failed to reach Brevo.', error);
-      return 'error';
+  async #deliver(recipient, { subject, html, text, headers }) {
+    for (let attempt = 1; attempt <= MAX_EMAIL_ATTEMPTS; attempt += 1) {
+      try {
+        const response = await fetch(BREVO_URL, {
+          method: 'POST',
+          headers: { 'api-key': this.config.brevoApiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sender: { email: this.config.brevoSenderEmail, name: this.config.brevoSenderName },
+            to: [recipient],
+            subject,
+            htmlContent: html,
+            ...(text ? { textContent: text } : {}),
+            ...(headers ? { headers } : {}),
+          }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (response.ok) return 'sent';
+        const bodyPreview = (await response.text()).slice(0, 300);
+        log.error(`Brevo returned ${response.status}`, { attempt, bodyPreview });
+        if (response.status < 500 && response.status !== 429) {
+          return `failed_${response.status}`;
+        }
+        if (attempt < MAX_EMAIL_ATTEMPTS) await sleep(500 * 2 ** (attempt - 1));
+        else return `failed_${response.status}`;
+      } catch (error) {
+        log.error('Failed to reach Brevo.', error, { attempt });
+        if (attempt < MAX_EMAIL_ATTEMPTS) await sleep(500 * 2 ** (attempt - 1));
+        else return 'error';
+      }
     }
+    return 'error';
   }
 
   async #record(userId, type, status, localDate = null) {

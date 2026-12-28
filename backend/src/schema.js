@@ -1,5 +1,6 @@
 import { SUPPORTED_LANGUAGES } from './languages.js';
 import { V3_STATEMENTS, resetCourseOnce } from './schemaV3.js';
+import { V4_MIGRATION_ID, V4_STATEMENTS } from './schemaV4.js';
 
 const id = 'id uuid PRIMARY KEY DEFAULT gen_random_uuid()';
 const createdAt = 'created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP';
@@ -164,9 +165,9 @@ const MIGRATIONS = [
 
 export async function ensureSchema(q, course) {
   await q('SELECT pg_advisory_xact_lock(727001)');
-  for (const statement of [...STATEMENTS, ...V3_STATEMENTS]) await q(statement);
+  for (const statement of [...STATEMENTS, ...V3_STATEMENTS, ...V4_STATEMENTS]) await q(statement);
   await q('INSERT INTO schema_migrations (id) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING', [
-    MIGRATIONS,
+    [...MIGRATIONS, V4_MIGRATION_ID],
   ]);
 
   for (const lang of SUPPORTED_LANGUAGES) {

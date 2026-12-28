@@ -6,7 +6,7 @@ const STORAGE_KEYS = {
 };
 
 export function healthRoutes(app, { config, db }) {
-  app.get('/', () => ({ app: config.appName, status: 'running', healthEndpoint: '/health' }));
+  app.get('/', () => ({ app: config.appName, status: 'running', healthEndpoint: '/health', readyEndpoint: '/ready' }));
 
   app.get('/health', async (request, reply) => {
     const health = await db.health();
@@ -18,9 +18,26 @@ export function healthRoutes(app, { config, db }) {
       database: health.status,
       databaseMessage: health.message,
       supportedLanguagesCount: health.languageCount,
-      missingEnvKeys: config.missingKeys,
       objectStorage: config.isObjectStorageConfigured ? 'configured' : 'not_configured',
-      missingObjectStorageKeys: Object.keys(STORAGE_KEYS).filter((key) => !config[STORAGE_KEYS[key]]),
+      // Only expose missing env key names outside production to avoid configuration disclosure.
+      ...(!config.isProduction
+        ? {
+            missingEnvKeys: config.missingKeys,
+            missingObjectStorageKeys: Object.keys(STORAGE_KEYS).filter((key) => !config[STORAGE_KEYS[key]]),
+          }
+        : {}),
+    };
+  });
+
+  /** Readiness probe for load balancers & uptime monitors (08.07). */
+  app.get('/ready', async (request, reply) => {
+    const health = await db.health();
+    const ready = health.connected && !config.maintenanceMode;
+    reply.code(ready ? 200 : 503);
+    return {
+      ready,
+      database: health.connected ? 'up' : 'down',
+      maintenance: Boolean(config.maintenanceMode),
     };
   });
 }

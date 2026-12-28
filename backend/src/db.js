@@ -5,6 +5,7 @@ import { ensureSchema } from './schema.js';
 const { builtins } = pg.types;
 const INIT_RETRY_MS = 10_000;
 const MAX_ATTEMPTS = 3;
+const SLOW_QUERY_MS = 500;
 /** Serialization failure, deadlock, and a unique row that a concurrent request inserted first. */
 const RETRYABLE_CODES = new Set(['40001', '40P01', '23505']);
 
@@ -51,6 +52,7 @@ export class Database {
       max: 5,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
+      statement_timeout: 15_000,
       keepAlive: true,
     });
     this.#pool.on('error', (error) => log.warn(`Idle database connection dropped: ${error.message}`));
@@ -82,7 +84,13 @@ export class Database {
 
   async query(sql, params) {
     await this.#requireReady();
-    return (await this.#pool.query(sql, params)).rows;
+    const start = Date.now();
+    const result = await this.#pool.query(sql, params);
+    const elapsed = Date.now() - start;
+    if (elapsed >= SLOW_QUERY_MS) {
+      log.warn('Slow database query detected.', { elapsedMs: elapsed, sql: sql.slice(0, 140) });
+    }
+    return result.rows;
   }
 
   async one(sql, params) {

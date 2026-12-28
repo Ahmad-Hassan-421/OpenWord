@@ -75,8 +75,17 @@ function nextPosition(enrollment, chapterNumber, lessonNumber) {
 }
 
 export function lessonRoutes(app, { db, course, session }) {
-  app.post('/api/lessons/complete', session, async (request) => {
+  app.post('/api/lessons/complete', session, async (request, reply) => {
     const { userId } = request;
+    const idempotencyKey = String(request.headers['idempotency-key'] ?? '').trim().slice(0, 128);
+    if (idempotencyKey) {
+      const existing = await db.one(
+        `SELECT status_code, response_body FROM idempotency_keys
+         WHERE user_id = $1 AND idempotency_key = $2 AND route = '/api/lessons/complete' AND expires_at > now()`,
+        [userId, idempotencyKey],
+      );
+      if (existing) return reply.code(existing.status_code).send(existing.response_body);
+    }
     const body = parseCompletion(request);
     const { chapterNumber, lessonNumber } = body;
     const enrollmentId = requireUuid(body.enrollmentId, 'Invalid enrollmentId');
@@ -145,7 +154,7 @@ export function lessonRoutes(app, { db, course, session }) {
 
     const tier = performanceTier(score.accuracy, score.isPerfect);
     const efficiency = Math.round((chapter.total_correct_first_try * 100) / chapter.total_questions_answered);
-    return {
+    const responsePayload = {
       xpEarned: score.xpEarned,
       baseXp: score.baseXp,
       streakBonusXp: score.streakBonusXp,
@@ -169,6 +178,17 @@ export function lessonRoutes(app, { db, course, session }) {
       commentaryMessage: pickRandom(COMMENTARY[tier]),
       rewards,
     };
+    if (idempotencyKey) {
+      await db
+        .query(
+          `INSERT INTO idempotency_keys (user_id, idempotency_key, route, status_code, response_body, expires_at)
+           VALUES ($1, $2, '/api/lessons/complete', 200, $3::jsonb, now() + interval '24 hours')
+           ON CONFLICT (user_id, idempotency_key, route) DO NOTHING`,
+          [userId, idempotencyKey, JSON.stringify(responsePayload)],
+        )
+        .catch(() => {});
+    }
+    return responsePayload;
   });
 
   /** Kept under its old address for apps before v3. The lessons bring their own explanations now. */

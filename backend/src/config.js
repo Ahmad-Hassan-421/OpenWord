@@ -26,6 +26,19 @@ function parseDotEnv(text) {
   return values;
 }
 
+function parseList(raw) {
+  return String(raw ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function parsePort(raw) {
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) return 8080;
+  return parsed;
+}
+
 /** Values in a local .env file win over process environment variables. */
 export function loadConfig({ env = process.env, readDotEnv = true } = {}) {
   const file = readDotEnv ? ['.env', 'backend/.env'].find((path) => existsSync(path)) : undefined;
@@ -36,12 +49,17 @@ export function loadConfig({ env = process.env, readDotEnv = true } = {}) {
     return value || fallback;
   };
 
+  const appEnv = get('APP_ENV', 'development');
+  const publicUrl = get('PUBLIC_URL', 'https://openword.umarazam.com').replace(/\/+$/, '');
+
   const config = {
     appName: get('APP_NAME', 'OpenWord'),
-    port: Number.parseInt(get('PORT', '8080'), 10) || 8080,
-    appEnv: get('APP_ENV', 'development'),
+    port: parsePort(get('PORT', '8080')),
+    appEnv,
+    isProduction: appEnv === 'production',
     /** Address of this server as the app sees it, for pictures that it serves itself. */
-    publicUrl: get('PUBLIC_URL', 'https://openword.umarazam.com').replace(/\/+$/, ''),
+    publicUrl,
+    corsAllowedOrigins: parseList(get('CORS_ALLOWED_ORIGINS', publicUrl)),
     databaseUrl: get('DATABASE_URL'),
     databaseUser: get('DATABASE_USER'),
     databasePassword: get('DATABASE_PASSWORD'),
@@ -50,6 +68,7 @@ export function loadConfig({ env = process.env, readDotEnv = true } = {}) {
     brevoSenderName: get('BREVO_SENDER_NAME', 'OpenWord'),
     jwtSecret: get('JWT_SECRET'),
     cronSecret: get('CRON_SECRET'),
+    emailWebhookSecret: get('EMAIL_WEBHOOK_SECRET'),
     adminEmail: get('ADMIN_EMAIL'),
     firebaseServiceAccountBase64: get('FIREBASE_SERVICE_ACCOUNT_BASE64'),
     awsEndpointUrlS3: get('AWS_ENDPOINT_URL_S3').replace(/\/+$/, ''),
@@ -58,14 +77,29 @@ export function loadConfig({ env = process.env, readDotEnv = true } = {}) {
     awsRegion: get('AWS_REGION', 'us-east-1'),
     avatarBucketName: get('AVATAR_BUCKET_NAME', 'uploads'),
     enableInternalCron: get('ENABLE_INTERNAL_CRON').toLowerCase() === 'true',
+    minSupportedAppVersion: get('MIN_SUPPORTED_APP_VERSION', '1.0.0'),
+    maintenanceMode: get('MAINTENANCE_MODE').toLowerCase() === 'true',
+    maintenanceMessage: get(
+      'MAINTENANCE_MESSAGE',
+      'OpenWord is undergoing quick maintenance. Please try again in a few minutes.',
+    ),
+    featureFlags: {
+      communityEnabled: get('FLAG_COMMUNITY_ENABLED', 'true').toLowerCase() !== 'false',
+      leaguesEnabled: get('FLAG_LEAGUES_ENABLED', 'true').toLowerCase() !== 'false',
+      avatarUploadsEnabled: get('FLAG_AVATAR_UPLOADS_ENABLED', 'true').toLowerCase() !== 'false',
+      dataExportEnabled: get('FLAG_DATA_EXPORT_ENABLED', 'true').toLowerCase() !== 'false',
+    },
     missingKeys: REQUIRED_KEYS.filter((key) => !get(key)),
   };
 
   config.isObjectStorageConfigured = Boolean(
     config.awsEndpointUrlS3 && config.awsAccessKeyId && config.awsSecretAccessKey,
   );
-  if (config.appEnv === 'production' && !config.jwtSecret) {
+  if (config.isProduction && !config.jwtSecret) {
     throw new Error('JWT_SECRET must be set when APP_ENV=production.');
+  }
+  if (config.isProduction && config.jwtSecret.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters when APP_ENV=production.');
   }
 
   if (config.missingKeys.length > 0) {

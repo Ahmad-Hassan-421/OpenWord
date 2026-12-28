@@ -2,9 +2,16 @@ import { randomInt, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { OpenWordError, badRequest, conflict, forbidden, unauthorized } from '../errors.js';
 import { accountSnapshot } from '../learners.js';
-import { bodyParser, requireDifficulty } from '../requests.js';
+import { bodyParser, requireDifficulty, requireUuid } from '../requests.js';
 import { flag, text } from '../schemaTypes.js';
-import { isValidEmail, validatePassword, validateUsername } from '../security.js';
+import {
+  generateOpaqueToken,
+  hashToken,
+  isValidEmail,
+  validatePassword,
+  validateUsername,
+} from '../security.js';
+import { clientIpOf, recordAudit } from '../services/audit.js';
 import { requireUnlockedAvatar } from '../services/avatars.js';
 import { resolveZone } from '../services/streak.js';
 import { capitalize, isBlank } from '../util.js';
@@ -12,6 +19,9 @@ import { capitalize, isBlank } from '../util.js';
 const PASSWORD_COST = 12;
 const OTP_COST = 10;
 const MAX_OTP_ATTEMPTS = 5;
+const MAX_FAILED_LOGINS = 5;
+const LOCKOUT_MINUTES = 15;
+const REFRESH_TTL_DAYS = 30;
 export const MAX_AVATAR_URL_LENGTH = 600_000;
 
 const parseSignUp = bodyParser({
@@ -23,6 +33,7 @@ const parseSignUp = bodyParser({
   privacyPolicyVersion: text('1.0'),
 });
 const parseLogin = bodyParser({ email: text(), password: text(), timezone: text(null) });
+const parseRefresh = bodyParser({ refreshToken: text() });
 const parseOtpRequest = bodyParser({ email: text() });
 const parseOtpCheck = bodyParser({ email: text(), otp: text() });
 const parseReset = bodyParser({ resetToken: text(), newPassword: text() });
@@ -52,6 +63,16 @@ export function requireStrongPassword(password) {
 
 export const hashPassword = (password) => bcrypt.hash(password, PASSWORD_COST);
 
+function deviceMetaFrom(request) {
+  const rawLabel = request.headers?.['x-device-label'] || request.headers?.['user-agent'] || 'Android device';
+  const rawPlatform = request.headers?.['x-app-platform'] || 'android';
+  return {
+    deviceLabel: String(rawLabel).slice(0, 120),
+    platform: String(rawPlatform).slice(0, 20),
+    ip: clientIpOf(request).slice(0, 64),
+  };
+}
+
 export function authRoutes(app, { config, db, jwt, course, email: mailer, background, session }) {
   const roleFor = (email, currentRole) =>
     config.adminEmail && email === config.adminEmail.toLowerCase() ? 'admin' : currentRole;
@@ -60,6 +81,29 @@ export function authRoutes(app, { config, db, jwt, course, email: mailer, backgr
     db
       .one('SELECT id FROM users WHERE LOWER(username) = $1', [username.toLowerCase()])
       .then((owner) => owner !== null && owner.id !== exceptUserId);
+
+  async function issueSession(request, userId, email, role) {
+    const supportsRefresh = request.headers?.['x-supports-refresh'] === '1';
+    const sessionId = randomUUID();
+    const familyId = randomUUID();
+    const refreshToken = generateOpaqueToken(32);
+    const refreshHash = hashToken(refreshToken);
+    const meta = deviceMetaFrom(request);
+
+    await db.query(
+      `INSERT INTO user_sessions
+         (id, user_id, token_family, refresh_token_hash, device_label, platform, ip_address, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`,
+      [sessionId, userId, familyId, refreshHash, meta.deviceLabel, meta.platform, meta.ip, String(REFRESH_TTL_DAYS)],
+    );
+
+    const token = jwt.generateSessionToken(userId, email, role, {
+      sessionId,
+      expiresIn: supportsRefresh ? '1h' : '30d',
+    });
+    const snapshot = await accountSnapshot(db, userId, token);
+    return supportsRefresh ? { ...snapshot, refreshToken, sessionId } : snapshot;
+  }
 
   app.get('/api/languages', () =>
     db.query(
@@ -95,26 +139,33 @@ export function authRoutes(app, { config, db, jwt, course, email: mailer, backgr
     const displayName = body.displayName?.trim() || capitalize(email.split('@')[0]).slice(0, 32);
     const username = `learner_${randomUUID().replaceAll('-', '').slice(0, 10)}`;
     const role = roleFor(email, 'user');
+    const policyVersion = (body.privacyPolicyVersion.trim() || '1.0').slice(0, 20);
     const user = await db.one(
       `INSERT INTO users (id, email, password_hash, display_name, username, role, timezone, privacy_policy_version)
        SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7
        WHERE NOT EXISTS (SELECT 1 FROM users WHERE LOWER(email) = $1)
        ON CONFLICT (email) DO NOTHING RETURNING id`,
-      [
-        email,
-        passwordHash,
-        displayName,
-        username,
-        role,
-        resolveZone(body.timezone),
-        (body.privacyPolicyVersion.trim() || '1.0').slice(0, 20),
-      ],
+      [email, passwordHash, displayName, username, role, resolveZone(body.timezone), policyVersion],
     );
     if (!user) throw conflict('email_exists', 'An OpenWord account already exists for this email.');
 
+    await db.query(
+      `INSERT INTO user_consents (user_id, consent_type, version, granted, source)
+       VALUES ($1, 'privacy_policy', $2, true, 'signup')`,
+      [user.id, policyVersion],
+    );
+    background(() =>
+      recordAudit(db, {
+        actorUserId: user.id,
+        action: 'auth.signup',
+        targetType: 'user',
+        targetId: user.id,
+        request,
+      }),
+    );
     background(() => mailer.sendWelcome({ id: user.id, email, displayName }, { displayName, username }));
     reply.code(201);
-    return accountSnapshot(db, user.id, jwt.generateSessionToken(user.id, email, role));
+    return issueSession(request, user.id, email, role);
   });
 
   app.post('/api/auth/login', async (request) => {
@@ -123,13 +174,73 @@ export function authRoutes(app, { config, db, jwt, course, email: mailer, backgr
     if (!email) throw badRequest('missing_email', 'Please enter your email address.');
     requireEmail(email);
     if (isBlank(body.password)) throw badRequest('missing_password', 'Please enter your password.');
+
+    // Check account lockout (SDPRG 05.16 brute-force protection).
+    const lock = await db.one(
+      `SELECT failed_count, locked_until, locked_until > now() AS is_locked
+       FROM login_attempts WHERE email = $1`,
+      [email],
+    );
+    if (lock?.is_locked) {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((new Date(lock.locked_until).getTime() - Date.now()) / 1000),
+      );
+      throw new OpenWordError(
+        429,
+        'account_locked',
+        'Too many failed sign-in attempts. Please wait a few minutes or reset your password.',
+        { retryAfterSeconds },
+      );
+    }
+
     const user = await findByEmail(email);
-    if (!user) {
-      throw unauthorized('email_not_found', 'There is no OpenWord account with this email address.');
+    const passwordMatches = user ? await bcrypt.compare(body.password, user.password_hash) : false;
+
+    // Generic error avoids leaking whether an account exists (SDPRG 05.16).
+    if (!user || !passwordMatches) {
+      const attempt = await db.one(
+        `INSERT INTO login_attempts (email, failed_count, locked_until, last_failed_at)
+         VALUES ($1, 1, NULL, now())
+         ON CONFLICT (email) DO UPDATE SET
+           failed_count = CASE
+             WHEN login_attempts.last_failed_at < now() - ($3 || ' minutes')::interval THEN 1
+             ELSE login_attempts.failed_count + 1
+           END,
+           locked_until = CASE
+             WHEN (CASE WHEN login_attempts.last_failed_at < now() - ($3 || ' minutes')::interval THEN 1 ELSE login_attempts.failed_count + 1 END) >= $2
+             THEN now() + ($3 || ' minutes')::interval
+             ELSE NULL
+           END,
+           last_failed_at = now()
+         RETURNING failed_count, locked_until`,
+        [email, MAX_FAILED_LOGINS, String(LOCKOUT_MINUTES)],
+      );
+      background(() =>
+        recordAudit(db, {
+          actorUserId: user?.id ?? null,
+          action: attempt?.locked_until ? 'auth.lockout' : 'auth.login_failed',
+          targetType: 'user',
+          targetId: user?.id ?? null,
+          outcome: 'failure',
+          request,
+          metadata: { failedCount: attempt?.failed_count ?? 1 },
+        }),
+      );
+      if (user && attempt?.locked_until) {
+        background(() =>
+          mailer.sendSecurityAlert(
+            { id: user.id, email: user.email, displayName: user.display_name },
+            {
+              eventTitle: 'Account Temporarily Locked',
+              eventDetail: `We temporarily locked sign-in for ${LOCKOUT_MINUTES} minutes after ${MAX_FAILED_LOGINS} failed attempts.`,
+            },
+          ),
+        );
+      }
+      throw unauthorized('invalid_credentials', 'Email or password is incorrect.');
     }
-    if (!(await bcrypt.compare(body.password, user.password_hash))) {
-      throw unauthorized('wrong_password', 'This password is not correct. Try again or reset it.');
-    }
+
     if (user.deleted_at) {
       throw forbidden(
         'account_deactivated',
@@ -137,12 +248,141 @@ export function authRoutes(app, { config, db, jwt, course, email: mailer, backgr
       );
     }
 
+    await db.query('DELETE FROM login_attempts WHERE email = $1', [email]);
     const role = roleFor(email, user.role);
     await db.query(
       `UPDATE users SET role = $2, timezone = COALESCE($3, timezone), updated_at = now() WHERE id = $1`,
       [user.id, role, zoneOrNull(body.timezone)],
     );
-    return accountSnapshot(db, user.id, jwt.generateSessionToken(user.id, email, role));
+    background(() =>
+      recordAudit(db, {
+        actorUserId: user.id,
+        action: 'auth.login',
+        targetType: 'user',
+        targetId: user.id,
+        request,
+      }),
+    );
+    return issueSession(request, user.id, email, role);
+  });
+
+  /** Rotating refresh token endpoint with reuse detection (SDPRG 05.08, 05.21). */
+  app.post('/api/auth/refresh', async (request) => {
+    const { refreshToken } = parseRefresh(request);
+    const trimmed = refreshToken.trim();
+    if (!trimmed) throw unauthorized('invalid_refresh_token', 'Refresh token is required.');
+
+    const tokenHash = hashToken(trimmed);
+    const existing = await db.one(
+      `SELECT s.*, u.email, u.role, u.deleted_at
+       FROM user_sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.refresh_token_hash = $1`,
+      [tokenHash],
+    );
+    if (!existing) throw unauthorized('invalid_refresh_token', 'Session expired. Please sign in again.');
+
+    // Reuse detection: if an already-revoked token is replayed, revoke the entire token family.
+    if (existing.revoked_at) {
+      await db.query(
+        'UPDATE user_sessions SET revoked_at = now() WHERE token_family = $1 AND revoked_at IS NULL',
+        [existing.token_family],
+      );
+      background(() =>
+        recordAudit(db, {
+          actorUserId: existing.user_id,
+          action: 'auth.refresh_reuse_detected',
+          targetType: 'session',
+          targetId: existing.id,
+          outcome: 'blocked',
+          request,
+        }),
+      );
+      throw unauthorized('session_compromised', 'Session was revoked for security. Please sign in again.');
+    }
+
+    if (new Date(existing.expires_at).getTime() <= Date.now() || existing.deleted_at) {
+      throw unauthorized('session_expired', 'Session expired. Please sign in again.');
+    }
+
+    const newSessionId = randomUUID();
+    const newRefreshToken = generateOpaqueToken(32);
+    const newHash = hashToken(newRefreshToken);
+    const meta = deviceMetaFrom(request);
+
+    await db.tx(async (q) => {
+      await q('UPDATE user_sessions SET revoked_at = now() WHERE id = $1', [existing.id]);
+      await q(
+        `INSERT INTO user_sessions
+           (id, user_id, token_family, refresh_token_hash, device_label, platform, ip_address, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`,
+        [
+          newSessionId,
+          existing.user_id,
+          existing.token_family,
+          newHash,
+          meta.deviceLabel,
+          meta.platform,
+          meta.ip,
+          String(REFRESH_TTL_DAYS),
+        ],
+      );
+    });
+
+    const role = roleFor(existing.email.toLowerCase(), existing.role);
+    const accessToken = jwt.generateSessionToken(existing.user_id, existing.email, role, {
+      sessionId: newSessionId,
+      expiresIn: '1h',
+    });
+    return { token: accessToken, refreshToken: newRefreshToken, sessionId: newSessionId };
+  });
+
+  app.post('/api/auth/logout', session, async (request) => {
+    if (request.sessionId) {
+      await db.query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2', [
+        request.sessionId,
+        request.userId,
+      ]);
+    }
+    background(() =>
+      recordAudit(db, {
+        actorUserId: request.userId,
+        action: 'auth.logout',
+        targetType: 'session',
+        targetId: request.sessionId,
+        request,
+      }),
+    );
+    return { success: true, message: 'Signed out.' };
+  });
+
+  app.get('/api/auth/sessions', session, async (request) => {
+    const rows = await db.query(
+      `SELECT id, device_label AS "deviceLabel", platform, ip_address AS "ipAddress",
+         last_active_at AS "lastActiveAt", created_at AS "createdAt"
+       FROM user_sessions
+       WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+       ORDER BY last_active_at DESC`,
+      [request.userId],
+    );
+    return rows.map((row) => ({ ...row, isCurrent: row.id === request.sessionId }));
+  });
+
+  app.delete('/api/auth/sessions/:sessionId', session, async (request) => {
+    const sid = requireUuid(request.params.sessionId, 'Invalid session ID');
+    await db.query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2', [
+      sid,
+      request.userId,
+    ]);
+    background(() =>
+      recordAudit(db, {
+        actorUserId: request.userId,
+        action: 'auth.session_revoked',
+        targetType: 'session',
+        targetId: sid,
+        request,
+      }),
+    );
+    return { success: true, message: 'Session revoked.' };
   });
 
   app.post('/api/auth/forgot-password/request-otp', async (request) => {
@@ -219,17 +459,42 @@ export function authRoutes(app, { config, db, jwt, course, email: mailer, backgr
     requireStrongPassword(body.newPassword);
 
     const passwordHash = await hashPassword(body.newPassword);
+    let userRow = null;
     await db.tx(async (q) => {
       const [otp] = await q(
         'UPDATE password_reset_otps SET used_at = now() WHERE id = $1 AND used_at IS NULL RETURNING id',
         [claims.otpId],
       );
       if (!otp) throw badRequest('otp_already_used', 'This reset token has already been used.');
-      await q('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [
+      [userRow] = await q(
+        'UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1 RETURNING id, email, display_name',
+        [claims.userId, passwordHash],
+      );
+      await q('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [
         claims.userId,
-        passwordHash,
       ]);
+      await q('DELETE FROM login_attempts WHERE LOWER(email) = LOWER($1)', [claims.email]);
     });
+    if (userRow) {
+      background(() =>
+        recordAudit(db, {
+          actorUserId: userRow.id,
+          action: 'auth.password_reset',
+          targetType: 'user',
+          targetId: userRow.id,
+          request,
+        }),
+      );
+      background(() =>
+        mailer.sendSecurityAlert(
+          { id: userRow.id, email: userRow.email, displayName: userRow.display_name },
+          {
+            eventTitle: 'Your Password Was Reset',
+            eventDetail: 'Your OpenWord password was reset and all other active sessions were signed out.',
+          },
+        ),
+      );
+    }
     return { success: true, message: 'Your password has been updated. You can now log in.' };
   });
 

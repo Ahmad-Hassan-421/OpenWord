@@ -20,7 +20,7 @@ const freePort = () =>
   });
 
 /** Starts the API on a throwaway database. `prepare(sql)` runs before the API first connects to it. */
-export async function startTestApp({ prepare } = {}) {
+export async function startTestApp({ prepare, env = {} } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'openword-test-'));
   const port = await freePort();
   const postgres = new EmbeddedPostgres({
@@ -50,6 +50,7 @@ export async function startTestApp({ prepare } = {}) {
         CRON_SECRET: 'test-cron-secret',
         PUBLIC_URL: 'https://api.openword.test',
         ADMIN_EMAIL,
+        ...env,
       },
     }),
   );
