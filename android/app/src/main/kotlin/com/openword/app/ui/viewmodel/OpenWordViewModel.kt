@@ -16,6 +16,8 @@ import androidx.lifecycle.viewModelScope
 import com.openword.app.core.audio.SoundEffectsManager
 import com.openword.app.core.config.AppConfig
 import com.openword.app.core.course.LessonPacks
+import com.openword.app.core.model.AchievementDto
+import com.openword.app.core.model.ActiveSessionDto
 import com.openword.app.core.model.AddEnrollmentRequestDto
 import com.openword.app.core.model.AdminDecisionRequestDto
 import com.openword.app.core.model.AppUpdateInfoDto
@@ -28,12 +30,16 @@ import com.openword.app.core.model.CompleteLessonResponseDto
 import com.openword.app.core.model.CompleteOnboardingRequestDto
 import com.openword.app.core.model.ContactSupportRequestDto
 import com.openword.app.core.model.CreateDifficultyRequestDto
+import com.openword.app.core.model.DataExportRequestDto
 import com.openword.app.core.model.DifficultyChangeRequestDto
 import com.openword.app.core.model.EnrollmentDto
 import com.openword.app.core.model.HardDeleteAccountRequestDto
 import com.openword.app.core.model.LanguageDto
 import com.openword.app.core.model.LessonDetailDto
 import com.openword.app.core.model.LoginRequestDto
+import com.openword.app.core.model.NotificationPreferencesDto
+import com.openword.app.core.model.NotificationsPageDto
+import com.openword.app.core.model.RemoteAppConfigDto
 import com.openword.app.core.model.RequestOtpRequestDto
 import com.openword.app.core.model.ResetPasswordRequestDto
 import com.openword.app.core.model.SignUpRequestDto
@@ -48,6 +54,7 @@ import com.openword.app.core.network.toApiError
 import com.openword.app.core.progress.DailyProgress
 import com.openword.app.core.progress.learnerToday
 import com.openword.app.core.storage.SessionStore
+import com.openword.app.core.storage.ThemePreference
 import com.openword.app.core.util.VersionComparator
 import com.openword.app.notifications.FcmTokenSync
 import java.io.File
@@ -109,6 +116,13 @@ data class OpenWordUiState(
     val usernameCheck: UsernameCheckState = UsernameCheckState(),
     val forgotPassword: ForgotPasswordState = ForgotPasswordState(),
     val soundEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val themePreference: ThemePreference = ThemePreference.DARK,
+    val remoteConfig: RemoteAppConfigDto? = null,
+    val notificationPreferences: NotificationPreferencesDto = NotificationPreferencesDto(),
+    val notificationsPage: NotificationsPageDto = NotificationsPageDto(),
+    val activeSessions: List<ActiveSessionDto> = emptyList(),
+    val isExportingData: Boolean = false,
     val chaptersPage: ChaptersPageDto? = null,
     val expandedChapterNumber: Int? = null,
     val expandedChapterDetail: ChapterDetailDto? = null,
@@ -153,7 +167,11 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     val sounds = SoundEffectsManager(application).apply { enabled = sessionStore.isSoundEnabled() }
 
     private val _uiState = MutableStateFlow(
-        OpenWordUiState(soundEnabled = sessionStore.isSoundEnabled()),
+        OpenWordUiState(
+            soundEnabled = sessionStore.isSoundEnabled(),
+            hapticsEnabled = sessionStore.isHapticsEnabled(),
+            themePreference = sessionStore.getThemePreference(),
+        ),
     )
     val uiState: StateFlow<OpenWordUiState> = _uiState.asStateFlow()
 
@@ -174,7 +192,15 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
 
     init {
         bootstrapSession()
+        loadRemoteConfig()
         offerNewVersion()
+    }
+
+    fun loadRemoteConfig() {
+        viewModelScope.launch {
+            runCatching { api.getRemoteAppConfig() }
+                .onSuccess { cfg -> _uiState.update { it.copy(remoteConfig = cfg) } }
+        }
     }
 
     private fun persistSnapshot(
@@ -305,6 +331,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 api.login(LoginRequestDto(email = email.trim(), password = password, timezone = tz))
             }.onSuccess { auth ->
                 if (auth.token.isNotBlank()) sessionStore.saveToken(auth.token)
+                if (auth.refreshToken.isNotBlank()) sessionStore.saveRefreshToken(auth.refreshToken)
                 persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 FcmTokenSync.syncIfAvailable(getApplication(), sessionStore)
                 val dest = if (auth.user.onboardingCompleted) {
@@ -358,6 +385,7 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 )
             }.onSuccess { auth ->
                 if (auth.token.isNotBlank()) sessionStore.saveToken(auth.token)
+                if (auth.refreshToken.isNotBlank()) sessionStore.saveRefreshToken(auth.refreshToken)
                 persistSnapshot(auth.user, auth.enrollments, auth.activeEnrollment)
                 FcmTokenSync.syncIfAvailable(getApplication(), sessionStore)
                 _uiState.update {
@@ -900,6 +928,103 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
         sessionStore.setSoundEnabled(enabled)
         sounds.enabled = enabled
         _uiState.update { it.copy(soundEnabled = enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        sessionStore.setHapticsEnabled(enabled)
+        _uiState.update { it.copy(hapticsEnabled = enabled) }
+    }
+
+    fun setThemePreference(preference: ThemePreference) {
+        sessionStore.setThemePreference(preference)
+        _uiState.update { it.copy(themePreference = preference) }
+    }
+
+    fun loadNotificationPreferences() {
+        viewModelScope.launch {
+            runCatching { api.getNotificationPreferences() }
+                .onSuccess { prefs -> _uiState.update { it.copy(notificationPreferences = prefs) } }
+        }
+    }
+
+    fun saveNotificationPreferences(prefs: NotificationPreferencesDto) {
+        viewModelScope.launch {
+            runCatching { api.updateNotificationPreferences(prefs) }
+                .onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            notificationPreferences = saved,
+                            accountMessage = "Notification preferences saved.",
+                        )
+                    }
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun loadNotifications() {
+        viewModelScope.launch {
+            runCatching { api.getNotifications() }
+                .onSuccess { page -> _uiState.update { it.copy(notificationsPage = page) } }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            runCatching { api.markAllNotificationsRead() }
+                .onSuccess { loadNotifications() }
+        }
+    }
+
+    fun loadActiveSessions() {
+        viewModelScope.launch {
+            runCatching { api.getActiveSessions() }
+                .onSuccess { list -> _uiState.update { it.copy(activeSessions = list) } }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun revokeSession(sessionId: String) {
+        viewModelScope.launch {
+            runCatching { api.revokeSession(sessionId) }
+                .onSuccess {
+                    _uiState.update { it.copy(accountMessage = "Device signed out.") }
+                    loadActiveSessions()
+                }
+                .onFailure { ex ->
+                    _uiState.update { it.copy(accountError = ApiClient.extractErrorMessage(ex)) }
+                }
+        }
+    }
+
+    fun exportPersonalData(password: String, onExported: (String) -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExportingData = true, accountError = null) }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.exportPersonalData(DataExportRequestDto(password)).string()
+                }
+            }.onSuccess { json ->
+                _uiState.update {
+                    it.copy(
+                        isExportingData = false,
+                        accountMessage = "Your data export is ready.",
+                    )
+                }
+                onExported(json)
+            }.onFailure { ex ->
+                _uiState.update {
+                    it.copy(
+                        isExportingData = false,
+                        accountError = ApiClient.extractErrorMessage(ex),
+                    )
+                }
+            }
+        }
     }
 
     fun uploadCroppedAvatar(jpegBytes: ByteArray, onUploaded: () -> Unit = {}) {
@@ -1488,6 +1613,14 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun logout(onLoggedOut: () -> Unit) {
+        val hadToken = !sessionStore.getToken().isNullOrBlank()
+        if (hadToken) {
+            // Best-effort server revocation and FCM cleanup; local wipe happens immediately.
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { api.deleteFcmToken() }
+                runCatching { api.logout() }
+            }
+        }
         sessionStore.clearSession()
         _uiState.update {
             OpenWordUiState(
@@ -1496,6 +1629,8 @@ class OpenWordViewModel(application: Application) : AndroidViewModel(application
                 isAuthenticated = false,
                 languages = it.languages,
                 soundEnabled = it.soundEnabled,
+                hapticsEnabled = it.hapticsEnabled,
+                themePreference = it.themePreference,
             )
         }
         onLoggedOut()

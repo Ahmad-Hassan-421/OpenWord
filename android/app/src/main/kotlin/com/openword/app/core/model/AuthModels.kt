@@ -17,6 +17,8 @@ data class ApiMessageDto(
 @Serializable
 data class AuthResponseDto(
     val token: String = "",
+    val refreshToken: String = "",
+    val sessionId: String = "",
     val user: UserSummary,
     val enrollments: List<EnrollmentDto> = emptyList(),
     val activeEnrollment: EnrollmentDto? = null,

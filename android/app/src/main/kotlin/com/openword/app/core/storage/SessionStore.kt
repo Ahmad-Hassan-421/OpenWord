@@ -10,8 +10,23 @@ import com.openword.app.core.network.ApiClient
 import com.openword.app.core.progress.DailyProgress
 import kotlinx.serialization.encodeToString
 
+enum class ThemePreference(val storageValue: String, val label: String) {
+    DARK("dark", "Dark"),
+    LIGHT("light", "Light"),
+    SYSTEM("system", "System"),
+    ;
+
+    companion object {
+        fun fromStorage(raw: String?): ThemePreference =
+            entries.firstOrNull { it.storageValue == raw } ?: DARK
+    }
+}
+
 class SessionStore(context: Context) {
-    private val prefs: SharedPreferences = runCatching {
+    private val settingsPrefs: SharedPreferences =
+        context.getSharedPreferences("openword_preferences", Context.MODE_PRIVATE)
+
+    private val securePrefs: SharedPreferences? = runCatching {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
@@ -22,18 +37,29 @@ class SessionStore(context: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-    }.getOrElse {
-        context.getSharedPreferences("openword_session_fallback", Context.MODE_PRIVATE)
-    }
+    }.getOrNull()
+
+    // Non-sensitive fallback only for UI cache/settings; tokens are NEVER stored in plain prefs.
+    private val cachePrefs: SharedPreferences = securePrefs ?: settingsPrefs
 
     fun saveToken(token: String) {
-        prefs.edit().putString(KEY_JWT, token).apply()
+        securePrefs?.edit()?.putString(KEY_JWT, token)?.apply()
     }
 
-    fun getToken(): String? = prefs.getString(KEY_JWT, null)?.takeIf { it.isNotBlank() }
+    fun getToken(): String? = securePrefs?.getString(KEY_JWT, null)?.takeIf { it.isNotBlank() }
+
+    fun saveRefreshToken(token: String) {
+        securePrefs?.edit()?.putString(KEY_REFRESH_TOKEN, token)?.apply()
+    }
+
+    fun getRefreshToken(): String? =
+        securePrefs?.getString(KEY_REFRESH_TOKEN, null)?.takeIf { it.isNotBlank() }
 
     fun clearToken() {
-        prefs.edit().remove(KEY_JWT).apply()
+        securePrefs?.edit()
+            ?.remove(KEY_JWT)
+            ?.remove(KEY_REFRESH_TOKEN)
+            ?.apply()
     }
 
     fun saveSessionSnapshot(
@@ -44,7 +70,7 @@ class SessionStore(context: Context) {
         runCatching {
             val userJson = ApiClient.json.encodeToString(user)
             val enrollmentsJson = ApiClient.json.encodeToString(enrollments)
-            prefs.edit()
+            cachePrefs.edit()
                 .putString(KEY_CACHED_USER, userJson)
                 .putString(KEY_CACHED_ENROLLMENTS, enrollmentsJson)
                 .putString(KEY_CACHED_ACTIVE_ENROLLMENT_ID, activeEnrollment?.id ?: "")
@@ -53,25 +79,30 @@ class SessionStore(context: Context) {
     }
 
     fun getCachedUser(): UserSummary? {
-        val raw = prefs.getString(KEY_CACHED_USER, null)?.takeIf { it.isNotBlank() } ?: return null
+        val raw = cachePrefs.getString(KEY_CACHED_USER, null)?.takeIf { it.isNotBlank() } ?: return null
         return runCatching { ApiClient.json.decodeFromString<UserSummary>(raw) }.getOrNull()
     }
 
     fun getCachedEnrollments(): List<EnrollmentDto> {
-        val raw = prefs.getString(KEY_CACHED_ENROLLMENTS, null)?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val raw = cachePrefs.getString(KEY_CACHED_ENROLLMENTS, null)?.takeIf { it.isNotBlank() } ?: return emptyList()
         return runCatching { ApiClient.json.decodeFromString<List<EnrollmentDto>>(raw) }.getOrDefault(emptyList())
     }
 
     fun getCachedActiveEnrollment(): EnrollmentDto? {
         val list = getCachedEnrollments()
         if (list.isEmpty()) return null
-        val activeId = prefs.getString(KEY_CACHED_ACTIVE_ENROLLMENT_ID, null)?.takeIf { it.isNotBlank() }
+        val activeId = cachePrefs.getString(KEY_CACHED_ACTIVE_ENROLLMENT_ID, null)?.takeIf { it.isNotBlank() }
         return list.firstOrNull { it.id == activeId } ?: list.firstOrNull { it.isActive } ?: list.firstOrNull()
     }
 
     fun clearSession() {
-        prefs.edit()
-            .remove(KEY_JWT)
+        clearToken()
+        cachePrefs.edit()
+            .remove(KEY_CACHED_USER)
+            .remove(KEY_CACHED_ENROLLMENTS)
+            .remove(KEY_CACHED_ACTIVE_ENROLLMENT_ID)
+            .apply()
+        settingsPrefs.edit()
             .remove(KEY_CACHED_USER)
             .remove(KEY_CACHED_ENROLLMENTS)
             .remove(KEY_CACHED_ACTIVE_ENROLLMENT_ID)
@@ -79,44 +110,62 @@ class SessionStore(context: Context) {
     }
 
     fun savePendingFcmToken(token: String) {
-        prefs.edit().putString(KEY_FCM, token).apply()
+        securePrefs?.edit()?.putString(KEY_FCM, token)?.apply()
     }
 
-    fun getPendingFcmToken(): String? = prefs.getString(KEY_FCM, null)?.takeIf { it.isNotBlank() }
+    fun getPendingFcmToken(): String? = securePrefs?.getString(KEY_FCM, null)?.takeIf { it.isNotBlank() }
 
-    fun isSoundEnabled(): Boolean = prefs.getBoolean(KEY_SOUND, true)
+    fun isSoundEnabled(): Boolean = settingsPrefs.getBoolean(KEY_SOUND, cachePrefs.getBoolean(KEY_SOUND, true))
 
     fun setSoundEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SOUND, enabled).apply()
+        settingsPrefs.edit().putBoolean(KEY_SOUND, enabled).apply()
+    }
+
+    fun isHapticsEnabled(): Boolean = settingsPrefs.getBoolean(KEY_HAPTICS, true)
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        settingsPrefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
+    }
+
+    fun getThemePreference(): ThemePreference =
+        ThemePreference.fromStorage(settingsPrefs.getString(KEY_THEME, ThemePreference.DARK.storageValue))
+
+    fun setThemePreference(pref: ThemePreference) {
+        settingsPrefs.edit().putString(KEY_THEME, pref.storageValue).apply()
     }
 
     fun getDailyProgress(userId: String): DailyProgress {
-        val raw = prefs.getString(KEY_DAILY_PROGRESS + userId, null) ?: return DailyProgress()
+        val raw = cachePrefs.getString(KEY_DAILY_PROGRESS + userId, null) ?: return DailyProgress()
         return runCatching { ApiClient.json.decodeFromString<DailyProgress>(raw) }.getOrDefault(DailyProgress())
     }
 
     fun saveDailyProgress(userId: String, progress: DailyProgress) {
-        prefs.edit().putString(KEY_DAILY_PROGRESS + userId, ApiClient.json.encodeToString(progress)).apply()
+        cachePrefs.edit().putString(KEY_DAILY_PROGRESS + userId, ApiClient.json.encodeToString(progress)).apply()
     }
 
     /** The version whose update prompt was put off, and when. */
     fun getSnoozedUpdate(): Pair<String, Long> =
-        prefs.getString(KEY_SNOOZED_UPDATE, null).orEmpty() to prefs.getLong(KEY_SNOOZED_UPDATE_AT, 0L)
+        settingsPrefs.getString(KEY_SNOOZED_UPDATE, null).orEmpty() to
+            settingsPrefs.getLong(KEY_SNOOZED_UPDATE_AT, 0L)
 
     fun snoozeUpdate(version: String, now: Long) {
-        prefs.edit().putString(KEY_SNOOZED_UPDATE, version).putLong(KEY_SNOOZED_UPDATE_AT, now).apply()
+        settingsPrefs.edit().putString(KEY_SNOOZED_UPDATE, version).putLong(KEY_SNOOZED_UPDATE_AT, now).apply()
     }
 
-    fun hasPromptedNotificationPermission(): Boolean = prefs.getBoolean(KEY_NOTIF_PROMPTED, false)
+    fun hasPromptedNotificationPermission(): Boolean =
+        settingsPrefs.getBoolean(KEY_NOTIF_PROMPTED, false)
 
     fun setPromptedNotificationPermission() {
-        prefs.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply()
+        settingsPrefs.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply()
     }
 
     companion object {
         private const val KEY_JWT = "jwt_token"
+        private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_FCM = "fcm_token"
         private const val KEY_SOUND = "sound_enabled"
+        private const val KEY_HAPTICS = "haptics_enabled"
+        private const val KEY_THEME = "theme_preference"
         private const val KEY_DAILY_PROGRESS = "daily_progress_"
         private const val KEY_SNOOZED_UPDATE = "snoozed_update"
         private const val KEY_SNOOZED_UPDATE_AT = "snoozed_update_at"

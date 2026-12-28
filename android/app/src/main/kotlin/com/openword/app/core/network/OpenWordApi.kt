@@ -1,6 +1,7 @@
 package com.openword.app.core.network
 
 import com.openword.app.core.model.AchievementDto
+import com.openword.app.core.model.ActiveSessionDto
 import com.openword.app.core.model.AddEnrollmentRequestDto
 import com.openword.app.core.model.AdminDecisionRequestDto
 import com.openword.app.core.model.ApiMessageDto
@@ -20,6 +21,7 @@ import com.openword.app.core.model.ContactSupportRequestDto
 import com.openword.app.core.model.CreateDifficultyRequestDto
 import com.openword.app.core.model.CreatePostRequestDto
 import com.openword.app.core.model.CreatedPostDto
+import com.openword.app.core.model.DataExportRequestDto
 import com.openword.app.core.model.DifficultyChangeRequestDto
 import com.openword.app.core.model.GiftDto
 import com.openword.app.core.model.HardDeleteAccountRequestDto
@@ -28,11 +30,14 @@ import com.openword.app.core.model.LeagueDto
 import com.openword.app.core.model.LessonDetailDto
 import com.openword.app.core.model.LikeResultDto
 import com.openword.app.core.model.LoginRequestDto
+import com.openword.app.core.model.NotificationPreferencesDto
+import com.openword.app.core.model.NotificationsPageDto
 import com.openword.app.core.model.OpenedGiftDto
 import com.openword.app.core.model.PagedDifficultyRequestsDto
 import com.openword.app.core.model.PlayerDto
 import com.openword.app.core.model.PostsPageDto
 import com.openword.app.core.model.RegisterFcmTokenRequestDto
+import com.openword.app.core.model.RemoteAppConfigDto
 import com.openword.app.core.model.ReportPostRequestDto
 import com.openword.app.core.model.RequestOtpRequestDto
 import com.openword.app.core.model.ResetPasswordRequestDto
@@ -47,6 +52,7 @@ import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -107,7 +113,10 @@ interface OpenWordApi {
     ): LessonDetailDto
 
     @POST("api/lessons/complete")
-    suspend fun completeLesson(@Body request: CompleteLessonRequestDto): CompleteLessonResponseDto
+    suspend fun completeLesson(
+        @Body request: CompleteLessonRequestDto,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
+    ): CompleteLessonResponseDto
 
     @POST("api/enrollments")
     suspend fun addEnrollment(@Body request: AddEnrollmentRequestDto): AuthResponseDto
@@ -237,4 +246,40 @@ interface OpenWordApi {
 
     @POST("api/community/blocks/{username}")
     suspend fun blockLearner(@Path("username") username: String): ApiMessageDto
+
+    @POST("api/auth/logout")
+    suspend fun logout(): ApiMessageDto
+
+    @GET("api/auth/sessions")
+    suspend fun getActiveSessions(): List<ActiveSessionDto>
+
+    @DELETE("api/auth/sessions/{sessionId}")
+    suspend fun revokeSession(@Path("sessionId") sessionId: String): ApiMessageDto
+
+    @GET("api/app/config")
+    suspend fun getRemoteAppConfig(): RemoteAppConfigDto
+
+    @GET("api/profile/preferences")
+    suspend fun getNotificationPreferences(): NotificationPreferencesDto
+
+    @PUT("api/profile/preferences")
+    suspend fun updateNotificationPreferences(@Body request: NotificationPreferencesDto): NotificationPreferencesDto
+
+    @POST("api/profile/data-export")
+    suspend fun exportPersonalData(@Body request: DataExportRequestDto): ResponseBody
+
+    @DELETE("api/notifications/fcm-token")
+    suspend fun deleteFcmToken(): ApiMessageDto
+
+    @GET("api/notifications")
+    suspend fun getNotifications(
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): NotificationsPageDto
+
+    @POST("api/notifications/{id}/read")
+    suspend fun markNotificationRead(@Path("id") id: String): ApiMessageDto
+
+    @POST("api/notifications/read-all")
+    suspend fun markAllNotificationsRead(): ApiMessageDto
 }

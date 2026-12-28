@@ -54,8 +54,16 @@ private val privacySections = listOf(
         body = "We use Brevo exclusively for transactional emails: welcome onboarding, 6-digit password reset verification codes, difficulty change approvals, and optional daily streak reminders. If push notifications are enabled, Firebase Cloud Messaging delivers study reminders to your device token.",
     ),
     PolicySection(
-        title = "5. Your Rights: Privacy Support, Deactivation & Permanent Deletion",
-        body = "You may contact us via Settings, Contact us for data inquiries, temporarily deactivate your account (Soft Delete — hides your profile and pauses login until restored by an admin), or permanently wipe your account (Hard Delete — removes all database rows and deletes your stored avatar).",
+        title = "5. Data Retention & Third-Party Processors",
+        body = "We keep your account data while your account is active. Expired verification codes are purged after 7 days, revoked sessions after 30 days, and email delivery logs after 365 days. Our processors are Hostinger (API hosting), Neon (PostgreSQL & S3 object storage), Brevo (transactional emails), and Google Firebase Cloud Messaging (push delivery). No advertising or cross-app tracking SDKs are used.",
+    ),
+    PolicySection(
+        title = "6. Your Rights: Export, Deactivation & Permanent Deletion",
+        body = "You may export a machine-readable JSON copy of your personal data or update notification preferences in Settings, contact us via Settings → Contact us, pause your account (Soft Delete), or permanently delete your account and stored avatar (Hard Delete).",
+    ),
+    PolicySection(
+        title = "7. Legal Notice & Terms (DRAFT — Owner Review)",
+        body = "DRAFT placeholder pending legal/owner completion: Legal entity name, postal address, registration number, and support email are maintained in docs/legal/site-notice.md and docs/legal/terms-of-service.md.",
     ),
 )
 
@@ -95,7 +103,7 @@ fun PrivacyPolicyScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "Version 1.1 • December 2026",
+                    text = "Version 1.2 (DRAFT) • December 2026",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.amber,
                 )

@@ -30,20 +30,25 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.openword.app.core.audio.LocalSounds
+import com.openword.app.core.config.AppConfig
 import com.openword.app.core.model.GiftDto
 import com.openword.app.core.model.UserSummary
 import com.openword.app.core.permissions.NotificationPermissionPrompt
 import com.openword.app.core.progress.learnerToday
+import com.openword.app.core.util.VersionComparator
 import com.openword.app.ui.components.AddLanguageDialog
 import com.openword.app.ui.components.AppUpdateDialog
 import com.openword.app.ui.components.BackBar
 import com.openword.app.ui.components.CelebrationConfettiOverlay
 import com.openword.app.ui.components.CelebrationScreen
 import com.openword.app.ui.components.CourseFinishedDialog
+import com.openword.app.ui.components.ForceUpdateScreen
 import com.openword.app.ui.components.GiftScreen
 import com.openword.app.ui.components.LearnNewLanguagePromptDialog
 import com.openword.app.ui.components.LocalToastController
 import com.openword.app.ui.components.MainTabBar
+import com.openword.app.ui.components.MaintenanceScreen
+import com.openword.app.ui.components.OfflineBanner
 import com.openword.app.ui.components.OpenWordToastController
 import com.openword.app.ui.components.OpenWordToastHost
 import com.openword.app.ui.components.StatsBar
@@ -80,10 +85,37 @@ import com.openword.app.ui.viewmodel.SessionDestination
 @Composable
 fun OpenWordNavGraph(
     viewModel: OpenWordViewModel = viewModel(),
+    isOnline: Boolean = true,
 ) {
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val toastController = remember { OpenWordToastController() }
+
+    val remoteConfig = uiState.remoteConfig
+    if (remoteConfig?.maintenanceMode == true) {
+        MaintenanceScreen(
+            message = remoteConfig.maintenanceMessage,
+            onRetry = { viewModel.loadRemoteConfig() },
+        )
+        return
+    }
+    if (remoteConfig != null &&
+        VersionComparator.isRemoteNewer(remoteConfig.minSupportedVersion, AppConfig.versionName)
+    ) {
+        val context = LocalContext.current
+        ForceUpdateScreen(
+            minVersion = remoteConfig.minSupportedVersion,
+            onOpenDownload = {
+                val url = uiState.appUpdateInfo?.releasePageUrl
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "https://github.com/Ahmad-Hassan-421/OpenWord/releases/latest"
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                }
+            },
+        )
+        return
+    }
 
     val currentUser = uiState.user ?: UserSummary()
     val context = LocalContext.current
@@ -379,6 +411,12 @@ fun OpenWordNavGraph(
                 user = currentUser,
                 enrollments = uiState.enrollments,
                 soundEnabled = uiState.soundEnabled,
+                hapticsEnabled = uiState.hapticsEnabled,
+                themePreference = uiState.themePreference,
+                notificationPreferences = uiState.notificationPreferences,
+                notificationsPage = uiState.notificationsPage,
+                activeSessions = uiState.activeSessions,
+                isExportingData = uiState.isExportingData,
                 isSavingAccount = uiState.isSavingAccount,
                 accountMessage = uiState.accountMessage,
                 accountError = uiState.accountError,
@@ -397,6 +435,15 @@ fun OpenWordNavGraph(
                     navController.navigate(AppRoute.DifficultyRequest)
                 },
                 onToggleSound = { viewModel.setSoundEnabled(it) },
+                onToggleHaptics = { viewModel.setHapticsEnabled(it) },
+                onChangeTheme = { viewModel.setThemePreference(it) },
+                onLoadNotificationPrefs = { viewModel.loadNotificationPreferences() },
+                onSaveNotificationPrefs = { viewModel.saveNotificationPreferences(it) },
+                onLoadNotifications = { viewModel.loadNotifications() },
+                onMarkAllNotificationsRead = { viewModel.markAllNotificationsRead() },
+                onLoadActiveSessions = { viewModel.loadActiveSessions() },
+                onRevokeSession = { viewModel.revokeSession(it) },
+                onExportData = { pw, onJson -> viewModel.exportPersonalData(pw, onJson) },
                 onUpdateTimezone = { viewModel.updateProfile(currentUser.displayName, null, false, it) },
                 onChangePassword = { current, next -> viewModel.changePassword(current, next) },
                 onCheckUpdates = { viewModel.checkForAppUpdates() },
@@ -682,6 +729,11 @@ fun OpenWordNavGraph(
 
     OpenWordToastHost(
         controller = toastController,
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
+
+    OfflineBanner(
+        isOffline = !isOnline,
         modifier = Modifier.align(Alignment.TopCenter),
     )
     }

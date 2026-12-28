@@ -511,6 +511,9 @@ fun LessonPlayerScreen(
 
     val currentExercise = queue.getOrNull(currentIndex)
     if (currentExercise == null) {
+        val completionKey = remember(enrollmentId, chapterNumber, lessonNumber) {
+            java.util.UUID.randomUUID().toString()
+        }
         LaunchedEffect(saveAttempt) {
             saveError = null
             val request = CompleteLessonRequestDto(
@@ -523,7 +526,7 @@ fun LessonPlayerScreen(
                 totalQuestionsCount = totalFirstPass,
                 isPerfectLesson = firstPassCorrect >= totalFirstPass && mistakeCountInSession == 0,
             )
-            when (val res = safeApiCall { api.completeLesson(request) }) {
+            when (val res = safeApiCall { api.completeLesson(request, completionKey) }) {
                 is ApiResult.Success -> {
                     onSaved(res.data)
                     completionResult = res.data

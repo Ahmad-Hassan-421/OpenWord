@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,8 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.openword.app.core.model.AchievementDto
 import com.openword.app.core.model.Rarity
+import com.openword.app.core.util.Formatters
 import com.openword.app.ui.art.AtlasMood
 import com.openword.app.ui.components.AchievementBadge
 import com.openword.app.ui.components.AtlasSays
@@ -50,6 +58,7 @@ fun AchievementsScreen(
 ) {
     val colors = LocalOpenWordColors.current
     var rarity by remember { mutableStateOf<Rarity?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { onLoad() }
     Column(
         Modifier
@@ -63,7 +72,7 @@ fun AchievementsScreen(
             return
         }
         val shown = all
-            .filter { rarity == null || it.rarity == rarity }
+            .filter { (rarity == null || it.rarity == rarity) && Formatters.fuzzyMatches(searchQuery, it.title, it.description) }
             .sortedWith(compareByDescending<AchievementDto> { it.isUnlocked }.thenByDescending { it.progress.toFloat() / it.goal })
         val unlocked = all.count { it.isUnlocked }
         LazyColumn(
@@ -79,6 +88,32 @@ fun AchievementsScreen(
                     } else {
                         "You have $unlocked of ${all.size}. Legendary ones are really hard to get!"
                     },
+                )
+            }
+            item(key = "search") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search achievements...", color = colors.textMuted) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = "Search",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.cyan,
+                        unfocusedBorderColor = colors.glassStroke,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
+                        focusedContainerColor = colors.bgElevated,
+                        unfocusedContainerColor = colors.bgElevated,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             item(key = "filter") {

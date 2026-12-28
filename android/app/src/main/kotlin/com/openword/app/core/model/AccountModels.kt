@@ -108,3 +108,64 @@ data class AvatarUploadResponseDto(
     val activeEnrollment: EnrollmentDto? = null,
 )
 
+@Serializable
+data class FeatureFlagsDto(
+    val communityEnabled: Boolean = true,
+    val leaguesEnabled: Boolean = true,
+    val avatarUploadsEnabled: Boolean = true,
+    val dataExportEnabled: Boolean = true,
+)
+
+@Serializable
+data class RemoteAppConfigDto(
+    val minSupportedVersion: String = "1.0.0",
+    val latestVersion: String? = null,
+    val maintenanceMode: Boolean = false,
+    val maintenanceMessage: String = "",
+    val featureFlags: FeatureFlagsDto = FeatureFlagsDto(),
+)
+
+@Serializable
+data class NotificationPreferencesDto(
+    val streakEmails: Boolean = true,
+    val streakPushes: Boolean = true,
+    val communityPushes: Boolean = true,
+    val productEmails: Boolean = false,
+)
+
+@Serializable
+data class InAppNotificationDto(
+    val id: String = "",
+    val category: String = "general",
+    val title: String = "",
+    val body: String = "",
+    val deepLink: String? = null,
+    val readAt: String? = null,
+    val createdAt: String = "",
+) {
+    val isUnread: Boolean get() = readAt.isNullOrBlank()
+}
+
+@Serializable
+data class NotificationsPageDto(
+    val items: List<InAppNotificationDto> = emptyList(),
+    val hasMore: Boolean = false,
+    val unreadCount: Int = 0,
+)
+
+@Serializable
+data class ActiveSessionDto(
+    val id: String = "",
+    val deviceLabel: String = "Android device",
+    val platform: String = "android",
+    val ipAddress: String? = null,
+    val lastActiveAt: String = "",
+    val createdAt: String = "",
+    val isCurrent: Boolean = false,
+)
+
+@Serializable
+data class DataExportRequestDto(
+    val password: String,
+)
+

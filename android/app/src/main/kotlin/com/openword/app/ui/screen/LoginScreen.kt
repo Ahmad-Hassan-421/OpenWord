@@ -56,7 +56,7 @@ fun LoginScreen(
     val emailError = emailProblem(email).takeIf { wasSent }
         ?: errorMessage.takeIf { errorCode in setOf("missing_email", "invalid_email", "email_not_found") }
     val passwordError = "Enter your password.".takeIf { wasSent && password.isEmpty() }
-        ?: errorMessage.takeIf { errorCode in setOf("missing_password", "wrong_password") }
+        ?: errorMessage.takeIf { errorCode in setOf("missing_password", "wrong_password", "invalid_credentials") }
 
     Column(
         modifier = Modifier

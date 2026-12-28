@@ -43,6 +43,7 @@ import com.openword.app.ui.components.ErrorBanner
 import com.openword.app.ui.components.GlassAuthCard
 import com.openword.app.ui.components.OpenWordTextField
 import com.openword.app.ui.components.PasswordStrengthMeter
+import com.openword.app.ui.components.SecureScreenEffect
 import com.openword.app.ui.components.SegmentedOtpInput
 import com.openword.app.ui.components.evaluatePasswordStrength
 import com.openword.app.ui.theme.LocalOpenWordColors
@@ -56,6 +57,7 @@ fun ForgotPasswordScreen(
     onResetPassword: (String) -> Unit,
     onBackToLogin: () -> Unit,
 ) {
+    SecureScreenEffect()
     val colors = LocalOpenWordColors.current
     var emailInput by remember { mutableStateOf(state.email) }
     var otpInput by remember { mutableStateOf("") }

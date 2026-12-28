@@ -31,18 +31,22 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LockReset
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,9 +70,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.openword.app.core.config.AppConfig
+import com.openword.app.core.model.ActiveSessionDto
 import com.openword.app.core.model.AppUpdateInfoDto
 import com.openword.app.core.model.EnrollmentDto
+import com.openword.app.core.model.NotificationPreferencesDto
+import com.openword.app.core.model.NotificationsPageDto
 import com.openword.app.core.model.UserSummary
+import com.openword.app.core.storage.ThemePreference
 import com.openword.app.core.util.MarkdownFormatter
 import com.openword.app.core.util.VersionComparator
 import com.openword.app.ui.art.AtlasMood
@@ -79,6 +87,7 @@ import com.openword.app.ui.components.OpenWordAlertDialog
 import com.openword.app.ui.components.OpenWordTextField
 import com.openword.app.ui.components.PasswordStrengthMeter
 import com.openword.app.ui.components.SectionHeading
+import com.openword.app.ui.components.SecureScreenEffect
 import com.openword.app.ui.components.SoftCard
 import com.openword.app.ui.components.TactileButton
 import com.openword.app.ui.components.appear
@@ -91,6 +100,12 @@ fun SettingsScreen(
     user: UserSummary,
     enrollments: List<EnrollmentDto>,
     soundEnabled: Boolean,
+    hapticsEnabled: Boolean = true,
+    themePreference: ThemePreference = ThemePreference.DARK,
+    notificationPreferences: NotificationPreferencesDto = NotificationPreferencesDto(),
+    notificationsPage: NotificationsPageDto = NotificationsPageDto(),
+    activeSessions: List<ActiveSessionDto> = emptyList(),
+    isExportingData: Boolean = false,
     isSavingAccount: Boolean,
     accountMessage: String?,
     accountError: String?,
@@ -106,6 +121,15 @@ fun SettingsScreen(
     onSwitchLanguage: (EnrollmentDto) -> Unit,
     onOpenDifficultyRequest: () -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit = {},
+    onChangeTheme: (ThemePreference) -> Unit = {},
+    onLoadNotificationPrefs: () -> Unit = {},
+    onSaveNotificationPrefs: (NotificationPreferencesDto) -> Unit = {},
+    onLoadNotifications: () -> Unit = {},
+    onMarkAllNotificationsRead: () -> Unit = {},
+    onLoadActiveSessions: () -> Unit = {},
+    onRevokeSession: (String) -> Unit = {},
+    onExportData: (password: String, onExported: (String) -> Unit) -> Unit = { _, _ -> },
     onUpdateTimezone: (String) -> Unit,
     onChangePassword: (current: String, newPw: String) -> Unit,
     onCheckUpdates: () -> Unit,
@@ -125,6 +149,11 @@ fun SettingsScreen(
 
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showTimezoneDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showNotifPrefsDialog by remember { mutableStateOf(false) }
+    var showNotificationsDialog by remember { mutableStateOf(false) }
+    var showSessionsDialog by remember { mutableStateOf(false) }
+    var showDataExportDialog by remember { mutableStateOf(false) }
     var showSoftDeleteDialog by remember { mutableStateOf(false) }
     var showHardDeleteDialog by remember { mutableStateOf(false) }
     var areLanguagesOpen by rememberSaveable { mutableStateOf(false) }
@@ -191,6 +220,27 @@ fun SettingsScreen(
                     )
                 },
             )
+            MenuRow(
+                icon = Icons.Rounded.DarkMode,
+                color = colors.indigoBright,
+                title = "Appearance",
+                subtitle = "${themePreference.label} theme",
+                onClick = { showThemeDialog = true },
+            )
+            MenuRow(
+                icon = Icons.Rounded.Vibration,
+                color = colors.violet,
+                title = "Haptic feedback",
+                subtitle = if (hapticsEnabled) "On" else "Off",
+                onClick = { onToggleHaptics(!hapticsEnabled) },
+                trailing = {
+                    Switch(
+                        checked = hapticsEnabled,
+                        onCheckedChange = onToggleHaptics,
+                        colors = SwitchDefaults.colors(checkedThumbColor = colors.bgPrimary, checkedTrackColor = colors.violet),
+                    )
+                },
+            )
             MenuRow(Icons.Rounded.Public, colors.violet, "Time zone", "${user.timezone}. Your streak's day ends at midnight there.", {
                 showTimezoneDialog = true
             })
@@ -200,6 +250,34 @@ fun SettingsScreen(
             if (user.isAdmin) {
                 MenuRow(Icons.Rounded.AdminPanelSettings, colors.coral, "Admin", "Requests and archived accounts", onOpenAdmin)
             }
+            MenuRow(
+                icon = Icons.Rounded.Notifications,
+                color = colors.emerald,
+                title = "Notifications & preferences",
+                subtitle = if (notificationsPage.unreadCount > 0) "${notificationsPage.unreadCount} unread" else "Reminders and updates",
+                onClick = {
+                    onLoadNotificationPrefs()
+                    onLoadNotifications()
+                    showNotificationsDialog = true
+                },
+            )
+            MenuRow(
+                icon = Icons.Rounded.Devices,
+                color = colors.cyan,
+                title = "Active devices",
+                subtitle = "Manage signed-in sessions",
+                onClick = {
+                    onLoadActiveSessions()
+                    showSessionsDialog = true
+                },
+            )
+            MenuRow(
+                icon = Icons.Rounded.Download,
+                color = colors.indigoBright,
+                title = "Download my data",
+                subtitle = "Export a JSON copy of your account",
+                onClick = { showDataExportDialog = true },
+            )
             MenuRow(Icons.Rounded.LockReset, colors.amber, "Change password", null, { showChangePasswordDialog = true })
             MenuRow(
                 icon = Icons.Rounded.SystemUpdate,
@@ -320,6 +398,7 @@ fun SettingsScreen(
     }
 
     if (showHardDeleteDialog) {
+        SecureScreenEffect()
         var confirmText by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
         var showPw by remember { mutableStateOf(false) }
@@ -361,6 +440,7 @@ fun SettingsScreen(
     }
 
     if (showChangePasswordDialog) {
+        SecureScreenEffect()
         var currentPw by remember { mutableStateOf("") }
         var newPw by remember { mutableStateOf("") }
         var showPw by remember { mutableStateOf(false) }
@@ -400,6 +480,228 @@ fun SettingsScreen(
                     )
                     PasswordStrengthMeter(newPw)
                 }
+            },
+        )
+    }
+
+    if (showThemeDialog) {
+        OpenWordAlertDialog(
+            title = "Appearance",
+            confirmText = "Close",
+            dismissText = null,
+            icon = Icons.Rounded.DarkMode,
+            onConfirm = { showThemeDialog = false },
+            onDismiss = { showThemeDialog = false },
+            extraContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ThemePreference.entries.forEach { option ->
+                        val selected = option == themePreference
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (selected) colors.cyan else colors.textPrimary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.bgInteractive else Color.Transparent)
+                                .clickable {
+                                    onChangeTheme(option)
+                                    showThemeDialog = false
+                                }
+                                .padding(12.dp),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    if (showNotificationsDialog) {
+        OpenWordAlertDialog(
+            title = "Notifications",
+            confirmText = "Preferences",
+            dismissText = "Close",
+            icon = Icons.Rounded.Notifications,
+            onConfirm = {
+                showNotificationsDialog = false
+                showNotifPrefsDialog = true
+            },
+            onDismiss = { showNotificationsDialog = false },
+            extraContent = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (notificationsPage.unreadCount > 0) {
+                        Text(
+                            text = "Mark all read",
+                            color = colors.cyan,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.clickable { onMarkAllNotificationsRead() },
+                        )
+                    }
+                    if (notificationsPage.items.isEmpty()) {
+                        Text(
+                            text = "You're all caught up! Streak reminders and updates will appear here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                        )
+                    } else {
+                        notificationsPage.items.take(10).forEach { notif ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.bgInteractive)
+                                    .padding(10.dp),
+                            ) {
+                                Text(
+                                    notif.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (notif.isUnread) colors.cyan else colors.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(notif.body, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    if (showNotifPrefsDialog) {
+        var prefs by remember(notificationPreferences) { mutableStateOf(notificationPreferences) }
+        OpenWordAlertDialog(
+            title = "Notification preferences",
+            confirmText = "Save",
+            dismissText = "Cancel",
+            icon = Icons.Rounded.Notifications,
+            onConfirm = {
+                onSaveNotificationPrefs(prefs)
+                showNotifPrefsDialog = false
+            },
+            onDismiss = { showNotifPrefsDialog = false },
+            extraContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Streak reminder emails", color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = prefs.streakEmails, onCheckedChange = { prefs = prefs.copy(streakEmails = it) })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Streak push notifications", color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = prefs.streakPushes, onCheckedChange = { prefs = prefs.copy(streakPushes = it) })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Community & league pushes", color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = prefs.communityPushes, onCheckedChange = { prefs = prefs.copy(communityPushes = it) })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Product updates (email)", color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = prefs.productEmails, onCheckedChange = { prefs = prefs.copy(productEmails = it) })
+                    }
+                    Text(
+                        "Security alerts (password reset, lockouts) are always enabled.",
+                        color = colors.textMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+        )
+    }
+
+    if (showSessionsDialog) {
+        OpenWordAlertDialog(
+            title = "Active devices",
+            confirmText = "Close",
+            dismissText = null,
+            icon = Icons.Rounded.Devices,
+            onConfirm = { showSessionsDialog = false },
+            onDismiss = { showSessionsDialog = false },
+            extraContent = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (activeSessions.isEmpty()) {
+                        Text("No active device sessions loaded yet.", color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        activeSessions.forEach { session ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.bgInteractive)
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        session.deviceLabel + if (session.isCurrent) " (This device)" else "",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        session.lastActiveAt.take(16).replace('T', ' '),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textMuted,
+                                    )
+                                }
+                                if (!session.isCurrent) {
+                                    Text(
+                                        "Sign out",
+                                        color = colors.coral,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.clickable { onRevokeSession(session.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    if (showDataExportDialog) {
+        SecureScreenEffect()
+        var password by remember { mutableStateOf("") }
+        var showPw by remember { mutableStateOf(false) }
+        OpenWordAlertDialog(
+            title = "Download my data",
+            message = "Enter your password to export a machine-readable JSON copy of your OpenWord profile, enrollments, achievements, avatars, posts, and preferences.",
+            confirmText = "Export JSON",
+            dismissText = "Cancel",
+            icon = Icons.Rounded.Download,
+            isLoading = isExportingData,
+            confirmEnabled = password.isNotBlank(),
+            onConfirm = {
+                onExportData(password) { json ->
+                    showDataExportDialog = false
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_SUBJECT, "OpenWord Personal Data Export")
+                        putExtra(Intent.EXTRA_TEXT, json)
+                    }
+                    runCatching {
+                        context.startActivity(Intent.createChooser(shareIntent, "Save or share your data export"))
+                    }
+                }
+            },
+            onDismiss = { showDataExportDialog = false },
+            extraContent = {
+                OpenWordTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = "Current Password",
+                    isPassword = true,
+                    passwordVisible = showPw,
+                    onTogglePassword = { showPw = !showPw },
+                    keyboardType = KeyboardType.Password,
+                )
             },
         )
     }
